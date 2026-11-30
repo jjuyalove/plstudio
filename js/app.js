@@ -170,6 +170,8 @@
     S.Renderer.resize();
     applyAspectUI();
     refreshAll();
+    // in ⛶ 크게보기, 16:9 on a portrait phone turns itself; 9:16 stays upright
+    if (fsMode) { fsRotManual = false; syncFsRotate(); }
     S.toast(a === '9:16' ? '쇼츠 세로 (1080×1920)' : '유튜브 가로 (1920×1080)');
   }
 
@@ -223,15 +225,48 @@
 
   /* ---------------- ⛶ preview expand ---------------- */
   let fsMode = false;
+  let fsRot = false;          // stage currently turned 90° (16:9 on a portrait phone)
+  let fsRotManual = false;    // the user flipped 🔄 themselves — stop auto-deciding
+
+  /** a 16:9 preview only needs turning when the screen itself is portrait */
+  function autoRotate() {
+    return st.aspect === '16:9' && window.innerHeight > window.innerWidth;
+  }
+
+  function applyRotate(on) {
+    const stage = document.getElementById('stage');
+    fsRot = !!on;
+    if (stage) stage.classList.toggle('landscape-rotated', fsRot);
+    const btn = document.getElementById('fs-rotate');
+    if (btn) {
+      // 9:16 is already a portrait frame — turning it sideways would only crop it
+      btn.hidden = st.aspect !== '16:9';
+      btn.classList.toggle('is-on', fsRot);
+      btn.setAttribute('aria-pressed', fsRot ? 'true' : 'false');
+      btn.title = fsRot ? '세로로 보기 (원래 방향)' : '가로로 크게 보기 (화면 돌리기)';
+    }
+    requestAnimationFrame(() => { fitStage(); draw(); });
+  }
+
+  function syncFsRotate() {
+    applyRotate(!fsRotManual && autoRotate());
+  }
 
   function setFsMode(on) {
     if (on === fsMode) return;
     fsMode = on;
     document.body.classList.toggle('fs-preview', on);
+    document.documentElement.classList.toggle('fs-lock', on);
     const bar = document.getElementById('stage-fs-bar');
     if (bar) bar.hidden = !on;
     const btn = document.getElementById('stage-expand');
     if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) {
+      syncFsRotate();
+    } else {
+      fsRotManual = false;
+      applyRotate(false);
+    }
     requestAnimationFrame(() => {
       fitStage();
       draw();
@@ -246,6 +281,22 @@
     if (close) close.addEventListener('click', (e) => { e.stopPropagation(); setFsMode(false); });
     const play = document.getElementById('fs-play');
     if (play) play.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); togglePlay(); });
+    const rot = document.getElementById('fs-rotate');
+    if (rot) rot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (st.aspect !== '16:9') return;
+      fsRotManual = true;
+      applyRotate(!fsRot);
+    });
+    // rotating the phone while expanded should land on the best fit again
+    const reflow = () => {
+      if (!fsMode) return;
+      const want = !fsRotManual && autoRotate();
+      if (want !== fsRot) applyRotate(want);
+    };
+    window.addEventListener('orientationchange', () => setTimeout(reflow, 260));
+    window.addEventListener('resize', reflow);
   }
 
   function syncFsBar() {
@@ -815,7 +866,29 @@
     let mode = null;
     let base = null;
 
-    const rectOf = () => stage.getBoundingClientRect();
+    /* When ⛶ 크게보기 turns the stage 90° on a portrait phone, screen axes and
+       stage axes are swapped. Everything below works in the stage's own (un-rotated)
+       frame, so pan / pinch / wheel stay true to the finger and to the photo. */
+    const isRotated = () => stage.classList.contains('landscape-rotated');
+
+    /** client (px) → stage-local px, origin at the stage's top-left */
+    const toLocal = (sx, sy) => {
+      const r = stage.getBoundingClientRect();
+      const w = stage.clientWidth || 1;
+      const h = stage.clientHeight || 1;
+      let dx = sx - (r.left + r.width / 2);
+      let dy = sy - (r.top + r.height / 2);
+      if (isRotated()) {
+        // rotate(90deg): screen = (-localY, localX) → local = (screenY, -screenX)
+        const t = dx;
+        dx = dy;
+        dy = -t;
+      }
+      return { x: dx + w / 2, y: dy + h / 2 };
+    };
+
+    /** the stage box in its own frame (no transforms, no rotation) */
+    const rectOf = () => ({ left: 0, top: 0, width: stage.clientWidth || 1, height: stage.clientHeight || 1 });
     const stats = () => {
       const r = rectOf();
       const list = Array.from(pts.values());
@@ -844,14 +917,15 @@
       if (ev.pointerType === 'mouse' && ev.button > 0) return;
       if (!hasBgImage()) return;
       if (ev.target.closest('button, a, input, textarea, select, .stage-empty')) return;
-      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const p0 = toLocal(ev.clientX, ev.clientY);
+      pts.set(ev.pointerId, p0);
       try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
       stage.classList.add('touching');
       ev.preventDefault();
       if (pts.size === 1) {
         const r = rectOf();
         mode = 'pan';
-        base = Object.assign({ px: ev.clientX, py: ev.clientY, w: r.width, h: r.height }, snap());
+        base = Object.assign({ px: p0.x, py: p0.y, w: r.width, h: r.height }, snap());
       } else {
         const s = stats();
         mode = 'pinch';
@@ -861,12 +935,13 @@
 
     stage.addEventListener('pointermove', (ev) => {
       if (!pts.has(ev.pointerId)) return;
-      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const p = toLocal(ev.clientX, ev.clientY);
+      pts.set(ev.pointerId, p);
       ev.preventDefault();
 
       if (mode === 'pan' && pts.size === 1 && base) {
-        const dx = (ev.clientX - base.px) / Math.max(1, base.w);
-        const dy = (ev.clientY - base.py) / Math.max(1, base.h);
+        const dx = (p.x - base.px) / Math.max(1, base.w);
+        const dy = (p.y - base.py) / Math.max(1, base.h);
         if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) stage.classList.add('grabbing');
         setBgView({ x: base.x + dx, y: base.y + dy });
       } else if (mode === 'pinch' && pts.size >= 2 && base) {
@@ -911,14 +986,15 @@
       if (ev.target.closest('.stage-empty')) return;
       ev.preventDefault();
       const r = rectOf();
+      const pt = toLocal(ev.clientX, ev.clientY);
       const unit = ev.deltaMode === 1 ? 0.045 : ev.deltaMode === 2 ? 0.5 : 0.0017;
       const step = Math.exp(-ev.deltaY * unit * (ev.ctrlKey ? 2.4 : 1));
       const cur = st.bg.scale || 1;
       const [lo, hi] = bgScaleRange();
       const wanted = S.clamp(cur * step, lo, hi);
       const kk = wanted / Math.max(0.0001, cur);
-      const fx = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
-      const fy = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
+      const fx = (pt.x - r.left) / Math.max(1, r.width) - 0.5;
+      const fy = (pt.y - r.top) / Math.max(1, r.height) - 0.5;
       setBgView({
         scale: wanted,
         x: kk * (st.bg.x || 0) + (1 - kk) * fx,
@@ -1124,6 +1200,17 @@
       draw(); S.saveLookSoon();
       S.toast('노래방 채움색을 기본 노랑으로 돌렸어요');
     });
+
+    // ⏱ karaoke fill speed (how fast the sung part of a line is painted)
+    const kSpeed = document.getElementById('karaoke-speed');
+    if (kSpeed) {
+      kSpeed.addEventListener('input', () => {
+        st.lyrics.karaokeSpeed = S.clamp(parseFloat(kSpeed.value) || 1, 0.5, 1.5);
+        const out = document.getElementById('karaoke-speed-val');
+        if (out) out.textContent = st.lyrics.karaokeSpeed.toFixed(1) + '×';
+        draw(); S.saveLookSoon();
+      });
+    }
 
     document.getElementById('lyr-anim').addEventListener('click', (e) => {
       const b = e.target.closest('.seg-btn'); if (!b) return;
@@ -1619,6 +1706,13 @@
     // karaoke fill colour (only meaningful in 🎤 노래방 mode)
     const kFill = document.getElementById('karaoke-color');
     if (kFill) kFill.value = st.lyrics.karaokeColor || '#ffe066';
+    const kSpd = document.getElementById('karaoke-speed');
+    if (kSpd) {
+      const v = S.clamp(Number(st.lyrics.karaokeSpeed) || 1, 0.5, 1.5);
+      kSpd.value = v;
+      const out = document.getElementById('karaoke-speed-val');
+      if (out) out.textContent = v.toFixed(1) + '×';
+    }
     syncKaraokeField();
     // title
     document.getElementById('title-main').value = st.title.main;

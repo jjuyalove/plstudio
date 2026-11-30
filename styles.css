@@ -968,11 +968,15 @@ input[type=color]::-webkit-color-swatch{border:1px solid var(--line-3);border-ra
 .fs-btn.play .fs-ico-pause{display:none}
 .fs-btn.play.is-playing .fs-ico-pause{display:block}
 .fs-btn.close{width:30px;height:30px;font-size:11px;color:var(--muted)}
+.fs-btn.rotate{width:30px;height:30px;font-size:15px;color:var(--muted)}
+.fs-btn.rotate[hidden]{display:none}
+.fs-btn.rotate.is-on{background:var(--accent-grad);border:0;color:#241305;box-shadow:0 4px 14px rgba(255,138,91,.32)}
 .fs-time{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted)}
 .fs-time b{color:var(--text);font-weight:650}
 .fs-time i{font-style:normal;font-size:10.5px}
 
 body.fs-preview{overflow:hidden}
+html.fs-lock{overflow:hidden}
 body.fs-preview .topbar{display:none}
 body.fs-preview .studio{padding:0}
 body.fs-preview .stage-wrap{
@@ -994,8 +998,33 @@ body.fs-preview .stage-badge{right:10px;top:8px;opacity:.55}
 body.fs-preview .stage-expand{display:none}
 body.fs-preview .stage-reset{bottom:64px}
 body.fs-preview .transport,body.fs-preview .stage-hint{display:none}
+/* toasts would sit on top of the expanded preview — keep them out of the way */
+body.fs-preview .toast-wrap{top:calc(14px + env(safe-area-inset-top));bottom:auto}
 /* the expanded preview sits above everything, so dialogs must sit above it */
 body.fs-preview .modal{z-index:190}
+
+/* ---------- 16:9 on a portrait phone: rotate the stage 90° ---------- */
+/* the stage is laid out 100dvh wide × 100dvw tall and turned clockwise, so the
+   16:9 preview uses the whole screen the way YouTube's landscape player does.
+   clientWidth/clientHeight stay in the un-rotated frame, so fitStage() and the
+   gesture maths keep working (js/app.js maps touches into that frame). */
+body.fs-preview .stage.landscape-rotated{
+  inset:auto;
+  left:50%;top:50%;
+  width:100dvh;height:100dvw;
+  max-width:none;max-height:none;
+  padding:0;
+  transform:translate(-50%,-50%) rotate(90deg);
+  transform-origin:50% 50%;
+  touch-action:none;
+}
+body.fs-preview .stage.landscape-rotated .canvas-shell{max-width:100%;max-height:100%;border-radius:0}
+/* the bar turns with the stage; its "bottom" is the phone's left edge, which is where
+   the safe area sits once the phone is held sideways */
+body.fs-preview .stage.landscape-rotated .stage-fs-bar{bottom:calc(14px + env(safe-area-inset-left))}
+/* the badge and the bg-reset chip would be read sideways — hide them while rotated */
+body.fs-preview .stage.landscape-rotated .stage-badge,
+body.fs-preview .stage.landscape-rotated .stage-reset{display:none}
 
 /* ============================================================
    timeline zoom

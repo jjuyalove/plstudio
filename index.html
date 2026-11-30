@@ -70,9 +70,12 @@
       <div class="stage-badge" id="stage-badge">16:9 · 1920×1080</div>
       <button class="stage-expand" id="stage-expand" type="button" title="미리보기 크게 보기 (전체 화면)" aria-label="미리보기 크게 보기"><span class="exp-ico">⛶</span><em>크게보기</em></button>
       <button class="stage-reset" id="stage-bg-reset" type="button" title="배경 확대·위치를 처음으로" hidden>↺ 배경 원래대로</button>
+      <!-- floating bar of ⛶ 크게보기. It lives inside the stage, so it turns with it
+           and reads upright when the phone is held sideways. -->
       <div class="stage-fs-bar" id="stage-fs-bar" hidden>
         <button class="fs-btn play" id="fs-play" type="button" title="재생 / 일시정지" aria-label="재생 / 일시정지"><span class="fs-ico-play">▶</span><span class="fs-ico-pause">⏸</span></button>
         <span class="fs-time"><b id="fs-cur">0:00</b><i id="fs-total">0:00</i></span>
+        <button class="fs-btn rotate" id="fs-rotate" type="button" title="가로로 크게 보기 (화면 돌리기)" aria-label="가로/세로 회전" aria-pressed="false"><span class="fs-ico-rot">⟳</span></button>
         <button class="fs-btn close" id="fs-close" type="button" title="크게보기 닫기 (Esc)" aria-label="크게보기 닫기">✕</button>
       </div>
     </div>
@@ -370,6 +373,8 @@
             </div>
             <div class="color-wide"><input type="color" id="karaoke-color" value="#ffe066"></div>
             <div class="field-note">부르는 부분을 채우는 색이에요. 배경이 밝아도 잘 보이게 필요하면 진한 색으로 바꾸세요.</div>
+            <div class="field-head" style="margin-top:11px"><label for="karaoke-speed">⏱ 채움 속도</label><output id="karaoke-speed-val">1.0×</output></div>            <input type="range" id="karaoke-speed" min="0.5" max="1.5" step="0.05" value="1">
+            <div class="field-note">한 줄이 채워지는 빠르기예요. <b>1.0×</b>은 가사 한 줄 시간에 맞춰 끝까지 차고, <b>0.5×</b>는 천천히 차서 노래 끝까지 이어져요.</div>
           </div>
 
           <div class="sub-head">글꼴 · 서식</div>
