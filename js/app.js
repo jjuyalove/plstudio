@@ -375,12 +375,12 @@
     const list = Array.from(files || []).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac|aiff?)$/i.test(f.name));
     if (!list.length) { S.toast('오디오 파일(MP3·WAV·M4A)을 골라 주세요', 'err'); return; }
     S.toast(list.length > 1 ? `${list.length}곡을 불러오는 중…` : '곡을 불러오는 중…');
-    let ok = 0, fail = 0;
+    let ok = 0, fail = 0, newId = null;
     for (const f of list) {
       try {
         const buffer = await S.engine.decode(f);
         const title = S.prettyName(f.name);
-        st.tracks.push({
+        const tr = {
           id: S.uid(),
           name: f.name,
           title,
@@ -392,14 +392,17 @@
           cues: [],
           bgImageId: null,
           srtName: ''
-        });
+        };
+        st.tracks.push(tr);
+        if (!newId) newId = tr.id;
         ok++;
       } catch (e) {
         console.error('decode failed', f.name, e);
         fail++;
       }
     }
-    if (!st.activeId && st.tracks.length) st.activeId = st.tracks[0].id;
+    if (newId) st.activeId = newId;
+    else if (!st.activeId && st.tracks.length) st.activeId = st.tracks[0].id;
     if (S.engine.playing) { S.engine.stop(); stopLoop(); st.time = 0; }
     refreshAll();
     draw();

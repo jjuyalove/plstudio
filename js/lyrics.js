@@ -115,12 +115,13 @@
     const n = Math.max(koLines.length, enLines.length);
     if (!n) return [];
     const lead = Math.min(2.2, duration * 0.03);
-    const usable = Math.max(1, duration - lead - 1.2);
+    const tail = Math.min(1.2, duration * 0.06);
+    const usable = Math.max(1, duration - lead - tail);
     const step = usable / n;
     const out = [];
     for (let i = 0; i < n; i++) {
       const start = lead + step * i;
-      const end = Math.min(duration - 0.2, start + step * 0.94);
+      const end = Math.min(duration - 0.1, start + step * 0.94);
       out.push({
         start: Math.round(start * 100) / 100,
         end: Math.round(Math.max(end, start + 0.4) * 100) / 100,

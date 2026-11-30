@@ -297,8 +297,8 @@
     const N = 72;
     const bars = getBars(N, t);
     const cx = W / 2, cy = st.eq.y * H;
-    const rBase = Math.min(W, H) * (st.aspect === '9:16' ? 0.105 : 0.095);
-    const len = Math.min(W, H) * 0.075 * st.eq.sensitivity;
+    const rBase = Math.min(W, H) * (st.aspect === '9:16' ? 0.085 : 0.078);
+    const len = Math.min(W, H) * (st.aspect === '9:16' ? 0.055 : 0.048) * st.eq.sensitivity;
     const color = eqColor();
 
     ctx.save();
