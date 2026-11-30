@@ -9,7 +9,31 @@
   const R = (S.Renderer = {});
 
   let cv = null, ctx = null, W = 1920, H = 1080;
-  let bgCacheId = null, bgCacheCanvas = null;
+
+  /* ---- render scale: draw at logical W×H, back the canvas with less ----
+     A 1920×1080 backing store redrawn 60×/s costs a phone a lot of GPU/heat
+     even though the preview is only ~360 CSS px wide. The canvas is backed by
+     W*scale px and all drawing keeps using logical coordinates. Export sets
+     full resolution for the duration of the recording.                     */
+  let displayScale = 1, fullRes = false;
+  let plateSeq = 0;
+  const plates = new Map();      // key -> { c, used }  (baked blur background)
+  const shadows = new Map();     // key -> { c, pad, iw, ih } (soft photo shadow sprite)
+  const grads = new Map();       // key -> CanvasGradient
+  const pools = new Map();       // key -> Float32Array
+
+  function curScale() { return fullRes ? 1 : displayScale; }
+
+  function applySize() {
+    const s = curScale();
+    const pw = Math.max(160, Math.round(W * s));
+    const ph = Math.max(90, Math.round(H * s));
+    let changed = false;
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; changed = true; }
+    ctx.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+    // resizing a canvas clears it — repaint so a window resize never leaves a blank preview
+    if (changed && R.draw) R.draw((S.state && S.state.time) || 0);
+  }
 
   R.init = function (canvas) {
     cv = canvas;
@@ -18,15 +42,55 @@
   };
   R.getCanvas = () => cv;
   R.size = () => ({ W, H });
+  R.scale = () => curScale();
 
   R.resize = function () {
     const st = S.state;
     W = st.aspect === '9:16' ? 1080 : 1920;
     H = st.aspect === '9:16' ? 1920 : 1080;
-    cv.width = W;
-    cv.height = H;
     R.W = W; R.H = H;
+    R.clearCaches();
+    applySize();
   };
+
+  /** shrink the preview backing store to what is actually shown */
+  R.setDisplayScale = function (s) {
+    s = S.clamp(s || 1, 0.3, 1);
+    if (Math.abs(s - displayScale) < 0.06) return;
+    displayScale = s;
+    applySize();
+  };
+
+  /** full 1920×1080 for recording / thumbnails */
+  R.setFullRes = function (on) {
+    fullRes = !!on;
+    applySize();
+  };
+
+  R.clearCaches = function () {
+    plates.clear(); grads.clear(); shadows.clear();
+  };
+
+  /** drop baked bitmaps for a background image that is gone */
+  R.forgetImage = function (id) {
+    for (const k of Array.from(plates.keys())) if (k.split('|')[0] === String(id)) plates.delete(k);
+    for (const k of Array.from(shadows.keys())) if (k.split('|')[0] === String(id)) shadows.delete(k);
+  };
+
+  function pool(key, n) {
+    let a = pools.get(key + n);
+    if (!a) { a = new Float32Array(n); pools.set(key + n, a); }
+    return a;
+  }
+
+  function grad(key, make) {
+    let g = grads.get(key);
+    if (g) return g;
+    if (grads.size > 80) grads.clear();   // slider drags must not pile up gradients
+    g = make();
+    grads.set(key, g);
+    return g;
+  }
 
   const K = () => (S.state.aspect === '9:16' ? 1.12 : 1);
 
@@ -50,19 +114,26 @@
      background
      ------------------------------------------------------------ */
   function fallbackGradient() {
-    const g = ctx.createLinearGradient(0, 0, W * 0.3, H);
-    g.addColorStop(0, '#2b1c18');
-    g.addColorStop(0.45, '#17141a');
-    g.addColorStop(1, '#080a0f');
+    const g = grad('fb' + W + 'x' + H, () => {
+      const gg = ctx.createLinearGradient(0, 0, W * 0.3, H);
+      gg.addColorStop(0, '#2b1c18');
+      gg.addColorStop(0.45, '#17141a');
+      gg.addColorStop(1, '#080a0f');
+      return gg;
+    });
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    const rg = ctx.createRadialGradient(W * 0.5, H * 0.72, 10, W * 0.5, H * 0.72, H * 0.85);
-    rg.addColorStop(0, 'rgba(255,150,90,.16)');
-    rg.addColorStop(1, 'rgba(255,150,90,0)');
+    const rg = grad('fb-r' + W + 'x' + H, () => {
+      const r = ctx.createRadialGradient(W * 0.5, H * 0.72, 10, W * 0.5, H * 0.72, H * 0.85);
+      r.addColorStop(0, 'rgba(255,150,90,.16)');
+      r.addColorStop(1, 'rgba(255,150,90,0)');
+      return r;
+    });
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, W, H);
   }
 
+  /** tiny blurred copy used as the "blurred padding" backdrop (built once) */
   function ensureBlur(rec) {
     if (rec._blur) return rec._blur;
     const c = document.createElement('canvas');
@@ -77,6 +148,70 @@
     return c;
   }
 
+  /* Bake the blurred "blur padding" backdrop once per image and aspect.
+     Without this the canvas runs `ctx.filter = 'blur(...)'` plus a 50px shadow
+     blur on every frame — the single biggest GPU/battery cost in the app. */
+  function plateFor(rec) {
+    const key = rec.id + '|' + W + 'x' + H;
+    let hit = plates.get(key);
+    if (hit) { hit.used = ++plateSeq; return hit.c; }
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const img = rec.img;
+    const bc = ensureBlur(rec);
+    const s0 = Math.max(W / bc.width, H / bc.height) * 1.12;
+    const bw = bc.width * s0, bh = bc.height * s0;
+    g.save();
+    g.filter = 'blur(2px) brightness(.62) saturate(1.05)';
+    g.drawImage(bc, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    g.restore();
+    // keep at most a few plates alive
+    if (plates.size >= 3) {
+      let oldKey = null, oldUsed = Infinity;
+      plates.forEach((v, k) => { if (v.used < oldUsed) { oldUsed = v.used; oldKey = k; } });
+      if (oldKey && oldKey !== key) plates.delete(oldKey);
+    }
+    hit = { c, used: ++plateSeq };
+    plates.set(key, hit);
+    return c;
+  }
+
+  /* Soft shadow under the framed photo, as a tiny sprite that is stretched to
+     the photo's current size — so it follows zoom / pan instead of sitting
+     frozen in the baked backdrop. */
+  function shadowFor(rec) {
+    const key = rec.id + '|' + W + 'x' + H;
+    let s = shadows.get(key);
+    if (s) return s;
+    const img = rec.img;
+    const fit = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height);
+    const iw = Math.max(8, img.width * fit), ih = Math.max(8, img.height * fit);
+    const pad = Math.max(14, Math.min(iw, ih) * 0.07);
+    const q = 0.3;
+    const c = document.createElement('canvas');
+    c.width = Math.max(6, Math.round((iw + pad * 2) * q));
+    c.height = Math.max(6, Math.round((ih + pad * 2) * q));
+    const g = c.getContext('2d');
+    g.filter = 'blur(' + Math.max(2, pad * q * 0.9).toFixed(1) + 'px)';
+    g.fillStyle = 'rgba(0,0,0,.6)';
+    g.fillRect(pad * q, pad * q, iw * q, ih * q);
+    s = { c, pad, iw, ih };
+    if (shadows.size > 6) shadows.clear();
+    shadows.set(key, s);
+    return s;
+  }
+
+  /** background zoom / pan the user sets by pinch, drag, wheel or slider */
+  function bgView() {
+    const bg = S.state.bg;
+    return {
+      s: S.clamp(typeof bg.scale === 'number' ? bg.scale : 1, 0.4, 4),
+      x: S.clamp(typeof bg.x === 'number' ? bg.x : 0, -1, 1),
+      y: S.clamp(typeof bg.y === 'number' ? bg.y : 0, -1, 1)
+    };
+  }
+
   function drawBgImage(rec, t, total) {
     const st = S.state;
     const img = rec.img;
@@ -84,27 +219,25 @@
     const prog = S.clamp(t / Math.max(1, total), 0, 1);
     const zoom = st.bg.kenBurns ? 1 + 0.075 * prog : 1;
     const drift = st.bg.kenBurns ? (prog - 0.5) * 0.035 : 0;
+    const v = bgView();
+    const ox = v.x * W, oy = v.y * H;
 
     if (st.bg.fit === 'blur') {
-      const bc = ensureBlur(rec);
-      const s0 = Math.max(W / bc.width, H / bc.height) * 1.12;
-      const bw = bc.width * s0, bh = bc.height * s0;
-      ctx.save();
-      ctx.filter = 'blur(2px) brightness(.62) saturate(1.05)';
-      ctx.drawImage(bc, (W - bw) / 2, (H - bh) / 2, bw, bh);
-      ctx.restore();
-
-      const fit = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height) * zoom;
+      ctx.drawImage(plateFor(rec), 0, 0, W, H);          // one blit, no filter
+      const us = S.clamp(v.s, 0.4, 4);
+      const fit = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height) * zoom * us;
       const iw = img.width * fit, ih = img.height * fit;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,.6)';
-      ctx.shadowBlur = 50;
-      ctx.drawImage(img, (W - iw) / 2 + drift * W * 0.2, (H - ih) / 2, iw, ih);
-      ctx.restore();
+      const px = (W - iw) / 2 + ox + drift * W * 0.2, py = (H - ih) / 2 + oy;
+      const sh = shadowFor(rec);
+      const grow = iw / sh.iw;
+      ctx.drawImage(sh.c, px - sh.pad * grow, py - sh.pad * grow,
+        (sh.iw + sh.pad * 2) * grow, (sh.ih + sh.pad * 2) * grow);
+      ctx.drawImage(img, px, py, iw, ih);
     } else {
-      const s = Math.max(W / img.width, H / img.height) * zoom;
+      const us = Math.max(1, v.s);                       // "꽉 채우기" never shows gaps
+      const s = Math.max(W / img.width, H / img.height) * zoom * us;
       const iw = img.width * s, ih = img.height * s;
-      ctx.drawImage(img, (W - iw) / 2 + drift * W, (H - ih) / 2 - Math.abs(drift) * H * 0.25, iw, ih);
+      ctx.drawImage(img, (W - iw) / 2 + ox + drift * W, (H - ih) / 2 + oy - Math.abs(drift) * H * 0.25, iw, ih);
     }
     return true;
   }
@@ -121,23 +254,32 @@
       ctx.fillStyle = `rgba(0,0,0,${st.bg.dim})`;
       ctx.fillRect(0, 0, W, H);
     }
-    // readable scrims
-    let g = ctx.createLinearGradient(0, 0, 0, H * 0.34);
-    g.addColorStop(0, 'rgba(0,0,0,.42)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    // readable scrims (cached: they only depend on the canvas size)
+    let g = grad('scrim-t' + W + 'x' + H, () => {
+      const gg = ctx.createLinearGradient(0, 0, 0, H * 0.34);
+      gg.addColorStop(0, 'rgba(0,0,0,.42)');
+      gg.addColorStop(1, 'rgba(0,0,0,0)');
+      return gg;
+    });
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H * 0.34);
 
-    g = ctx.createLinearGradient(0, H * 0.62, 0, H);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,.55)');
+    g = grad('scrim-b' + W + 'x' + H, () => {
+      const gg = ctx.createLinearGradient(0, H * 0.62, 0, H);
+      gg.addColorStop(0, 'rgba(0,0,0,0)');
+      gg.addColorStop(1, 'rgba(0,0,0,.55)');
+      return gg;
+    });
     ctx.fillStyle = g;
     ctx.fillRect(0, H * 0.62, W, H * 0.38);
 
     // vignette
-    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,.34)');
+    const vg = grad('vig' + W + 'x' + H, () => {
+      const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
+      v.addColorStop(0, 'rgba(0,0,0,0)');
+      v.addColorStop(1, 'rgba(0,0,0,.34)');
+      return v;
+    });
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
   }
@@ -146,7 +288,7 @@
      equalizer
      ------------------------------------------------------------ */
   function idleFreq(t, n) {
-    const out = new Float32Array(n);
+    const out = pool('idle', n);
     const beat = 0.8 + 0.2 * Math.sin(t * 2.05) * Math.sin(t * 0.77 + 1.1);
     for (let i = 0; i < n; i++) {
       const f = i / (n - 1);
@@ -164,7 +306,7 @@
 
   function getBars(n, t) {
     const lv = S.engine ? S.engine.levels() : null;
-    const out = new Float32Array(n);
+    const out = pool('bars', n);
     if (lv && lv.live && lv.freq) {
       const maxBin = Math.floor(lv.freq.length * 0.62);
       let max = 0;
@@ -178,7 +320,7 @@
       for (let i = 0; i < n; i++) out[i] = Math.pow(S.clamp(out[i] * gain, 0, 1.3), 0.88);
     } else {
       const f = idleFreq(t, n);
-      f.forEach((v, i) => { out[i] = v; });
+      for (let i = 0; i < n; i++) out[i] = f[i];
     }
     return out;
   }
@@ -198,10 +340,13 @@
     const bw = Math.max(2, slot * 0.52);
     const color = eqColor();
 
-    // soft glow behind
-    const rg = ctx.createRadialGradient(W / 2, baseY, 4, W / 2, baseY, areaW * 0.62);
-    rg.addColorStop(0, hexA(color, 0.13 * st.eq.opacity));
-    rg.addColorStop(1, hexA(color, 0));
+    // soft glow behind (cached per position/size)
+    const rg = grad('eqg' + W + '|' + Math.round(baseY) + '|' + Math.round(areaW) + '|' + color + '|' + st.eq.opacity, () => {
+      const r = ctx.createRadialGradient(W / 2, baseY, 4, W / 2, baseY, areaW * 0.62);
+      r.addColorStop(0, hexA(color, 0.13 * st.eq.opacity));
+      r.addColorStop(1, hexA(color, 0));
+      return r;
+    });
     ctx.fillStyle = rg;
     ctx.fillRect(W / 2 - areaW * 0.62, baseY - maxH * 1.9, areaW * 1.24, maxH * 3.8);
 
@@ -225,7 +370,7 @@
 
   function waveData(t, n) {
     const lv = S.engine ? S.engine.levels() : null;
-    const out = new Float32Array(n);
+    const out = pool('wave', n);
     if (lv && lv.live && lv.wave) {
       const step = lv.wave.length / n;
       for (let i = 0; i < n; i++) out[i] = (lv.wave[Math.floor(i * step)] - 128) / 128;
@@ -265,11 +410,14 @@
       ctx.lineTo(x0 + stepX * i, baseY + pts[i] * amp);
     }
     ctx.closePath();
-    const grad = ctx.createLinearGradient(x0, 0, x0 + areaW, 0);
-    grad.addColorStop(0, hexA(color, 0));
-    grad.addColorStop(0.18, hexA(color, 0.26));
-    grad.addColorStop(0.82, hexA(color, 0.26));
-    grad.addColorStop(1, hexA(color, 0));
+    const grad = grad('eqw' + W + '|' + x0 + '|' + areaW + '|' + color, () => {
+      const gg = ctx.createLinearGradient(x0, 0, x0 + areaW, 0);
+      gg.addColorStop(0, hexA(color, 0));
+      gg.addColorStop(0.18, hexA(color, 0.26));
+      gg.addColorStop(0.82, hexA(color, 0.26));
+      gg.addColorStop(1, hexA(color, 0));
+      return gg;
+    });
     ctx.fillStyle = grad;
     ctx.fill();
 
@@ -487,7 +635,7 @@
     return base;
   }
 
-  function drawLyricBlock(cue, cx, cy, size, alpha, hot) {
+  function drawLyricBlock(cue, cx, cy, size, alpha, hot, wipe) {
     const ly = S.state.lyrics;
     const sty = lyricStyles();
     const ko = cue.ko || '';
@@ -543,20 +691,42 @@
         rr(cx - p.w / 2 - padX, y + p.yo - p.size * 0.52 - padY, p.w + padX * 2, p.size + padY * 2, p.size * 0.18);
         ctx.fill();
       }
-      ctx.fillStyle = p.color;
-      if (sty.shadow || hot) {
-        ctx.shadowColor = 'rgba(0,0,0,.62)';
-        ctx.shadowBlur = p.size * (sty.shadow ? 0.55 : 0.35);
-        ctx.shadowOffsetY = p.size * 0.04;
+      const paint = (color, a, glow) => {
+        ctx.globalAlpha = alpha * a;
+        ctx.fillStyle = color;
+        setFont(p.size, ly.font, sty.weight);
+        try { ctx.letterSpacing = `${Math.round(p.size * sty.tracking)}px`; } catch (e) { /* ignore */ }
+        if (sty.shadow || hot || glow) {
+          ctx.shadowColor = 'rgba(0,0,0,.62)';
+          ctx.shadowBlur = p.size * (sty.shadow ? 0.55 : glow ? 0.5 : 0.35);
+          ctx.shadowOffsetY = p.size * 0.04;
+        } else {
+          ctx.shadowColor = 'rgba(0,0,0,.35)';
+          ctx.shadowBlur = p.size * 0.25;
+        }
+        ctx.fillText(p.text, cx, y + p.yo);
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+      };
+
+      if (wipe == null) {
+        paint(p.color, 1, false);
       } else {
-        ctx.shadowColor = 'rgba(0,0,0,.35)';
-        ctx.shadowBlur = p.size * 0.25;
+        // karaoke: dim line, then the sung part clipped left→right in full colour
+        paint(p.color, 0.34, false);
+        const prog = S.clamp(wipe, 0, 1);
+        if (prog > 0) {
+          ctx.save();
+          ctx.beginPath();
+          const x0 = cx - p.w / 2 - p.size * 0.18;
+          const full = p.w + p.size * 0.36;
+          ctx.rect(x0, y + p.yo - p.size * 1.1, full * prog, p.size * 2.2);
+          ctx.clip();
+          paint(p.color, 1, true);
+          ctx.restore();
+        }
+        ctx.globalAlpha = alpha;
       }
-      setFont(p.size, ly.font, sty.weight);
-      try { ctx.letterSpacing = `${Math.round(p.size * sty.tracking)}px`; } catch (e) { /* ignore */ }
-      ctx.fillText(p.text, cx, y + p.yo);
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
     });
     try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
     ctx.restore();
@@ -574,6 +744,23 @@
     const size = ly.size * k * (S.state.aspect === '9:16' ? 0.97 : 1);
     const cx = W / 2;
     const cy = ly.y * H;
+    const bilingual = cues.some((c) => c.ko && c.en);
+
+    if (ly.anim === 'karaoke') {
+      const idx = L.activeIndex(cues, lt);
+      if (idx < 0) {
+        drawLyricBlock(cues[0], cx, cy, size * 0.95, 0.3, false);
+        return;
+      }
+      const c = cues[idx];
+      const dur = Math.max(0.25, c.end - c.start);
+      const p = S.clamp((lt - c.start) / dur, 0, 1);
+      const pop = 1 + 0.045 * Math.exp(-Math.pow(Math.max(0, lt - c.start) / 0.16, 2) * 3);
+      drawLyricBlock(c, cx, cy, size * pop, 1, true, p);
+      const nx = cues[idx + 1];
+      if (nx) drawLyricBlock(nx, cx, cy + size * (bilingual ? 2.05 : 1.55), size * 0.7, 0.34, false);
+      return;
+    }
 
     if (ly.anim === 'fade') {
       const idx = L.activeIndex(cues, lt);
@@ -591,7 +778,6 @@
     // ---- scroll (lyric rolling) ----
     let idx = -1;
     for (let i = 0; i < cues.length; i++) if (cues[i].start <= lt) idx = i;
-    const bilingual = cues.some((c) => c.ko && c.en);
     const lineH = size * (bilingual ? 2.12 : 1.6);
 
     if (idx < 0) {

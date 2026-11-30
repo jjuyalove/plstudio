@@ -21,7 +21,7 @@
       tracks: [],
       activeId: null,
       crossfade: 0,
-      bg: { imageId: null, fit: 'cover', dim: 0.25, kenBurns: true, target: 'global' },
+      bg: { imageId: null, fit: 'cover', dim: 0.25, kenBurns: true, target: 'global', scale: 1, x: 0, y: 0 },
       eq: { style: 'center', color: '#ffffff', opacity: 0.85, y: 0.5, sensitivity: 1.0 },
       lyrics: { anim: 'scroll', koColor: '#ffffff', enColor: '#ffd76a', font: 'pretendard', style: 'gothic', size: 46, y: 0.74 },
       title: {
@@ -133,7 +133,7 @@
       localStorage.setItem(LOOK_KEY, JSON.stringify({
         aspect: st.aspect,
         crossfade: st.crossfade,
-        bg: { fit: st.bg.fit, dim: st.bg.dim, kenBurns: st.bg.kenBurns },
+        bg: { fit: st.bg.fit, dim: st.bg.dim, kenBurns: st.bg.kenBurns, scale: st.bg.scale, x: st.bg.x, y: st.bg.y },
         eq: st.eq,
         lyrics: st.lyrics,
         title: st.title
@@ -149,7 +149,14 @@
       const st = S.state;
       if (d.aspect === '9:16' || d.aspect === '16:9') st.aspect = d.aspect;
       if (typeof d.crossfade === 'number') st.crossfade = S.clamp(d.crossfade, 0, 3);
-      if (d.bg) { st.bg.fit = d.bg.fit || st.bg.fit; st.bg.dim = typeof d.bg.dim === 'number' ? d.bg.dim : st.bg.dim; st.bg.kenBurns = d.bg.kenBurns !== false; }
+      if (d.bg) {
+        st.bg.fit = d.bg.fit || st.bg.fit;
+        st.bg.dim = typeof d.bg.dim === 'number' ? d.bg.dim : st.bg.dim;
+        st.bg.kenBurns = d.bg.kenBurns !== false;
+        st.bg.scale = typeof d.bg.scale === 'number' ? S.clamp(d.bg.scale, 0.4, 4) : 1;
+        st.bg.x = typeof d.bg.x === 'number' ? S.clamp(d.bg.x, -1, 1) : 0;
+        st.bg.y = typeof d.bg.y === 'number' ? S.clamp(d.bg.y, -1, 1) : 0;
+      }
       if (d.eq) st.eq = Object.assign({}, st.eq, d.eq);
       if (d.lyrics) st.lyrics = Object.assign({}, st.lyrics, d.lyrics);
       if (d.title) st.title = Object.assign({}, st.title, d.title, { credits: Array.isArray(d.title.credits) ? d.title.credits : st.title.credits });
@@ -160,8 +167,28 @@
     return function () { clearTimeout(t); t = setTimeout(S.saveLook, 400); };
   })();
 
-  S.getTitlePresets = function () {
-    if (!LS_OK) return [];
+  /* ---------- theme ---------- */
+  const THEME_KEY = 'sps.theme.v1';
+  S.applyTheme = function (t) {
+    const v = t === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', v);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', v === 'light' ? '#f4f6fb' : '#0b0d12');
+  };
+  S.getTheme = function () {
+    try {
+      const t = localStorage.getItem(THEME_KEY);
+      if (t === 'light' || t === 'dark') return t;
+    } catch (e) { /* private mode */ }
+    return 'dark';
+  };
+  S.setTheme = function (t) {
+    const v = t === 'light' ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, v); } catch (e) { /* ignore */ }
+    S.applyTheme(v);
+  };
+
+  S.getTitlePresets = function () {    if (!LS_OK) return [];
     try { return JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); } catch (e) { return []; }
   };
   S.setTitlePresets = function (list) {

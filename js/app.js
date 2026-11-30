@@ -12,7 +12,7 @@
   let exporting = null;
   let dragDepth = 0;
 
-  const sync = { active: false, ko: [], en: [], taps: [], idx: 0 };
+  const sync = { active: false, ko: [], en: [], taps: [], idx: 0, only: null };
 
   /* ============================================================
      boot
@@ -21,6 +21,7 @@
 
   function init() {
     S.engine = new S.AudioEngine();
+    S.applyTheme(S.getTheme());
     S.loadLook();
 
     const canvas = document.getElementById('preview');
@@ -30,9 +31,11 @@
     bindAspect();
     bindTabs();
     bindHeader();
+    bindTheme();
     bindTransport();
     bindTracks();
     bindBackground();
+    bindCanvasGestures();
     bindEq();
     bindLyrics();
     bindTitle();
@@ -41,15 +44,19 @@
     bindDragDrop();
 
     S.Timeline.init();
-    S.Timeline.onSeek = (t) => seek(t);
+    S.Timeline.onSeek = (t) => commitSeek(t);
+    S.Timeline.onScrub = (t) => scrub(t);
     S.Timeline.onSelect = (id) => selectTrack(id, true);
 
     fitStage();
     window.addEventListener('resize', fitStage);
+    window.addEventListener('orientationchange', () => setTimeout(fitStage, 240));
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(() => fitStage());
       ro.observe(document.getElementById('stage'));
+      ro.observe(document.querySelector('.topbar'));
     }
+    bindVisibility();
 
     syncControls();
     applyAspectUI();
@@ -104,6 +111,7 @@
 
   function updateTransport() {
     const total = S.tl.total || 0;
+    tlSec = Math.floor(st.time || 0);
     document.getElementById('time-cur').textContent = S.fmtClock(st.time || 0);
     document.getElementById('time-total').textContent = S.fmtClock(total);
     const playing = S.engine && S.engine.playing;
@@ -119,6 +127,7 @@
     }
     const trackCount = document.getElementById('track-count');
     if (trackCount) trackCount.textContent = `${st.tracks.length}곡 · ${S.fmtClock(total)}`;
+    syncPlayLabel();
   }
 
   function applyAspectUI() {
@@ -135,13 +144,22 @@
     const stage = document.getElementById('stage');
     const shell = document.getElementById('canvas-shell');
     if (!stage || !shell) return;
-    const aw = Math.max(100, stage.clientWidth - 36);
-    const ah = Math.max(70, stage.clientHeight - 36);
+    const tb = document.querySelector('.topbar');
+    if (tb) document.documentElement.style.setProperty('--topbar-h', tb.offsetHeight + 'px');
+    const cs = getComputedStyle(stage);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const aw = Math.max(100, stage.clientWidth - padX - 4);
+    const ah = Math.max(70, stage.clientHeight - padY - 4);
     const ar = st.aspect === '9:16' ? 9 / 16 : 16 / 9;
     let w = aw, h = w / ar;
     if (h > ah) { h = ah; w = h * ar; }
     shell.style.width = Math.floor(w) + 'px';
     shell.style.height = Math.floor(h) + 'px';
+    // back the canvas with only the pixels actually on screen (huge GPU/heat saver)
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const need = (Math.floor(w) * dpr) / (S.Renderer.W || 1920);
+    S.Renderer.setDisplayScale(Math.min(1, Math.max(0.34, need)));
   }
 
   function setAspect(a) {
@@ -201,6 +219,31 @@
     document.getElementById('btn-export').addEventListener('click', openExportModal);
   }
 
+  /* ---------------- light / dark theme ---------------- */
+  function syncThemeButton() {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    const btn = document.getElementById('btn-theme');
+    if (!btn) return;
+    const ico = btn.querySelector('.ico'), em = btn.querySelector('em');
+    if (ico) ico.textContent = light ? '🌙' : '☀️';
+    if (em) em.textContent = light ? '다크' : '라이트';
+    btn.setAttribute('aria-label', light ? '다크 테마로 바꾸기' : '라이트 테마로 바꾸기');
+    btn.setAttribute('aria-pressed', light ? 'true' : 'false');
+  }
+
+  function bindTheme() {
+    syncThemeButton();
+    const btn = document.getElementById('btn-theme');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      S.setTheme(next);
+      syncThemeButton();
+      draw();
+      S.toast(next === 'light' ? '☀️ 라이트 테마로 바꿨어요' : '🌙 다크 테마로 바꿨어요');
+    });
+  }
+
   async function copyTimestamps() {
     if (!st.tracks.length) return S.toast('음악을 먼저 추가해 주세요', 'err');
     const text = timestampText();
@@ -222,8 +265,13 @@
   }
 
   function saveThumbnail() {
+    // render one frame at full 1920×1080 so the PNG is not upscaled from the preview
+    S.Renderer.setFullRes(true);
     draw();
     S.Renderer.thumbnailBlob((blob) => {
+      S.Renderer.setFullRes(false);
+      fitStage();
+      draw();
       if (!blob) return S.toast('썸네일을 만들지 못했어요', 'err');
       const name = `suno-thumbnail-${st.aspect === '9:16' ? '9x16' : '16x9'}.png`;
       S.download(blob, name);
@@ -249,8 +297,12 @@
   async function togglePlay() {
     if (!st.tracks.length) { S.toast('음악을 먼저 추가해 주세요', 'err'); return; }
     if (S.engine.playing) { pauseAll(); return; }
-    await playFrom(st.time || 0);
+    if (playBusy) return;
+    playBusy = true;
+    try { await playFrom(st.time || 0); } finally { playBusy = false; }
   }
+
+  let playBusy = false;
 
   async function playFrom(t) {
     try {
@@ -292,15 +344,46 @@
     S.Timeline.tick(st.time);
   }
 
+  /* ---- timeline scrubbing --------------------------------------------
+     While a finger/mouse drags the timeline we only redraw the preview.
+     Restarting every audio source on each pointermove (the old behaviour)
+     was the app's worst CPU/audio glitch during a seek.                    */
+  let scrubWasPlaying = false;
+
+  function scrub(t) {
+    if (!Number.isFinite(t)) return;
+    if (S.engine.playing) {
+      scrubWasPlaying = true;
+      st.time = S.engine.pause();
+      stopLoop();
+    }
+    st.time = S.clamp(t, 0, S.tl.total || 0);
+    S.engine.idle(st.time);
+    S.Renderer.draw(st.time);
+    S.Timeline.tick(st.time);
+    document.getElementById('time-cur').textContent = S.fmtClock(st.time);
+    document.getElementById('btn-play').classList.toggle('is-playing', false);
+    document.getElementById('now-playing').classList.toggle('is-playing', false);
+  }
+
+  function commitSeek(t) {
+    const resume = scrubWasPlaying;
+    scrubWasPlaying = false;
+    seek(t);
+    if (resume) playFrom(st.time);
+  }
+
   function startLoop() {
     if (rafId) return;
     const step = () => {
-      if (!S.engine.playing && !exporting) { rafId = null; return; }
+      rafId = null;
+      if (document.hidden && !exporting) return;      // resumed on visibilitychange
+      if (!S.engine.playing && !exporting) return;
       rafId = requestAnimationFrame(step);
       const t = S.engine.currentTime();
       S.Renderer.draw(t);
       st.time = t;
-      updateTransport();
+      tickTransport(t);
       S.Timeline.tick(t);
       if (exporting) {
         updateProgress(t);
@@ -310,6 +393,37 @@
       }
     };
     rafId = requestAnimationFrame(step);
+  }
+
+  let tlSec = -1;
+  /** per-frame DOM work kept to the minimum: text once a second, playhead every frame */
+  function tickTransport(t) {
+    const s = Math.floor(t);
+    if (s === tlSec) return;
+    tlSec = s;
+    document.getElementById('time-cur').textContent = S.fmtClock(t);
+    const act = S.trackAt(t);
+    document.getElementById('np-title').textContent = act && act.track
+      ? `${act.track.displayTitle || act.track.title}${st.tracks.length > 1 ? `  ·  ${act.index + 1}/${st.tracks.length}` : ''}`
+      : (st.tracks.length ? '재생 준비됨' : '재생할 곡을 추가하세요');
+  }
+
+  /* page hidden → stop drawing/audio so a background tab does not burn battery.
+     An export keeps running (the recorder needs the clock) with a watchdog. */
+  function bindVisibility() {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (exporting) {
+          document.getElementById('prog-note').textContent = '탭이 가려져 있어요. 돌아오면 마저 이어집니다. 화면을 끄지 마세요.';
+          return;
+        }
+        if (S.engine.playing) pauseAll();
+        stopLoop();
+      } else {
+        if (exporting || S.engine.playing) startLoop();
+        else draw();
+      }
+    });
   }
 
   function stopLoop() {
@@ -366,9 +480,26 @@
     document.getElementById('crossfade').addEventListener('input', (e) => {
       st.crossfade = +e.target.value;
       document.getElementById('cf-val').textContent = st.crossfade.toFixed(1) + '초';
-      refreshAll();
+      refreshTiming();
       S.saveLookSoon();
     });
+  }
+
+  /** recalc track offsets + repaint timeline only (no full DOM rebuild) */
+  function refreshTiming() {
+    S.recalc();
+    st.time = S.clamp(st.time || 0, 0, S.tl.total);
+    renderTimestamp();
+    S.Timeline.render();
+    updateTransport();
+    const cf = document.getElementById('crossfade');
+    const note = cf.closest('.field').querySelector('.field-note');
+    if (note) {
+      note.textContent = (st.crossfade > 0 && S.tl.cf < st.crossfade - 0.01)
+        ? `짧은 곡이 있어 실제로는 ${S.tl.cf.toFixed(1)}초까지만 겹칩니다.`
+        : '0초면 곡이 딱 끊겨 넘어가고, 3초면 부드럽게 겹쳐 넘어가요.';
+    }
+    draw();
   }
 
   async function addAudioFiles(files) {
@@ -379,6 +510,7 @@
     for (const f of list) {
       try {
         const buffer = await S.engine.decode(f);
+        if (!buffer || !(buffer.duration > 0.05)) throw new Error('empty');
         const title = S.prettyName(f.name);
         const tr = {
           id: S.uid(),
@@ -386,7 +518,7 @@
           title,
           displayTitle: title,
           file: f,
-          url: URL.createObjectURL(f),
+          url: null,                     // no blob URL kept: the File itself is enough
           buffer,
           duration: buffer.duration,
           cues: [],
@@ -409,7 +541,6 @@
     if (ok) S.toast(`${ok}곡을 추가했어요${fail ? ` (${fail}곡 실패)` : ''}`, 'ok');
     else S.toast('곡을 읽지 못했어요. MP3/WAV 파일인지 확인해 주세요.', 'err');
   }
-
   function renderTrackList() {
     const wrap = document.getElementById('track-list');
     wrap.innerHTML = '';
@@ -473,6 +604,8 @@
     const tr = st.tracks[idx];
     st.tracks.splice(idx, 1);
     if (tr.url) URL.revokeObjectURL(tr.url);
+    tr.buffer = null;               // let the decoded audio go
+    tr.file = null;
     if (st.activeId === id) st.activeId = st.tracks[0] ? st.tracks[0].id : null;
     if (S.engine.playing) { S.engine.stop(); stopLoop(); st.time = 0; }
     refreshAll();
@@ -501,7 +634,10 @@
       const b = e.target.closest('.seg-btn'); if (!b) return;
       st.bg.fit = b.dataset.fit;
       S.$$('#bg-fit .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
-      draw(); S.Timeline.render(); S.saveLookSoon();
+      const [lo] = bgScaleRange();
+      if ((st.bg.scale || 1) < lo) st.bg.scale = lo;
+      setBgView({ scale: st.bg.scale || 1, x: st.bg.x || 0, y: st.bg.y || 0 });
+      S.Timeline.render();
     });
     document.getElementById('bg-dim').addEventListener('input', (e) => {
       st.bg.dim = +e.target.value;
@@ -511,6 +647,247 @@
     document.getElementById('ken-burns').addEventListener('change', (e) => {
       st.bg.kenBurns = e.target.checked;
       draw(); S.saveLookSoon();
+    });
+
+    // photo size / position (sliders + pinch/drag share the same state)
+    const bindBgRange = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => { setBgView({ [key]: +el.value }); });
+    };
+    bindBgRange('bg-scale', 'scale');
+    bindBgRange('bg-x', 'x');
+    bindBgRange('bg-y', 'y');
+    const resetBtn = document.getElementById('bg-reset');
+    if (resetBtn) resetBtn.addEventListener('click', () => resetBgView(false));
+    const stageReset = document.getElementById('stage-bg-reset');
+    if (stageReset) stageReset.addEventListener('click', (e) => { e.stopPropagation(); resetBgView(false); });
+  }
+
+  /* ============================================================
+     background photo: zoom / pan (pinch, drag, wheel, sliders)
+     ============================================================ */
+  const BG_MIN = 0.4, BG_MAX = 4;
+
+  function effBgId() {
+    const tr = S.activeTrack();
+    return (st.bg.target === 'track' && tr) ? (tr.bgImageId || null) : st.bg.imageId;
+  }
+
+  function hasBgImage() {
+    const id = effBgId();
+    if (!id) return false;
+    const rec = S.images.get(id);
+    return !!(rec && rec.img);
+  }
+
+  function bgScaleRange() {
+    return st.bg.fit === 'cover' ? [1, BG_MAX] : [BG_MIN, BG_MAX];
+  }
+
+  /** how far the photo may be pushed before its edges show inside the frame */
+  function bgOffsetBounds() {
+    const rec = S.images.get(effBgId());
+    const W = (S.Renderer && S.Renderer.W) || 1920;
+    const H = (S.Renderer && S.Renderer.H) || 1080;
+    if (!rec || !rec.img || !rec.img.naturalWidth) return { x: 0.5, y: 0.5 };
+    const iw = rec.img.naturalWidth, ih = rec.img.naturalHeight;
+    const us = Math.max(0.4, st.bg.scale || 1);
+    if (st.bg.fit === 'cover') {
+      const s = Math.max(W / iw, H / ih) * Math.max(1, us);
+      return {
+        x: Math.max(0, (iw * s - W) / 2 / W),
+        y: Math.max(0, (ih * s - H) / 2 / H)
+      };
+    }
+    const fit = Math.min((W * 0.94) / iw, (H * 0.94) / ih) * us;
+    return {
+      x: Math.max(0.04, (W - iw * fit) / 2 / W + 0.06),
+      y: Math.max(0.04, (H - ih * fit) / 2 / H + 0.06)
+    };
+  }
+
+  let bgDrawPending = 0;
+  function drawSoon() {
+    if (bgDrawPending) return;
+    bgDrawPending = requestAnimationFrame(() => { bgDrawPending = 0; draw(); });
+  }
+
+  /** single place that clamps + applies a background view change */
+  function setBgView(patch, opts) {
+    const bg = st.bg;
+    const [lo, hi] = bgScaleRange();
+    if (patch.scale != null) bg.scale = S.clamp(patch.scale, lo, hi);
+    const b = bgOffsetBounds();
+    if (patch.x != null) bg.x = S.clamp(patch.x, -b.x, b.x);
+    if (patch.y != null) bg.y = S.clamp(patch.y, -b.y, b.y);
+    syncBgView();
+    if (!opts || opts.draw !== false) drawSoon();
+    S.saveLookSoon();
+  }
+
+  function resetBgView(quiet) {
+    st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;
+    syncBgView();
+    draw();
+    S.saveLookSoon();
+    if (!quiet) S.toast('배경을 처음 크기·위치로 돌렸어요');
+  }
+
+  function syncBgView() {
+    const bg = st.bg;
+    const sc = typeof bg.scale === 'number' ? bg.scale : 1;
+    const x = typeof bg.x === 'number' ? bg.x : 0;
+    const y = typeof bg.y === 'number' ? bg.y : 0;
+    const sEl = document.getElementById('bg-scale');
+    if (sEl) {
+      sEl.value = sc;
+      const out = document.getElementById('bg-scale-val');
+      if (out) out.textContent = Math.round(sc * 100) + '%';
+    }
+    const xEl = document.getElementById('bg-x');
+    if (xEl) {
+      xEl.value = x;
+      const out = document.getElementById('bg-x-val');
+      if (out) out.textContent = Math.abs(x) < 0.02 ? '가운데' : `${Math.round(Math.abs(x) * 100)}% ${x > 0 ? '오른쪽' : '왼쪽'}`;
+    }
+    const yEl = document.getElementById('bg-y');
+    if (yEl) {
+      yEl.value = y;
+      const out = document.getElementById('bg-y-val');
+      if (out) out.textContent = Math.abs(y) < 0.02 ? '가운데' : `${Math.round(Math.abs(y) * 100)}% ${y > 0 ? '아래' : '위'}`;
+    }
+    const stage = document.getElementById('stage');
+    const has = hasBgImage();
+    if (stage) stage.classList.toggle('has-bg', has);
+    const moved = has && (Math.abs(sc - 1) > 0.005 || Math.abs(x) > 0.004 || Math.abs(y) > 0.004);
+    const chip = document.getElementById('stage-bg-reset');
+    if (chip) chip.hidden = !moved;
+  }
+
+  /** two-finger pinch + drag pan (+ mouse wheel / drag) on the preview */
+  function bindCanvasGestures() {
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    const pts = new Map();
+    let mode = null;
+    let base = null;
+
+    const rectOf = () => stage.getBoundingClientRect();
+    const stats = () => {
+      const r = rectOf();
+      const list = Array.from(pts.values());
+      if (list.length < 2) return null;
+      const [a, b] = list;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        cx: (a.x + b.x) / 2,
+        cy: (a.y + b.y) / 2,
+        r
+      };
+    };
+    const snap = () => ({ scale: st.bg.scale || 1, x: st.bg.x || 0, y: st.bg.y || 0 });
+
+    const endGesture = () => {
+      mode = null;
+      base = null;
+      pts.clear();
+      stage.classList.remove('touching', 'grabbing');
+      syncBgView();
+      S.saveLookSoon();
+    };
+
+    stage.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button > 0) return;
+      if (!hasBgImage()) return;
+      if (ev.target.closest('button, a, input, textarea, select, .stage-empty')) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      stage.classList.add('touching');
+      ev.preventDefault();
+      if (pts.size === 1) {
+        const r = rectOf();
+        mode = 'pan';
+        base = Object.assign({ px: ev.clientX, py: ev.clientY, w: r.width, h: r.height }, snap());
+      } else {
+        const s = stats();
+        mode = 'pinch';
+        base = Object.assign({ dist: s.dist, cx: s.cx, cy: s.cy, r: s.r, w: s.r.width, h: s.r.height }, snap());
+      }
+    });
+
+    stage.addEventListener('pointermove', (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      ev.preventDefault();
+
+      if (mode === 'pan' && pts.size === 1 && base) {
+        const dx = (ev.clientX - base.px) / Math.max(1, base.w);
+        const dy = (ev.clientY - base.py) / Math.max(1, base.h);
+        if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) stage.classList.add('grabbing');
+        setBgView({ x: base.x + dx, y: base.y + dy });
+      } else if (mode === 'pinch' && pts.size >= 2 && base) {
+        const s = stats();
+        const k = s.dist / Math.max(1, base.dist);
+        const [lo, hi] = bgScaleRange();
+        const wanted = S.clamp(base.scale * k, lo, hi);
+        const kk = wanted / Math.max(0.0001, base.scale);
+        // keep the point under the fingers still (zoom around the pinch centre)
+        const fx = (base.cx - base.r.left) / Math.max(1, base.w) - 0.5;
+        const fy = (base.cy - base.r.top) / Math.max(1, base.h) - 0.5;
+        const mvx = (s.cx - base.cx) / Math.max(1, base.w);
+        const mvy = (s.cy - base.cy) / Math.max(1, base.h);
+        setBgView({
+          scale: wanted,
+          x: kk * base.x + (1 - kk) * fx + mvx,
+          y: kk * base.y + (1 - kk) * fy + mvy
+        });
+      }
+    });
+
+    const release = (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.delete(ev.pointerId);
+      try { stage.releasePointerCapture(ev.pointerId); } catch (e) { /* already released */ }
+      if (pts.size === 0) {
+        endGesture();
+      } else if (pts.size === 1) {
+        const [only] = Array.from(pts.values());
+        const r = rectOf();
+        mode = 'pan';
+        base = Object.assign({ px: only.x, py: only.y, w: r.width, h: r.height }, snap());
+      }
+    };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+    stage.addEventListener('lostpointercapture', release);
+
+    // mouse wheel / trackpad pinch (ctrl+wheel) zoom around the cursor
+    stage.addEventListener('wheel', (ev) => {
+      if (!hasBgImage()) return;
+      if (ev.target.closest('.stage-empty')) return;
+      ev.preventDefault();
+      const r = rectOf();
+      const unit = ev.deltaMode === 1 ? 0.045 : ev.deltaMode === 2 ? 0.5 : 0.0017;
+      const step = Math.exp(-ev.deltaY * unit * (ev.ctrlKey ? 2.4 : 1));
+      const cur = st.bg.scale || 1;
+      const [lo, hi] = bgScaleRange();
+      const wanted = S.clamp(cur * step, lo, hi);
+      const kk = wanted / Math.max(0.0001, cur);
+      const fx = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
+      const fy = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
+      setBgView({
+        scale: wanted,
+        x: kk * (st.bg.x || 0) + (1 - kk) * fx,
+        y: kk * (st.bg.y || 0) + (1 - kk) * fy
+      });
+    }, { passive: false });
+
+    stage.addEventListener('dblclick', (ev) => {
+      if (!hasBgImage()) return;
+      if (ev.target.closest('button, .stage-empty')) return;
+      resetBgView(true);
     });
   }
 
@@ -550,6 +927,7 @@
     }
     renderBgGrid();
     S.Timeline.render();
+    syncBgView();
     draw();
     S.saveLookSoon();
   }
@@ -564,7 +942,7 @@
     none.addEventListener('click', () => {
       if (st.bg.target === 'track' && tr) tr.bgImageId = null;
       else { st.bg.imageId = null; }
-      renderBgGrid(); draw(); S.Timeline.render();
+      renderBgGrid(); syncBgView(); draw(); S.Timeline.render();
       document.getElementById('bg-chip').textContent = '기본 그라데이션';
     });
     if (!effective) none.classList.add('is-active');
@@ -583,9 +961,12 @@
       del.addEventListener('click', (e) => {
         e.stopPropagation();
         S.images.delete(rec.id);
+        S.Renderer.forgetImage(rec.id);
+        if (rec.url) URL.revokeObjectURL(rec.url);
+        rec.img = null;
         if (st.bg.imageId === rec.id) st.bg.imageId = null;
         st.tracks.forEach((t) => { if (t.bgImageId === rec.id) t.bgImageId = null; });
-        renderBgGrid(); draw(); S.Timeline.render();
+        renderBgGrid(); syncBgView(); draw(); S.Timeline.render();
       });
       b.appendChild(del);
       grid.appendChild(b);
@@ -735,8 +1116,25 @@
 
     // tap sync
     document.getElementById('btn-sync-start').addEventListener('click', startSync);
+    document.getElementById('btn-sync-load').addEventListener('click', loadCuesIntoSync);
+    document.getElementById('btn-sync-play').addEventListener('click', () => {
+      if (S.engine.playing) { pauseAll(); }
+      else if (!st.tracks.length) { S.toast('음악을 먼저 추가해 주세요', 'err'); }
+      else { playFrom(st.time || 0); }
+      syncPlayLabel();
+    });
+    document.getElementById('sync-lines').addEventListener('click', (e) => {
+      const re = e.target.closest('.re');
+      const row = e.target.closest('.row[data-i]');
+      if (!row) return;
+      const i = +row.dataset.i;
+      if (re) { e.stopPropagation(); retimeLine(i); return; }
+      startSyncAt(i);
+    });
     document.getElementById('btn-tap').addEventListener('click', () => {
       if (!sync.active) { startSync(); return; }
+      // paused mid-sync → roll the song again so the next tap lands on the beat
+      if (!S.engine.playing) { playFrom(st.time || 0); return; }
       tapSync();
     });
     document.getElementById('btn-sync-undo').addEventListener('click', undoTap);
@@ -835,11 +1233,68 @@
     const en = L.splitLines(document.getElementById('sync-en').value);
     if (!ko.length && !en.length) return S.toast('가사를 붙여넣어 주세요', 'err');
     sync.ko = ko; sync.en = en;
-    sync.taps = []; sync.idx = 0; sync.active = true;
+    sync.taps = []; sync.idx = 0; sync.active = true; sync.only = null;
     const i = S.trackIndex(tr.id);
     if (S.engine.playing) S.engine.pause();
     playFrom(S.tl.starts[i] + 0.01);
     renderSyncUI();
+  }
+
+  /** re-record from the chosen lyric line, keeping the taps before it */
+  function startSyncAt(i) {
+    const tr = S.activeTrack();
+    if (!tr) return S.toast('곡을 먼저 추가해 주세요', 'err');
+    const ko = L.splitLines(document.getElementById('sync-ko').value);
+    const en = L.splitLines(document.getElementById('sync-en').value);
+    const total = Math.max(ko.length, en.length);
+    if (!total) return S.toast('가사를 먼저 붙여넣어 주세요', 'err');
+    if (!(i >= 0 && i < total)) return;
+    sync.ko = ko; sync.en = en;
+    sync.taps = sync.taps.slice(0, i);
+    sync.idx = i;
+    sync.active = true;
+    sync.only = null;
+    const start = S.tl.starts[S.trackIndex(tr.id)] || 0;
+    const back = i > 0 ? Math.max(0, (sync.taps[i - 1] || 0) - 0.7) : 0;
+    if (S.engine.playing) S.engine.pause();
+    playFrom(start + back);
+    renderSyncUI();
+    S.toast(`${i + 1}번째 줄부터 다시 찍어요. 노래에 맞춰 탭하세요`);
+  }
+
+  /** re-tap a single line only (playback jumps just before it) */
+  function retimeLine(i) {
+    const tr = S.activeTrack();
+    if (!tr) return S.toast('곡을 먼저 추가해 주세요', 'err');
+    if (sync.taps[i] == null) {
+      S.toast('이 줄은 아직 시간이 없어요. 줄을 누르면 그 줄부터 찍어요', 'err');
+      return;
+    }
+    sync.ko = L.splitLines(document.getElementById('sync-ko').value);
+    sync.en = L.splitLines(document.getElementById('sync-en').value);
+    sync.only = i;
+    sync.active = true;
+    const start = S.tl.starts[S.trackIndex(tr.id)] || 0;
+    if (S.engine.playing) S.engine.pause();
+    playFrom(start + Math.max(0, sync.taps[i] - 1.2));
+    renderSyncUI();
+    S.toast(`${i + 1}번째 줄만 다시 찍어요. 그 줄이 시작할 때 탭!`);
+  }
+
+  /** bring the already-applied cues into the tap-sync editor so a line can be fixed */
+  function loadCuesIntoSync() {
+    const tr = S.activeTrack();
+    if (!tr || !tr.cues.length) return S.toast('이 곡에 저장된 자막이 없어요', 'err');
+    document.getElementById('sync-ko').value = tr.cues.map((c) => c.ko || '').join('\n');
+    document.getElementById('sync-en').value = tr.cues.map((c) => c.en || '').join('\n');
+    sync.ko = tr.cues.map((c) => c.ko || '');
+    sync.en = tr.cues.map((c) => c.en || '');
+    sync.taps = tr.cues.map((c) => +(+c.start).toFixed(2));
+    sync.idx = 0;
+    sync.active = false;
+    sync.only = null;
+    renderSyncUI();
+    S.toast('이 곡 자막을 불러왔어요. 고칠 줄을 누르면 그 줄부터 다시 찍을 수 있어요');
   }
 
   function tapSync() {
@@ -849,12 +1304,25 @@
     const i = S.trackIndex(tr.id);
     const local = S.engine.currentTime() - S.tl.starts[i];
     if (local < 0 || local > tr.duration) return;
+
+    // single-line retime: overwrite that tap and stop
+    if (sync.only != null) {
+      const at = sync.only;
+      sync.taps[at] = +Math.max(0, local).toFixed(2);
+      sync.only = null;
+      sync.active = false;
+      pauseAll();
+      renderSyncUI();
+      S.toast(`${at + 1}번째 줄 시간을 ${S.fmtClock(sync.taps[at])}로 고쳤어요. "적용"을 눌러 주세요`, 'ok');
+      return;
+    }
+
     const total = syncLineCount();
     if (sync.idx >= total) {
       S.toast('모든 줄을 찍었어요. "적용"을 눌러 주세요');
       return;
     }
-    sync.taps.push(+local.toFixed(2));
+    sync.taps[sync.idx] = +local.toFixed(2);
     sync.idx++;
     renderSyncUI();
     if (sync.idx >= total) {
@@ -864,12 +1332,29 @@
     }
   }
 
+  /** undo the last tapped line and rewind ~2.5s so it can be re-tapped */
   function undoTap() {
-    if (!sync.taps.length) return;
-    sync.taps.pop();
-    sync.idx = Math.max(0, sync.idx - 1);
+    const tr = S.activeTrack();
+    if (!tr) return;
+    if (!sync.taps.length) return S.toast('아직 찍은 줄이 없어요', 'err');
+    const removed = sync.taps.pop();
+    sync.idx = Math.max(0, Math.min(sync.idx - 1, sync.taps.length));
+    sync.only = null;
     sync.active = true;
+    const start = S.tl.starts[S.trackIndex(tr.id)] || 0;
+    const back = Math.max(0, (+removed || 0) - 2.5);
+    if (S.engine.playing) playFrom(start + back);
+    else seek(start + back);
     renderSyncUI();
+    S.toast(`방금 줄을 취소했어요 · ${S.fmtClock(back)}부터 다시 찍어요 (${sync.idx + 1}번째 줄)`, 'ok');
+  }
+
+  function syncPlayLabel() {
+    const btn = document.getElementById('btn-sync-play');
+    if (!btn) return;
+    const playing = !!(S.engine && S.engine.playing);
+    btn.textContent = playing ? '⏸️ 멈춤' : '▶️ 재생';
+    btn.classList.toggle('is-live', playing && sync.active);
   }
 
   function autoDistribute() {
@@ -892,13 +1377,16 @@
     const ko = L.splitLines(document.getElementById('sync-ko').value);
     const en = L.splitLines(document.getElementById('sync-en').value);
     let cues = [];
-    if (sync.taps.length) {
-      cues = sync.taps.map((t, i) => {
-        const next = sync.taps[i + 1];
+    if (sync.taps.some((t) => typeof t === 'number')) {
+      const taps = sync.taps.map((t) => (typeof t === 'number' ? t : null));
+      cues = [];
+      taps.forEach((t, i) => {
+        if (t == null) return;
+        const next = taps.slice(i + 1).find((x) => x != null);
         const start = t;
         let end = next != null ? next : Math.min(tr.duration, start + 3.2);
         end = Math.max(start + 0.4, Math.min(end, tr.duration));
-        return { start, end, ko: ko[i] || '', en: en[i] || '' };
+        cues.push({ start, end, ko: ko[i] || '', en: en[i] || '' });
       });
     } else if (ko.length || en.length) {
       cues = L.autoDistribute(ko, en, tr.duration);
@@ -906,6 +1394,7 @@
     if (!cues.length) return S.toast('먼저 가사를 붙여넣고 찍어 주세요', 'err');
     tr.cues = cues;
     tr.srtName = '탭 싱크';
+    sync.only = null;
     sync.active = false;
     refreshAll(); draw();
     S.toast(`${cues.length}줄 자막을 이 곡에 적용했어요`, 'ok');
@@ -916,7 +1405,9 @@
     const box = document.getElementById('sync-lines');
     const tapBtn = document.getElementById('btn-tap');
     const total = syncLineCount();
-    if (chip) chip.textContent = sync.active ? `찍는 중 ${sync.idx}/${total}` : (sync.taps.length ? `찍음 ${sync.taps.length}/${total}` : '대기');
+    if (chip) chip.textContent = sync.only != null
+      ? `${sync.only + 1}번 줄 다시 찍는 중`
+      : sync.active ? `찍는 중 ${sync.idx}/${total}` : (sync.taps.length ? `찍음 ${sync.taps.length}/${total}` : '대기');
     if (tapBtn) tapBtn.classList.toggle('is-live', sync.active);
     if (!box) return;
     const ko = L.splitLines(document.getElementById('sync-ko').value);
@@ -924,16 +1415,26 @@
     const n = Math.max(ko.length, en.length);
     if (!n) { box.innerHTML = '<span style="color:#5c6577">가사를 붙여넣으면 여기에 줄이 보여요.</span>'; return; }
     const rows = [];
-    const upto = Math.min(n, Math.max(sync.taps.length + 3, 6));
+    const upto = Math.min(n, Math.max(sync.idx + 4, sync.taps.length + 3, 6));
     for (let i = 0; i < upto; i++) {
       const t = sync.taps[i];
-      const cls = i < sync.taps.length ? 'done' : (i === sync.taps.length ? 'next' : '');
-      const time = t != null ? S.fmtClock(t) : '--:--';
+      const cls = sync.active && i === sync.idx ? 'rec'
+        : (typeof t === 'number' ? 'done' : (i === sync.idx ? 'next' : ''));
+      const time = typeof t === 'number' ? S.fmtClock(t) : '--:--';
       const text = (ko[i] || en[i] || '').trim();
-      rows.push(`<div class="row ${cls}"><span class="t">${time}</span><span>${escapeHtml(text)}</span></div>`);
+      rows.push(`<div class="row ${cls}" data-i="${i}" title="이 줄부터 다시 찍기">`
+        + `<span class="t">${time}</span><span class="tx">${escapeHtml(text)}</span>`
+        + `<button class="re" type="button" title="이 줄만 다시 찍기">⏱</button></div>`);
     }
     box.innerHTML = rows.join('');
-    box.scrollTop = box.scrollHeight;
+    const focus = box.querySelector('.row.rec') || box.querySelector('.row.next');
+    if (sync.active && focus) {
+      const top = focus.offsetTop - box.clientHeight / 2;
+      box.scrollTop = Math.max(0, top);
+    } else {
+      box.scrollTop = box.scrollHeight;
+    }
+    syncPlayLabel();
   }
 
   /* ============================================================
@@ -1073,6 +1574,8 @@
     document.getElementById('title-color').value = st.title.color;
     // bg chip
     renderBgGridChipOnly();
+    // photo size / position
+    syncBgView();
   }
 
   function renderBgGridChipOnly() {
@@ -1270,9 +1773,18 @@
 
     await S.engine.resume();
 
+    // record at the real output size (the preview canvas is backed by fewer pixels)
+    S.Renderer.setFullRes(true);
+    S.Renderer.draw(range.from);
+
     let canvasStream;
     try { canvasStream = cv.captureStream(30); }
-    catch (e) { S.toast('화면 캡처를 시작할 수 없어요: ' + e.message, 'err'); return; }
+    catch (e) {
+      S.Renderer.setFullRes(false);
+      fitStage(); draw();
+      S.toast('화면 캡처를 시작할 수 없어요: ' + e.message, 'err');
+      return;
+    }
 
     const audioStream = S.engine.getRecordStream();
     const stream = new MediaStream([
@@ -1290,7 +1802,13 @@
     try { rec = new MediaRecorder(stream, options); }
     catch (e) {
       try { rec = new MediaRecorder(stream); }
-      catch (e2) { S.toast('녹화기를 시작할 수 없어요: ' + e2.message, 'err'); canvasStream.getTracks().forEach((t) => t.stop()); return; }
+      catch (e2) {
+        S.Renderer.setFullRes(false);
+        fitStage(); draw();
+        S.toast('녹화기를 시작할 수 없어요: ' + e2.message, 'err');
+        canvasStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
     }
 
     const slug = exportScope === 'track' ? '-' + (S.activeTrack()?.title || 'track').replace(/[^\w가-힣]+/g, '-').slice(0, 24) : '';
@@ -1306,6 +1824,9 @@
       const ex = exporting;
       // cleanup regardless
       try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+      S.Renderer.setFullRes(false);
+      fitStage();
+      draw();
       closeProgress();
       if (!ex) return;
       if (!ex.cancelled) {
@@ -1350,6 +1871,8 @@
     if (!exporting) return;
     const ex = exporting;
     ex.cancelled = !!cancelled;
+    let rolling = false;
+    try { rolling = ex.rec.state !== 'inactive'; } catch (e) { /* ignore */ }
     try { ex.rec.stop(); } catch (e) { /* already stopped */ }
     S.engine.pause();
     st.time = ex.range.from;
@@ -1358,7 +1881,17 @@
     updateTransport();
     S.Timeline.tick(st.time);
     document.getElementById('prog-title').textContent = cancelled ? '녹화 취소됨' : '마무리 중…';
-    if (cancelled) closeProgress();
+    if (rolling) {
+      if (cancelled) closeProgress();
+      return;
+    }
+    // the recorder never rolled, so onstop will not fire — clean up here
+    try { ex.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    S.Renderer.setFullRes(false);
+    fitStage();
+    draw();
+    closeProgress();
+    exporting = null;
   }
 
   function closeProgress() {

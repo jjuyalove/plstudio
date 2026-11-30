@@ -34,6 +34,9 @@
   </div>
 
   <div class="top-actions">
+    <button class="btn ghost theme-btn" id="btn-theme" title="라이트 / 다크 테마 바꾸기" aria-label="테마 바꾸기" aria-pressed="false">
+      <span class="ico">☀️</span><em>라이트</em>
+    </button>
     <button class="btn ghost" id="btn-copy-ts" title="유튜브 설명란용 타임스탬프 복사">
       <span>📋</span><em>타임스탬프 복사</em>
     </button>
@@ -65,6 +68,7 @@
         </div>
       </div>
       <div class="stage-badge" id="stage-badge">16:9 · 1920×1080</div>
+      <button class="stage-reset" id="stage-bg-reset" type="button" title="배경 확대·위치를 처음으로" hidden>↺ 배경 원래대로</button>
     </div>
 
     <div class="transport">
@@ -84,7 +88,7 @@
         <input type="range" id="volume" min="0" max="1" step="0.01" value="0.9" aria-label="볼륨">
       </div>
     </div>
-    <div class="stage-hint">Space 재생/일시정지 · ← → 5초 이동 · 타임라인을 눌러 원하는 위치로</div>
+    <div class="stage-hint">Space 재생/일시정지 · ← → 5초 이동 · 미리보기에서 <b>두 손가락으로 확대</b>·<b>끌어서 이동</b> (PC는 마우스 휠·드래그)</div>
   </section>
 
   <!-- ================= INSPECTOR ================= -->
@@ -171,6 +175,26 @@
           <span class="sw"></span>
         </label>
 
+        <div class="card bgview-card">
+          <div class="card-head">
+            <b>사진 크기 · 위치</b>
+            <button class="btn mini" id="bg-reset">↺ 원래대로</button>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="bg-scale">확대</label><output id="bg-scale-val">100%</output></div>
+            <input type="range" id="bg-scale" min="0.4" max="4" step="0.01" value="1">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="bg-x">좌우로 옮기기</label><output id="bg-x-val">가운데</output></div>
+            <input type="range" id="bg-x" min="-1" max="1" step="0.01" value="0">
+          </div>
+          <div class="field" style="margin-bottom:6px">
+            <div class="field-head"><label for="bg-y">위아래로 옮기기</label><output id="bg-y-val">가운데</output></div>
+            <input type="range" id="bg-y" min="-1" max="1" step="0.01" value="0">
+          </div>
+          <div class="field-note gesture-note">🖐️ 미리보기 위에서 <b>두 손가락으로 벌리면 확대</b>, <b>끌면 이동</b>돼요. PC는 마우스 휠·드래그.</div>
+        </div>
+
         <div class="hint-box">배경을 누르면 <b>전체</b> 또는 <b>선택한 곡</b>에 바로 적용돼요. 곡마다 다른 사진을 쓰려면 위에서 <b>선택한 곡만</b>을 고르세요.</div>
       </section>
 
@@ -238,21 +262,37 @@
           <select class="mini-select" id="lyric-track"></select>
         </div>
 
-        <div class="card">
-          <div class="card-head"><b>SRT 불러오기</b><span class="chip" id="srt-chip">없음</span></div>
+        <ol class="step-guide">
+          <li><b>1</b><span>자막 넣기</span></li>
+          <li><b>2</b><span>시간 맞추기</span></li>
+          <li><b>3</b><span>모양 꾸미기</span></li>
+        </ol>
+
+        <!-- STEP 1 -->
+        <section class="card step-card">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <div class="step-title"><b>자막 넣기</b><small>SRT 파일이 있으면 이걸로 끝</small></div>
+            <span class="chip" id="srt-chip">없음</span>
+          </div>
           <div class="file-row">
-            <label class="file-btn">📄 SRT 1개 <small>한·영 2줄</small>
-              <input type="file" id="srt-one" accept=".srt,text/plain" hidden>
+            <label class="file-btn">📄 SRT 1개 <small>한 줄 한국어 + 한 줄 영어</small>
+              <input type="file" id="srt-one" accept=".srt,.txt,text/plain" hidden>
             </label>
-            <label class="file-btn">📄 SRT 2개 <small>한국어 + 영어</small>
-              <input type="file" id="srt-two" accept=".srt,text/plain" multiple hidden>
+            <label class="file-btn">📄 SRT 2개 <small>한국어 파일 + 영어 파일</small>
+              <input type="file" id="srt-two" accept=".srt,.txt,text/plain" multiple hidden>
             </label>
           </div>
-          <div class="field-note" id="srt-status">아직 자막이 없어요. 아래에서 직접 찍거나 SRT를 올리세요.</div>
-        </div>
+          <div class="field-note" id="srt-status">아직 자막이 없어요. 아래 2번에서 직접 찍거나 SRT를 올리세요.</div>
+        </section>
 
-        <div class="card">
-          <div class="card-head"><b>간편 싱크 찍기</b><span class="chip" id="sync-chip">대기</span></div>
+        <!-- STEP 2 -->
+        <section class="card step-card">
+          <div class="step-head">
+            <span class="step-num">2</span>
+            <div class="step-title"><b>시간 맞추기</b><small>가사만 있으면 노래 들으며 탭</small></div>
+            <span class="chip" id="sync-chip">대기</span>
+          </div>
           <div class="field-note">가사를 한 줄씩 붙여넣고, 노래를 들으며 <b>탭(Space)</b>만 누르면 그 순간이 자막 시작 시간이 돼요.</div>
           <div class="two-col">
             <label class="mini-label">한국어 가사
@@ -263,32 +303,44 @@
             </label>
           </div>
           <div class="sync-lines" id="sync-lines"></div>
+          <div class="field-note sync-tip">줄을 <b>누르면 그 줄부터 다시 찍기</b>, <b>⏱</b> 를 누르면 <b>그 줄만</b> 다시 찍어요.</div>
           <div class="sync-controls">
             <button class="btn primary tap-btn" id="btn-tap">탭해서 찍기 <small>Space</small></button>
+            <button class="btn mini sync-play" id="btn-sync-play" title="멈추고 다시 찍기">▶️ 재생</button>
+            <button class="btn mini" id="btn-sync-undo" title="방금 찍은 줄 취소 + 2.5초 되감기">↩️ 방금 줄</button>
             <button class="btn mini" id="btn-sync-start">↺ 처음부터</button>
-            <button class="btn mini" id="btn-sync-undo">⌫ 되돌리기</button>
             <button class="btn mini" id="btn-sync-auto">자동 균등 배분</button>
           </div>
           <div class="sync-actions">
+            <button class="btn mini" id="btn-sync-load">⤓ 지금 자막 불러오기</button>
             <button class="btn mini strong" id="btn-sync-apply">이 곡 자막으로 적용</button>
             <button class="btn mini" id="btn-sync-download">.srt 저장</button>
             <button class="btn mini" id="btn-sync-clear">비우기</button>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="card-head"><b>자막 목록</b><span class="chip" id="cue-count">0줄</span>
-            <div class="card-actions"><button class="btn mini" id="btn-cue-add">＋ 줄</button></div>
+        <!-- CUE LIST -->
+        <section class="card step-card">
+          <div class="step-head">
+            <span class="step-num check">✓</span>
+            <div class="step-title"><b>자막 확인 · 수정</b><small>줄마다 시간·문구를 바로 고쳐요</small></div>
+            <span class="chip" id="cue-count">0줄</span>
           </div>
           <div class="cue-list" id="cue-list"></div>
           <div class="sync-actions">
+            <button class="btn mini" id="btn-cue-add">＋ 줄 추가</button>
             <button class="btn mini" id="btn-cue-download">.srt 저장</button>
             <button class="btn mini danger" id="btn-cue-clear">전체 삭제</button>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="card-head"><b>색상 · 애니메이션</b></div>
+        <!-- STEP 3 -->
+        <section class="card step-card">
+          <div class="step-head">
+            <span class="step-num">3</span>
+            <div class="step-title"><b>모양 꾸미기</b><small>색 · 애니메이션 · 폰트</small></div>
+          </div>
+          <div class="sub-head">색상</div>
           <div class="preset-row" id="color-presets">
             <button data-preset="white-yellow">한 흰 / 영 노랑</button>
             <button data-preset="yellow-white">한 노랑 / 영 흰</button>
@@ -299,11 +351,15 @@
             <label>영어<input type="color" id="en-color" value="#ffd76a"></label>
           </div>
 
-          <div class="seg seg-wide" id="lyr-anim">
-            <button class="seg-btn" data-anim="fade">페이드 자막</button>
+          <div class="sub-head">움직임</div>
+          <div class="seg seg-3" id="lyr-anim">
+            <button class="seg-btn" data-anim="fade">페이드</button>
             <button class="seg-btn is-active" data-anim="scroll">위로 스크롤</button>
+            <button class="seg-btn" data-anim="karaoke">🎤 노래방</button>
           </div>
+          <div class="field-note">🎤 노래방은 지금 부르는 줄이 <b>왼쪽부터 노랗게 채워지며</b> 강조돼요.</div>
 
+          <div class="sub-head">글꼴 · 서식</div>
           <div class="field">
             <div class="field-head"><label for="lyr-font">폰트</label></div>
             <select id="lyr-font" class="select"></select>
@@ -321,11 +377,11 @@
             <div class="field-head"><label for="lyr-size">글자 크기</label><output id="lyr-size-val">46</output></div>
             <input type="range" id="lyr-size" min="24" max="86" step="1" value="46">
           </div>
-          <div class="field">
+          <div class="field" style="margin-bottom:0">
             <div class="field-head"><label for="lyr-y">세로 위치</label><output id="lyr-y-val">66%</output></div>
             <input type="range" id="lyr-y" min="0.35" max="0.9" step="0.01" value="0.66">
           </div>
-        </div>
+        </section>
       </section>
 
       <!-- ---------- TITLE ---------- -->

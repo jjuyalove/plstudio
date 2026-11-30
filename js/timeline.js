@@ -7,11 +7,34 @@
 
   const TL = (S.Timeline = {
     onSeek: null,
+    onScrub: null,
     onSelect: null,
-    _drag: false
+    _drag: false,
+    _id: null
   });
 
   let inner, ruler, rowA, rowL, rowV, head, totalEl;
+  let rafP = 0, lastT = 0;
+
+  function timeAt(ev) {
+    const total = S.tl.total;
+    if (!total || !inner) return null;
+    const rect = inner.getBoundingClientRect();
+    const cx = (ev.clientX != null ? ev.clientX
+      : (ev.touches && ev.touches[0] ? ev.touches[0].clientX : 0));
+    return S.clamp((cx - rect.left) / rect.width, 0, 1) * total;
+  }
+
+  /** live preview while dragging: never restarts audio mid-drag */
+  function scrub(t) {
+    if (t == null) return;
+    lastT = t;
+    if (rafP) return;
+    rafP = requestAnimationFrame(() => {
+      rafP = 0;
+      if (TL.onScrub) TL.onScrub(lastT);
+    });
+  }
 
   TL.init = function () {
     inner = document.getElementById('tl-inner');
@@ -21,29 +44,37 @@
     rowV = document.getElementById('row-visual');
     head = document.getElementById('tl-playhead');
     totalEl = document.getElementById('tl-total');
-
-    const seek = (ev) => {
-      const total = S.tl.total;
-      if (!total) return;
-      const rect = inner.getBoundingClientRect();
-      const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
-      const frac = S.clamp(x / rect.width, 0, 1);
-      const t = frac * total;
-      if (TL.onSeek) TL.onSeek(t);
-    };
+    if (!inner) return;
 
     inner.addEventListener('pointerdown', (ev) => {
+      if (ev.button != null && ev.button > 0) return;      // right / middle click
+      if (!S.tl.total) return;
       TL._drag = true;
-      inner.setPointerCapture && inner.setPointerCapture(ev.pointerId);
-      seek(ev);
+      TL._id = ev.pointerId;
+      try { inner.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      ev.preventDefault();
+      scrub(timeAt(ev));
     });
-    inner.addEventListener('pointermove', (ev) => { if (TL._drag) seek(ev); });
-    const end = () => { TL._drag = false; };
+    inner.addEventListener('pointermove', (ev) => {
+      if (!TL._drag) return;
+      ev.preventDefault();
+      scrub(timeAt(ev));
+    });
+    const end = (ev) => {
+      if (!TL._drag) return;
+      TL._drag = false;
+      TL._id = null;
+      if (rafP) { cancelAnimationFrame(rafP); rafP = 0; }
+      const t = ev ? timeAt(ev) : lastT;
+      if (t != null && TL.onSeek) TL.onSeek(t);
+    };
+    inner.addEventListener('pointerup', end);
+    inner.addEventListener('pointercancel', end);
     window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    window.addEventListener('pointercancel', () => { if (TL._drag) end(null); });
 
     // ruler ticks are click targets too
-    ruler.addEventListener('pointerdown', (ev) => { if (ev.target.closest('.tl-tick')) { seek(ev); } });
+    ruler.addEventListener('pointerdown', (ev) => { if (ev.target.closest('.tl-tick')) { ev.preventDefault(); } });
   };
 
   TL.render = function () {

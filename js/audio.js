@@ -86,9 +86,10 @@
   };
 
   AudioEngine.prototype.stopNodes = function () {
-    this.sources.forEach((src) => {
-      try { src.stop(); } catch (e) { /* already stopped */ }
-      try { src.disconnect(); } catch (e) { /* ignore */ }
+    this.sources.forEach((node) => {
+      try { node.src.stop(); } catch (e) { /* already stopped */ }
+      try { node.src.disconnect(); } catch (e) { /* ignore */ }
+      try { if (node.gain) node.gain.disconnect(); } catch (e) { /* ignore */ }
     });
     this.sources = [];
   };
@@ -134,7 +135,7 @@
         g.gain.linearRampToValueAtTime(0.0001, endAt);
       }
       try { src.start(playAt, Math.min(skip, dur)); } catch (e) { /* ignore */ }
-      this.sources.push(src);
+      this.sources.push({ src, gain: g });
     });
     this.lastGains = true;
   };
@@ -189,6 +190,17 @@
   AudioEngine.prototype.getRecordStream = function () {
     this.ensure();
     return this.streamDest.stream;
+  };
+
+  /** full teardown (page hide / unload): stop everything the graph holds */
+  AudioEngine.prototype.suspend = function () {
+    if (!this.ctx) return;
+    try { if (this.ctx.state === 'running') this.ctx.suspend(); } catch (e) { /* ignore */ }
+  };
+
+  AudioEngine.prototype.resumeIfNeeded = function () {
+    if (!this.ctx) return;
+    try { if (this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { /* ignore */ }
   };
 
   S.AudioEngine = AudioEngine;
