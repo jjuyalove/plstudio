@@ -88,7 +88,7 @@
     let cf = cfWanted;
     if (st.tracks.length > 1) {
       const minDur = Math.min.apply(null, st.tracks.map((t) => t.duration || 0));
-      cf = Math.min(cfWanted, Math.max(0, minDur * 0.35));
+      cf = Math.min(cfWanted, Math.max(0, minDur * 0.6));
     } else cf = 0;
     st.tracks.forEach((tr, i) => {
       starts.push(acc);

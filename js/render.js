@@ -208,10 +208,13 @@
     ctx.save();
     ctx.fillStyle = color;
     ctx.globalAlpha = st.eq.opacity;
+    const cIdx = (N - 1) / 2;
     for (let i = 0; i < N; i++) {
-      const c = (N - 1) / 2;
+      const c = cIdx;
       const win = 0.56 + 0.44 * Math.pow(Math.cos(((i - c) / c) * Math.PI * 0.5), 2);
-      let v = Math.pow(S.clamp(bars[i] * sens, 0, 1.4), 1.12) * win;
+      // mirror the spectrum around the centre: bass in the middle, air at the edges
+      const k = Math.round((Math.abs(i - c) / c) * (N - 1));
+      let v = Math.pow(S.clamp(bars[k] * sens, 0, 1.4), 1.12) * win;
       const h = Math.max(maxH * 0.055, v * maxH);
       const x = W / 2 - areaW / 2 + slot * i + (slot - bw) / 2;
       rr(x, baseY - h, bw, h * 2, bw / 2);
@@ -439,12 +442,12 @@
   function drawCredits() {
     const st = S.state;
     const k = K();
-    const size = 30 * k;
+    const size = 30 * (st.aspect === '9:16' ? 0.98 : 1) * k;
     const lines = (st.title.credits || []).map((s) => String(s || '').trim()).filter(Boolean);
     if (!lines.length) return;
     const x = W * (st.aspect === '9:16' ? 0.075 : 0.055);
     const lh = size * 1.72;
-    const bottom = H * (st.aspect === '9:16' ? 0.9 : 0.93);
+    const bottom = H * (st.aspect === '9:16' ? 0.95 : 0.93);
     let y = bottom - (lines.length - 1) * lh;
 
     ctx.save();
@@ -568,7 +571,7 @@
     const lt = act.local;                       // track-local time
     const ly = S.state.lyrics;
     const k = K();
-    const size = ly.size * k * (S.state.aspect === '9:16' ? 1.05 : 1);
+    const size = ly.size * k * (S.state.aspect === '9:16' ? 0.97 : 1);
     const cx = W / 2;
     const cy = ly.y * H;
 
@@ -601,7 +604,7 @@
     const trans = smoothstep(since / 0.42);
     const curFloat = idx - 1 + trans;      // eases from previous slot into centre
 
-    const from = Math.max(0, idx - 2), to = Math.min(cues.length - 1, idx + 2);
+    const from = Math.max(0, idx - 1), to = Math.min(cues.length - 1, idx + 1);
     for (let i = from; i <= to; i++) {
       const d = i - curFloat;
       const dist = Math.abs(d);

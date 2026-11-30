@@ -66,9 +66,12 @@
 
   /** merge Korean + English SRTs (separate files) */
   L.cuesFromTwoSRT = function (koText, enText) {
-    const k = L.parseSRT(koText).map((c) => ({ start: c.start, end: c.end, ko: c.lines.join(' ') }));
+    const k = L.parseSRT(koText).map((c) => {
+      const sp = L.splitBilingual(c.lines);
+      return { start: c.start, end: c.end, ko: sp.ko, en: sp.en };
+    });
     const e = L.parseSRT(enText || '').map((c) => ({ start: c.start, end: c.end, en: c.lines.join(' ') }));
-    if (!e.length) return k.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: '' }));
+    if (!e.length) return k.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
     if (!k.length) return e.map((c) => ({ start: c.start, end: c.end, ko: '', en: c.en }));
     return k.map((c, i) => {
       let match = e[i];
@@ -78,7 +81,7 @@
         e.forEach((x) => { const d = Math.abs(x.start - c.start); if (d < bd) { bd = d; best = x; } });
         match = best && bd < 6 ? best : null;
       }
-      return { start: c.start, end: c.end, ko: c.ko, en: match ? match.en : '' };
+      return { start: c.start, end: c.end, ko: c.ko, en: (match && match.en) || c.en || '' };
     });
   };
 

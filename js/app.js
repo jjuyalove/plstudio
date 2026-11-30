@@ -1024,6 +1024,12 @@
     const cf = document.getElementById('crossfade');
     cf.value = st.crossfade || 0;
     document.getElementById('cf-val').textContent = (+cf.value).toFixed(1) + '초';
+    const cfNote = cf.closest('.field').querySelector('.field-note');
+    if (cfNote) {
+      cfNote.textContent = (st.crossfade > 0 && S.tl.cf < st.crossfade - 0.01)
+        ? `짧은 곡이 있어 실제로는 ${S.tl.cf.toFixed(1)}초까지만 겹칩니다.`
+        : '0초면 곡이 딱 끊겨 넘어가고, 3초면 부드럽게 겹쳐 넘어가요.';
+    }
     // bg
     S.$$('#bg-target .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.target === (st.bg.target || 'global')));
     S.$$('#bg-fit .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.fit === st.bg.fit));
