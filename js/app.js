@@ -1,0 +1,1368 @@
+/* ============================================================
+   app.js — UI wiring, files, playback, tap-sync, export
+   ============================================================ */
+(function () {
+  'use strict';
+  const S = window.SPS;
+  const L = S.Lyrics;
+  const $ = S.$, $$ = S.$$;
+  const st = S.state;
+
+  let rafId = null;
+  let exporting = null;
+  let dragDepth = 0;
+
+  const sync = { active: false, ko: [], en: [], taps: [], idx: 0 };
+
+  /* ============================================================
+     boot
+     ============================================================ */
+  document.addEventListener('DOMContentLoaded', init);
+
+  function init() {
+    S.engine = new S.AudioEngine();
+    S.loadLook();
+
+    const canvas = document.getElementById('preview');
+    S.Renderer.init(canvas);
+
+    buildFontSelects();
+    bindAspect();
+    bindTabs();
+    bindHeader();
+    bindTransport();
+    bindTracks();
+    bindBackground();
+    bindEq();
+    bindLyrics();
+    bindTitle();
+    bindExport();
+    bindKeyboard();
+    bindDragDrop();
+
+    S.Timeline.init();
+    S.Timeline.onSeek = (t) => seek(t);
+    S.Timeline.onSelect = (id) => selectTrack(id, true);
+
+    fitStage();
+    window.addEventListener('resize', fitStage);
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => fitStage());
+      ro.observe(document.getElementById('stage'));
+    }
+
+    syncControls();
+    applyAspectUI();
+    refreshAll();
+    S.Renderer.draw(0);
+    updateTransport();
+
+    // canvas needs the webfonts actually loaded
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('300 48px "Noto Serif KR"'),
+        document.fonts.load('400 48px "Gowun Batang"'),
+        document.fonts.load('300 48px "Montserrat"'),
+        document.fonts.load('400 48px "Playfair Display"'),
+        document.fonts.load('400 48px "Pretendard Variable"').catch(() => {})
+      ]).then(() => draw()).catch(() => {});
+    }
+
+    // keep placeholder stage in sync with tracks
+    updateEmptyState();
+  }
+
+  /* ============================================================
+     helpers
+     ============================================================ */
+  function draw() {
+    S.Renderer.draw(st.time || 0);
+  }
+
+  function refreshAll() {
+    S.recalc();
+    st.time = S.clamp(st.time || 0, 0, S.tl.total);
+    renderTrackList();
+    renderTimestamp();
+    renderBgGrid();
+    renderLyricSelect();
+    renderCues();
+    renderSyncUI();
+    S.Timeline.render();
+    updateTransport();
+    updateEmptyState();
+    syncControls();
+    draw();
+    S.saveLookSoon();
+  }
+
+  function updateEmptyState() {
+    const empty = document.getElementById('stage-empty');
+    if (!empty) return;
+    empty.classList.toggle('hide', st.tracks.length > 0);
+  }
+
+  function updateTransport() {
+    const total = S.tl.total || 0;
+    document.getElementById('time-cur').textContent = S.fmtClock(st.time || 0);
+    document.getElementById('time-total').textContent = S.fmtClock(total);
+    const playing = S.engine && S.engine.playing;
+    const btn = document.getElementById('btn-play');
+    btn.classList.toggle('is-playing', !!playing);
+    document.getElementById('now-playing').classList.toggle('is-playing', !!playing);
+    const act = S.trackAt(st.time || 0);
+    const np = document.getElementById('np-title');
+    if (act && act.track) {
+      np.textContent = `${act.track.displayTitle || act.track.title}${st.tracks.length > 1 ? `  ·  ${act.index + 1}/${st.tracks.length}` : ''}`;
+    } else {
+      np.textContent = st.tracks.length ? '재생 준비됨' : '재생할 곡을 추가하세요';
+    }
+    const trackCount = document.getElementById('track-count');
+    if (trackCount) trackCount.textContent = `${st.tracks.length}곡 · ${S.fmtClock(total)}`;
+  }
+
+  function applyAspectUI() {
+    const stage = document.getElementById('stage');
+    stage.classList.toggle('is-vertical', st.aspect === '9:16');
+    stage.style.setProperty('--ar', st.aspect === '9:16' ? '9 / 16' : '16 / 9');
+    document.getElementById('stage-badge').textContent = st.aspect === '9:16' ? '9:16 · 1080×1920' : '16:9 · 1920×1080';
+    S.$$('.aspect-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.aspect === st.aspect));
+    fitStage();
+  }
+
+  /** size the preview shell so it always fits the stage box (no layout feedback) */
+  function fitStage() {
+    const stage = document.getElementById('stage');
+    const shell = document.getElementById('canvas-shell');
+    if (!stage || !shell) return;
+    const aw = Math.max(100, stage.clientWidth - 36);
+    const ah = Math.max(70, stage.clientHeight - 36);
+    const ar = st.aspect === '9:16' ? 9 / 16 : 16 / 9;
+    let w = aw, h = w / ar;
+    if (h > ah) { h = ah; w = h * ar; }
+    shell.style.width = Math.floor(w) + 'px';
+    shell.style.height = Math.floor(h) + 'px';
+  }
+
+  function setAspect(a) {
+    if (st.aspect === a) return;
+    st.aspect = a;
+    S.Renderer.resize();
+    applyAspectUI();
+    refreshAll();
+    S.toast(a === '9:16' ? '쇼츠 세로 (1080×1920)' : '유튜브 가로 (1920×1080)');
+  }
+
+  function selectTrack(id, fromTimeline) {
+    if (!st.tracks.some((t) => t.id === id)) return;
+    st.activeId = id;
+    renderTrackList();
+    renderLyricSelect();
+    renderCues();
+    S.Timeline.render();
+    updateTransport();
+    if (fromTimeline) { /* seek handled by timeline */ }
+  }
+
+  function applyTitlesFromState() { /* no-op hook for clarity */ }
+
+  /* ============================================================
+     fonts
+     ============================================================ */
+  function buildFontSelects() {
+    const opts = Object.keys(S.FONTS).map((k) => `<option value="${k}">${S.FONTS[k].label}</option>`).join('');
+    document.getElementById('lyr-font').innerHTML = opts;
+    document.getElementById('title-font').innerHTML = opts;
+  }
+
+  /* ============================================================
+     tabs / aspect / header
+     ============================================================ */
+  function bindAspect() {
+    S.$$('.aspect-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setAspect(btn.dataset.aspect));
+    });
+  }
+
+  function bindTabs() {
+    S.$$('.tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        S.$$('.tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+        S.$$('.panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === tab.dataset.tab));
+        document.querySelector('.panels').scrollTop = 0;
+      });
+    });
+  }
+
+  function bindHeader() {
+    document.getElementById('btn-copy-ts').addEventListener('click', copyTimestamps);
+    document.getElementById('btn-copy-ts2').addEventListener('click', copyTimestamps);
+    document.getElementById('btn-thumb').addEventListener('click', saveThumbnail);
+    document.getElementById('btn-export').addEventListener('click', openExportModal);
+  }
+
+  async function copyTimestamps() {
+    if (!st.tracks.length) return S.toast('음악을 먼저 추가해 주세요', 'err');
+    const text = timestampText();
+    const ok = await S.copyText(text);
+    S.toast(ok ? '타임스탬프를 복사했어요. 유튜브 설명란에 붙여넣으세요!' : '복사에 실패했어요. 아래 미리보기에서 직접 긁어 주세요.', ok ? 'ok' : 'err');
+  }
+
+  function timestampText() {
+    return st.tracks.map((tr, i) => `${S.fmtClock(S.tl.starts[i])} ${tr.displayTitle || tr.title}`).join('\n');
+  }
+
+  function renderTimestamp() {
+    const pre = document.getElementById('ts-preview');
+    if (!st.tracks.length) {
+      pre.textContent = '음악을 추가하면 자동으로 만들어집니다.';
+      return;
+    }
+    pre.textContent = timestampText();
+  }
+
+  function saveThumbnail() {
+    draw();
+    S.Renderer.thumbnailBlob((blob) => {
+      if (!blob) return S.toast('썸네일을 만들지 못했어요', 'err');
+      const name = `suno-thumbnail-${st.aspect === '9:16' ? '9x16' : '16x9'}.png`;
+      S.download(blob, name);
+      S.toast('썸네일 PNG를 저장했어요', 'ok');
+    });
+  }
+
+  /* ============================================================
+     transport
+     ============================================================ */
+  function bindTransport() {
+    document.getElementById('btn-play').addEventListener('click', togglePlay);
+    document.getElementById('btn-stop').addEventListener('click', stopAll);
+    const vol = document.getElementById('volume');
+    vol.value = st.volume == null ? 0.9 : st.volume;
+    vol.addEventListener('input', () => {
+      const v = +vol.value;
+      S.engine.setVolume(v);
+      document.getElementById('vol-ico').textContent = v === 0 ? '🔇' : v < 0.45 ? '🔉' : '🔊';
+    });
+  }
+
+  async function togglePlay() {
+    if (!st.tracks.length) { S.toast('음악을 먼저 추가해 주세요', 'err'); return; }
+    if (S.engine.playing) { pauseAll(); return; }
+    await playFrom(st.time || 0);
+  }
+
+  async function playFrom(t) {
+    try {
+      await S.engine.resume();
+      if (t >= S.tl.total - 0.2) t = 0;
+      st.time = t;
+      S.engine.play(t);
+      startLoop();
+      updateTransport();
+    } catch (e) {
+      console.error(e);
+      S.toast('재생을 시작하지 못했어요: ' + (e.message || e), 'err');
+    }
+  }
+
+  function pauseAll() {
+    st.time = S.engine.pause();
+    stopLoop();
+    draw();
+    updateTransport();
+    S.Timeline.tick(st.time);
+  }
+
+  function stopAll() {
+    S.engine.stop();
+    st.time = 0;
+    stopLoop();
+    draw();
+    updateTransport();
+    S.Timeline.tick(0);
+  }
+
+  function seek(t) {
+    const wasPlaying = S.engine.playing;
+    st.time = S.engine.seek(t);
+    if (wasPlaying) startLoop();
+    draw();
+    updateTransport();
+    S.Timeline.tick(st.time);
+  }
+
+  function startLoop() {
+    if (rafId) return;
+    const step = () => {
+      if (!S.engine.playing && !exporting) { rafId = null; return; }
+      rafId = requestAnimationFrame(step);
+      const t = S.engine.currentTime();
+      S.Renderer.draw(t);
+      st.time = t;
+      updateTransport();
+      S.Timeline.tick(t);
+      if (exporting) {
+        updateProgress(t);
+        if (t >= exporting.range.to - 0.03) finishExport(false);
+      } else if (t >= S.tl.total - 0.04) {
+        onPlaybackEnd();
+      }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  function stopLoop() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  function onPlaybackEnd() {
+    st.time = S.tl.total;
+    S.engine.pause();
+    st.time = S.tl.total;
+    stopLoop();
+    draw();
+    updateTransport();
+    S.Timeline.tick(st.time);
+    if (sync.active) {
+      sync.active = false;
+      S.toast('곡이 끝났어요. "이 곡 자막으로 적용"을 눌러 주세요');
+      renderSyncUI();
+    }
+  }
+
+  function bindKeyboard() {
+    document.addEventListener('keydown', (e) => {
+      const el = e.target;
+      const tag = (el.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (sync.active && S.engine.playing) tapSync();
+        else togglePlay();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault(); seek((st.time || 0) - 5);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault(); seek((st.time || 0) + 5);
+      } else if (e.code === 'Home') {
+        e.preventDefault(); seek(0);
+      }
+    });
+  }
+
+  /* ============================================================
+     tracks
+     ============================================================ */
+  function bindTracks() {
+    const input = document.getElementById('audio-input');
+    const drop = document.getElementById('audio-drop');
+    drop.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      await addAudioFiles(input.files);
+      input.value = '';
+    });
+    document.getElementById('empty-add').addEventListener('click', () => input.click());
+    document.getElementById('empty-demo').addEventListener('click', loadDemo);
+    document.getElementById('crossfade').addEventListener('input', (e) => {
+      st.crossfade = +e.target.value;
+      document.getElementById('cf-val').textContent = st.crossfade.toFixed(1) + '초';
+      refreshAll();
+      S.saveLookSoon();
+    });
+  }
+
+  async function addAudioFiles(files) {
+    const list = Array.from(files || []).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac|aiff?)$/i.test(f.name));
+    if (!list.length) { S.toast('오디오 파일(MP3·WAV·M4A)을 골라 주세요', 'err'); return; }
+    S.toast(list.length > 1 ? `${list.length}곡을 불러오는 중…` : '곡을 불러오는 중…');
+    let ok = 0, fail = 0;
+    for (const f of list) {
+      try {
+        const buffer = await S.engine.decode(f);
+        const title = S.prettyName(f.name);
+        st.tracks.push({
+          id: S.uid(),
+          name: f.name,
+          title,
+          displayTitle: title,
+          file: f,
+          url: URL.createObjectURL(f),
+          buffer,
+          duration: buffer.duration,
+          cues: [],
+          bgImageId: null,
+          srtName: ''
+        });
+        ok++;
+      } catch (e) {
+        console.error('decode failed', f.name, e);
+        fail++;
+      }
+    }
+    if (!st.activeId && st.tracks.length) st.activeId = st.tracks[0].id;
+    if (S.engine.playing) { S.engine.stop(); stopLoop(); st.time = 0; }
+    refreshAll();
+    draw();
+    if (ok) S.toast(`${ok}곡을 추가했어요${fail ? ` (${fail}곡 실패)` : ''}`, 'ok');
+    else S.toast('곡을 읽지 못했어요. MP3/WAV 파일인지 확인해 주세요.', 'err');
+  }
+
+  function renderTrackList() {
+    const wrap = document.getElementById('track-list');
+    wrap.innerHTML = '';
+    if (!st.tracks.length) {
+      wrap.innerHTML = '<div class="cue-empty">아직 곡이 없어요. 위에서 음악을 추가하세요.</div>';
+      return;
+    }
+    st.tracks.forEach((tr, i) => {
+      const row = S.el('div', 'track-row' + (tr.id === st.activeId ? ' is-active' : ''));
+      row.dataset.id = tr.id;
+      row.innerHTML = `
+        <div class="tr-index">${i + 1}</div>
+        <div class="tr-main">
+          <input class="tr-title" value="${escapeAttr(tr.displayTitle || tr.title)}" spellcheck="false">
+          <div class="tr-meta">
+            <span>${S.fmtClock(tr.duration)}</span>
+            <span class="dot"></span>
+            <span class="badge">${tr.cues && tr.cues.length ? '가사 ' + tr.cues.length + '줄' : '가사 없음'}</span>
+          </div>
+        </div>
+        <div class="tr-actions">
+          <button data-act="up" title="위로">▲</button>
+          <button data-act="down" title="아래로">▼</button>
+          <button data-act="del" class="del" title="삭제">✕</button>
+        </div>`;
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('input,button')) return;
+        selectTrack(tr.id);
+      });
+      row.querySelector('.tr-title').addEventListener('change', (e) => {
+        tr.displayTitle = e.target.value.trim() || tr.title;
+        S.Timeline.render();
+        renderTimestamp();
+        updateTransport();
+        draw();
+        S.saveLookSoon();
+      });
+      row.querySelectorAll('.tr-actions button').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = b.dataset.act;
+          const idx = S.trackIndex(tr.id);
+          if (act === 'up' && idx > 0) {
+            st.tracks.splice(idx - 1, 0, st.tracks.splice(idx, 1)[0]);
+            refreshAll();
+          } else if (act === 'down' && idx < st.tracks.length - 1) {
+            st.tracks.splice(idx + 1, 0, st.tracks.splice(idx, 1)[0]);
+            refreshAll();
+          } else if (act === 'del') {
+            removeTrack(tr.id);
+          }
+        });
+      });
+      wrap.appendChild(row);
+    });
+  }
+
+  function removeTrack(id) {
+    const idx = S.trackIndex(id);
+    if (idx < 0) return;
+    const tr = st.tracks[idx];
+    st.tracks.splice(idx, 1);
+    if (tr.url) URL.revokeObjectURL(tr.url);
+    if (st.activeId === id) st.activeId = st.tracks[0] ? st.tracks[0].id : null;
+    if (S.engine.playing) { S.engine.stop(); stopLoop(); st.time = 0; }
+    refreshAll();
+    draw();
+  }
+
+  /* ============================================================
+     background
+     ============================================================ */
+  function bindBackground() {
+    const input = document.getElementById('bg-input');
+    const drop = document.getElementById('bg-drop');
+    drop.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      await addBgFiles(input.files);
+      input.value = '';
+    });
+
+    document.getElementById('bg-target').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      st.bg.target = b.dataset.target;
+      S.$$('#bg-target .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      renderBgGrid();
+    });
+    document.getElementById('bg-fit').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      st.bg.fit = b.dataset.fit;
+      S.$$('#bg-fit .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      draw(); S.Timeline.render(); S.saveLookSoon();
+    });
+    document.getElementById('bg-dim').addEventListener('input', (e) => {
+      st.bg.dim = +e.target.value;
+      document.getElementById('dim-val').textContent = Math.round(st.bg.dim * 100) + '%';
+      draw(); S.saveLookSoon();
+    });
+    document.getElementById('ken-burns').addEventListener('change', (e) => {
+      st.bg.kenBurns = e.target.checked;
+      draw(); S.saveLookSoon();
+    });
+  }
+
+  async function addBgFiles(files) {
+    const list = Array.from(files || []).filter((f) => /^image\//.test(f.type));
+    if (!list.length) { S.toast('이미지 파일을 골라 주세요', 'err'); return; }
+    let lastId = null;
+    for (const f of list) {
+      try {
+        const rec = await loadImageFile(f);
+        S.images.set(rec.id, rec);
+        lastId = rec.id;
+      } catch (e) {
+        S.toast(`이미지를 읽지 못했어요: ${f.name}`, 'err');
+      }
+    }
+    if (lastId) applyBgImage(lastId);
+    S.toast(`${list.length}장의 배경을 추가했어요`, 'ok');
+  }
+
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ id: S.uid(), name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode')); };
+      img.src = url;
+    });
+  }
+
+  function applyBgImage(id) {
+    if (st.bg.target === 'track') {
+      const tr = S.activeTrack();
+      if (tr) tr.bgImageId = id;
+    } else {
+      st.bg.imageId = id;
+    }
+    renderBgGrid();
+    S.Timeline.render();
+    draw();
+    S.saveLookSoon();
+  }
+
+  function renderBgGrid() {
+    const grid = document.getElementById('bg-grid');
+    grid.innerHTML = '';
+    const tr = S.activeTrack();
+    const effective = (st.bg.target === 'track' && tr) ? (tr.bgImageId || null) : st.bg.imageId;
+
+    const none = S.el('button', 'bg-thumb none', '배경 없음');
+    none.addEventListener('click', () => {
+      if (st.bg.target === 'track' && tr) tr.bgImageId = null;
+      else { st.bg.imageId = null; }
+      renderBgGrid(); draw(); S.Timeline.render();
+      document.getElementById('bg-chip').textContent = '기본 그라데이션';
+    });
+    if (!effective) none.classList.add('is-active');
+    grid.appendChild(none);
+
+    S.images.forEach((rec) => {
+      const b = S.el('button', 'bg-thumb' + (rec.id === effective ? ' is-active' : ''));
+      b.innerHTML = `<img src="${rec.url}" alt=""><span>${escapeHtml(rec.name)}</span>`;
+      if (st.bg.imageId === rec.id) b.insertAdjacentHTML('beforeend', '<b class="badge">전체</b>');
+      b.addEventListener('click', () => {
+        applyBgImage(rec.id);
+        document.getElementById('bg-chip').textContent = S.prettyName(rec.name);
+      });
+      const del = S.el('button', 'del', '✕');
+      del.title = '이 배경 지우기';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        S.images.delete(rec.id);
+        if (st.bg.imageId === rec.id) st.bg.imageId = null;
+        st.tracks.forEach((t) => { if (t.bgImageId === rec.id) t.bgImageId = null; });
+        renderBgGrid(); draw(); S.Timeline.render();
+      });
+      b.appendChild(del);
+      grid.appendChild(b);
+    });
+
+    const chip = document.getElementById('bg-chip');
+    if (effective) {
+      const rec = S.images.get(effective);
+      if (rec) chip.textContent = S.prettyName(rec.name);
+    } else chip.textContent = '기본 그라데이션';
+  }
+
+  /* ============================================================
+     equalizer
+     ============================================================ */
+  function bindEq() {
+    const styles = document.getElementById('eq-styles');
+    styles.addEventListener('click', (e) => {
+      const b = e.target.closest('.eq-style'); if (!b) return;
+      st.eq.style = b.dataset.style;
+      S.$$('.eq-style').forEach((x) => x.classList.toggle('is-active', x === b));
+      document.getElementById('eq-chip').textContent = b.querySelector('b').textContent;
+      draw(); S.Timeline.render(); S.saveLookSoon();
+    });
+    const colors = document.getElementById('eq-colors');
+    colors.addEventListener('click', (e) => {
+      const b = e.target.closest('.swatch'); if (!b || b.classList.contains('custom')) return;
+      st.eq.color = b.dataset.color;
+      S.$$('#eq-colors .swatch').forEach((x) => x.classList.toggle('is-active', x === b));
+      document.getElementById('eq-color').value = st.eq.color;
+      draw(); S.saveLookSoon();
+    });
+    const colorInput = document.getElementById('eq-color');
+    colorInput.addEventListener('input', () => {
+      st.eq.color = colorInput.value;
+      S.$$('#eq-colors .swatch').forEach((x) => x.classList.remove('is-active'));
+      draw(); S.saveLookSoon();
+    });
+    const bindRange = (id, key, out, fmt, apply) => {
+      const el = document.getElementById(id);
+      el.addEventListener('input', () => {
+        st.eq[key] = +el.value;
+        document.getElementById(out).textContent = fmt(+el.value);
+        draw(); S.saveLookSoon();
+      });
+    };
+    bindRange('eq-opacity', 'opacity', 'eq-opacity-val', (v) => Math.round(v * 100) + '%');
+    bindRange('eq-y', 'y', 'eq-y-val', (v) => Math.round(v * 100) + '%');
+    bindRange('eq-sens', 'sensitivity', 'eq-sens-val', (v) => v.toFixed(1) + '×');
+  }
+
+  /* ============================================================
+     lyrics
+     ============================================================ */
+  function bindLyrics() {
+    document.getElementById('lyric-track').addEventListener('change', (e) => {
+      selectTrack(e.target.value);
+    });
+
+    document.getElementById('srt-one').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const tr = S.activeTrack(); if (!tr) { S.toast('곡을 먼저 추가해 주세요', 'err'); return; }
+      try {
+        const text = await f.text();
+        const cues = L.cuesFromSRT(text);
+        if (!cues.length) throw new Error('empty');
+        tr.cues = cues; tr.srtName = f.name;
+        refreshAll(); draw();
+        S.toast(`${cues.length}줄 자막을 넣었어요`, 'ok');
+      } catch (err) {
+        S.toast('SRT를 읽지 못했어요. 형식을 확인해 주세요.', 'err');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('srt-two').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []).slice(0, 2);
+      if (files.length < 2) { S.toast('한국어·영어 SRT 두 개를 골라 주세요', 'err'); return; }
+      const tr = S.activeTrack(); if (!tr) { S.toast('곡을 먼저 추가해 주세요', 'err'); return; }
+      try {
+        const texts = await Promise.all(files.map((f) => f.text()));
+        const koFirst = L.hasHangul(texts[0]);
+        const cues = L.cuesFromTwoSRT(koFirst ? texts[0] : texts[1], koFirst ? texts[1] : texts[0]);
+        if (!cues.length) throw new Error('empty');
+        tr.cues = cues; tr.srtName = files.map((f) => f.name).join(' + ');
+        refreshAll(); draw();
+        S.toast(`${cues.length}줄 한·영 자막을 넣었어요`, 'ok');
+      } catch (err) {
+        S.toast('SRT 두 개를 읽지 못했어요.', 'err');
+      }
+      e.target.value = '';
+    });
+
+    // colors
+    document.getElementById('color-presets').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const p = b.dataset.preset;
+      if (p === 'white-yellow') { st.lyrics.koColor = '#ffffff'; st.lyrics.enColor = '#ffd76a'; }
+      if (p === 'yellow-white') { st.lyrics.koColor = '#ffd76a'; st.lyrics.enColor = '#ffffff'; }
+      if (p === 'white-white') { st.lyrics.koColor = '#ffffff'; st.lyrics.enColor = '#ffffff'; }
+      syncControls(); draw(); S.saveLookSoon();
+    });
+    document.getElementById('ko-color').addEventListener('input', (e) => { st.lyrics.koColor = e.target.value; draw(); S.saveLookSoon(); });
+    document.getElementById('en-color').addEventListener('input', (e) => { st.lyrics.enColor = e.target.value; draw(); S.saveLookSoon(); });
+
+    document.getElementById('lyr-anim').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      st.lyrics.anim = b.dataset.anim;
+      S.$$('#lyr-anim .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      draw(); S.saveLookSoon();
+    });
+    document.getElementById('lyr-font').addEventListener('change', (e) => { st.lyrics.font = e.target.value; draw(); S.saveLookSoon(); });
+    document.getElementById('lyr-style').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      st.lyrics.style = b.dataset.style;
+      if (b.dataset.style === 'serif' && !['notoSerif', 'gowun', 'playfair'].includes(st.lyrics.font)) st.lyrics.font = 'notoSerif';
+      if (b.dataset.style === 'gothic' && !['pretendard', 'montserrat'].includes(st.lyrics.font)) st.lyrics.font = 'pretendard';
+      syncControls(); draw(); S.saveLookSoon();
+    });
+    document.getElementById('lyr-size').addEventListener('input', (e) => {
+      st.lyrics.size = +e.target.value;
+      document.getElementById('lyr-size-val').textContent = e.target.value;
+      draw(); S.saveLookSoon();
+    });
+    document.getElementById('lyr-y').addEventListener('input', (e) => {
+      st.lyrics.y = +e.target.value;
+      document.getElementById('lyr-y-val').textContent = Math.round(st.lyrics.y * 100) + '%';
+      draw(); S.saveLookSoon();
+    });
+
+    // cue editor
+    document.getElementById('btn-cue-add').addEventListener('click', () => {
+      const tr = S.activeTrack(); if (!tr) return;
+      const last = tr.cues[tr.cues.length - 1];
+      const start = last ? Math.min(tr.duration - 0.5, last.end + 0.2) : 0;
+      tr.cues.push({ start, end: Math.min(tr.duration, start + 3), ko: '', en: '' });
+      tr.cues.sort((a, b) => a.start - b.start);
+      refreshAll(); draw();
+    });
+    document.getElementById('btn-cue-clear').addEventListener('click', () => {
+      const tr = S.activeTrack(); if (!tr || !tr.cues.length) return;
+      if (!confirm('이 곡의 자막을 모두 지울까요?')) return;
+      tr.cues = []; tr.srtName = '';
+      refreshAll(); draw();
+    });
+    document.getElementById('btn-cue-download').addEventListener('click', () => downloadCues());
+
+    // tap sync
+    document.getElementById('btn-sync-start').addEventListener('click', startSync);
+    document.getElementById('btn-tap').addEventListener('click', () => {
+      if (!sync.active) { startSync(); return; }
+      tapSync();
+    });
+    document.getElementById('btn-sync-undo').addEventListener('click', undoTap);
+    document.getElementById('btn-sync-auto').addEventListener('click', autoDistribute);
+    document.getElementById('btn-sync-apply').addEventListener('click', applySync);
+    document.getElementById('btn-sync-download').addEventListener('click', downloadCues);
+    document.getElementById('btn-sync-clear').addEventListener('click', () => {
+      document.getElementById('sync-ko').value = '';
+      document.getElementById('sync-en').value = '';
+      sync.active = false; sync.taps = []; sync.idx = 0;
+      renderSyncUI();
+    });
+    ['sync-ko', 'sync-en'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => { if (!sync.active) renderSyncUI(); });
+    });
+  }
+
+  function renderLyricSelect() {
+    const sel = document.getElementById('lyric-track');
+    if (!st.tracks.length) {
+      sel.innerHTML = '<option>곡 없음</option>';
+      sel.disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    sel.innerHTML = st.tracks.map((t, i) => `<option value="${t.id}">${i + 1}. ${escapeHtml(t.displayTitle || t.title)}</option>`).join('');
+    sel.value = st.activeId || st.tracks[0].id;
+  }
+
+  function renderCues() {
+    const tr = S.activeTrack();
+    const list = document.getElementById('cue-list');
+    const count = document.getElementById('cue-count');
+    const chip = document.getElementById('srt-chip');
+    list.innerHTML = '';
+    if (!tr || !tr.cues.length) {
+      list.innerHTML = '<div class="cue-empty">자막이 없어요. SRT를 올리거나 아래에서 싱크를 찍어 보세요.</div>';
+      count.textContent = '0줄';
+      chip.textContent = '없음';
+      document.getElementById('srt-status').textContent = '아직 자막이 없어요. 아래에서 직접 찍거나 SRT를 올리세요.';
+      return;
+    }
+    count.textContent = tr.cues.length + '줄';
+    chip.textContent = tr.cues.length + '줄';
+    document.getElementById('srt-status').textContent = `${(tr.srtName || '직접 만든 자막')} · ${tr.cues.length}줄`;
+
+    tr.cues.forEach((c, i) => {
+      const item = S.el('div', 'cue-item');
+      item.innerHTML = `
+        <input class="t st" type="number" step="0.1" min="0" value="${(+c.start).toFixed(2)}" title="시작(초)">
+        <input class="t en-t" type="number" step="0.1" min="0" value="${(+c.end).toFixed(2)}" title="끝(초)">
+        <input class="txt ko" value="${escapeAttr(c.ko || '')}" placeholder="한국어 가사">
+        <button class="c-del" title="이 줄 삭제">✕</button>
+        <input class="txt en" value="${escapeAttr(c.en || '')}" placeholder="English lyric">`;
+      const stI = item.querySelector('.st'), enI = item.querySelector('.en-t');
+      const koI = item.querySelector('.ko'), enI2 = item.querySelector('.en');
+      stI.addEventListener('change', () => {
+        c.start = Math.max(0, +stI.value || 0);
+        if (c.end <= c.start) c.end = c.start + 1;
+        tr.cues.sort((a, b) => a.start - b.start);
+        renderCues(); draw(); S.Timeline.render();
+      });
+      enI.addEventListener('change', () => {
+        c.end = Math.max(c.start + 0.2, +enI.value || c.start + 1);
+        renderCues(); draw(); S.Timeline.render();
+      });
+      koI.addEventListener('input', () => { c.ko = koI.value; draw(); S.Timeline.render(); });
+      enI2.addEventListener('input', () => { c.en = enI2.value; draw(); });
+      item.querySelector('.c-del').addEventListener('click', () => {
+        tr.cues.splice(i, 1);
+        renderCues(); draw(); S.Timeline.render();
+      });
+      list.appendChild(item);
+    });
+  }
+
+  function downloadCues() {
+    const tr = S.activeTrack();
+    if (!tr || !tr.cues.length) return S.toast('저장할 자막이 없어요', 'err');
+    const text = L.buildSRT(tr.cues);
+    const name = (tr.displayTitle || tr.title).replace(/[\\/:*?"<>|]/g, '_') + '.srt';
+    S.download(new Blob([text], { type: 'text/plain;charset=utf-8' }), name);
+    S.toast('SRT 파일을 저장했어요', 'ok');
+  }
+
+  /* ---------------- tap sync ---------------- */
+  function syncLineCount() {
+    return Math.max(L.splitLines(document.getElementById('sync-ko').value).length,
+      L.splitLines(document.getElementById('sync-en').value).length);
+  }
+
+  function startSync() {
+    const tr = S.activeTrack();
+    if (!tr) return S.toast('곡을 먼저 추가해 주세요', 'err');
+    const ko = L.splitLines(document.getElementById('sync-ko').value);
+    const en = L.splitLines(document.getElementById('sync-en').value);
+    if (!ko.length && !en.length) return S.toast('가사를 붙여넣어 주세요', 'err');
+    sync.ko = ko; sync.en = en;
+    sync.taps = []; sync.idx = 0; sync.active = true;
+    const i = S.trackIndex(tr.id);
+    if (S.engine.playing) S.engine.pause();
+    playFrom(S.tl.starts[i] + 0.01);
+    renderSyncUI();
+  }
+
+  function tapSync() {
+    if (!sync.active) return;
+    const tr = S.activeTrack();
+    if (!tr || !S.engine.playing) return;
+    const i = S.trackIndex(tr.id);
+    const local = S.engine.currentTime() - S.tl.starts[i];
+    if (local < 0 || local > tr.duration) return;
+    const total = syncLineCount();
+    if (sync.idx >= total) {
+      S.toast('모든 줄을 찍었어요. "적용"을 눌러 주세요');
+      return;
+    }
+    sync.taps.push(+local.toFixed(2));
+    sync.idx++;
+    renderSyncUI();
+    if (sync.idx >= total) {
+      sync.active = false;
+      S.toast('마지막 줄까지 찍었어요! "이 곡 자막으로 적용"을 눌러 주세요', 'ok');
+      renderSyncUI();
+    }
+  }
+
+  function undoTap() {
+    if (!sync.taps.length) return;
+    sync.taps.pop();
+    sync.idx = Math.max(0, sync.idx - 1);
+    sync.active = true;
+    renderSyncUI();
+  }
+
+  function autoDistribute() {
+    const tr = S.activeTrack();
+    if (!tr) return S.toast('곡을 먼저 추가해 주세요', 'err');
+    const ko = L.splitLines(document.getElementById('sync-ko').value);
+    const en = L.splitLines(document.getElementById('sync-en').value);
+    if (!ko.length && !en.length) return S.toast('가사를 붙여넣어 주세요', 'err');
+    const cues = L.autoDistribute(ko, en, tr.duration);
+    tr.cues = cues;
+    tr.srtName = '자동 균등 배분';
+    sync.active = false; sync.taps = []; sync.idx = 0;
+    refreshAll(); draw();
+    S.toast(`${cues.length}줄을 곡 길이에 맞춰 고르게 배치했어요. 목록에서 미세 조정하세요.`, 'ok');
+  }
+
+  function applySync() {
+    const tr = S.activeTrack();
+    if (!tr) return S.toast('곡을 먼저 추가해 주세요', 'err');
+    const ko = L.splitLines(document.getElementById('sync-ko').value);
+    const en = L.splitLines(document.getElementById('sync-en').value);
+    let cues = [];
+    if (sync.taps.length) {
+      cues = sync.taps.map((t, i) => {
+        const next = sync.taps[i + 1];
+        const start = t;
+        let end = next != null ? next : Math.min(tr.duration, start + 3.2);
+        end = Math.max(start + 0.4, Math.min(end, tr.duration));
+        return { start, end, ko: ko[i] || '', en: en[i] || '' };
+      });
+    } else if (ko.length || en.length) {
+      cues = L.autoDistribute(ko, en, tr.duration);
+    }
+    if (!cues.length) return S.toast('먼저 가사를 붙여넣고 찍어 주세요', 'err');
+    tr.cues = cues;
+    tr.srtName = '탭 싱크';
+    sync.active = false;
+    refreshAll(); draw();
+    S.toast(`${cues.length}줄 자막을 이 곡에 적용했어요`, 'ok');
+  }
+
+  function renderSyncUI() {
+    const chip = document.getElementById('sync-chip');
+    const box = document.getElementById('sync-lines');
+    const tapBtn = document.getElementById('btn-tap');
+    const total = syncLineCount();
+    if (chip) chip.textContent = sync.active ? `찍는 중 ${sync.idx}/${total}` : (sync.taps.length ? `찍음 ${sync.taps.length}/${total}` : '대기');
+    if (tapBtn) tapBtn.classList.toggle('is-live', sync.active);
+    if (!box) return;
+    const ko = L.splitLines(document.getElementById('sync-ko').value);
+    const en = L.splitLines(document.getElementById('sync-en').value);
+    const n = Math.max(ko.length, en.length);
+    if (!n) { box.innerHTML = '<span style="color:#5c6577">가사를 붙여넣으면 여기에 줄이 보여요.</span>'; return; }
+    const rows = [];
+    const upto = Math.min(n, Math.max(sync.taps.length + 3, 6));
+    for (let i = 0; i < upto; i++) {
+      const t = sync.taps[i];
+      const cls = i < sync.taps.length ? 'done' : (i === sync.taps.length ? 'next' : '');
+      const time = t != null ? S.fmtClock(t) : '--:--';
+      const text = (ko[i] || en[i] || '').trim();
+      rows.push(`<div class="row ${cls}"><span class="t">${time}</span><span>${escapeHtml(text)}</span></div>`);
+    }
+    box.innerHTML = rows.join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  /* ============================================================
+     title & credits
+     ============================================================ */
+  function bindTitle() {
+    const main = document.getElementById('title-main');
+    main.addEventListener('input', () => { st.title.main = main.value; draw(); S.saveLookSoon(); });
+    const sub = document.getElementById('title-sub');
+    sub.addEventListener('input', () => { st.title.sub = sub.value; draw(); S.saveLookSoon(); });
+    const np = document.getElementById('now-playing-toggle');
+    np.addEventListener('change', () => { st.title.nowPlaying = np.checked; draw(); S.saveLookSoon(); });
+    S.$$('.credit-input').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = +inp.dataset.credit;
+        st.title.credits[i] = inp.value;
+        draw(); S.saveLookSoon();
+      });
+    });
+    document.getElementById('title-font').addEventListener('change', (e) => { st.title.font = e.target.value; draw(); S.saveLookSoon(); });
+    document.getElementById('title-pos').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      st.title.pos = b.dataset.pos;
+      S.$$('#title-pos .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      draw(); S.saveLookSoon();
+    });
+    document.getElementById('title-size').addEventListener('input', (e) => {
+      st.title.size = +e.target.value;
+      document.getElementById('title-size-val').textContent = e.target.value;
+      draw(); S.saveLookSoon();
+    });
+    document.getElementById('title-color').addEventListener('input', (e) => {
+      st.title.color = e.target.value; draw(); S.saveLookSoon();
+    });
+
+    document.getElementById('btn-preset-save').addEventListener('click', saveTitlePreset);
+    document.getElementById('preset-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTitlePreset(); });
+    renderPresetList();
+  }
+
+  function saveTitlePreset() {
+    const nameEl = document.getElementById('preset-name');
+    const list = S.getTitlePresets();
+    const name = (nameEl.value || '').trim() || `프리셋 ${list.length + 1}`;
+    const entry = { id: S.uid(), name, title: JSON.parse(JSON.stringify(st.title)), created: Date.now() };
+    const idx = list.findIndex((p) => p.name === name);
+    if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+    S.setTitlePresets(list.slice(0, 30));
+    nameEl.value = '';
+    renderPresetList();
+    S.toast(`"${name}" 프리셋을 저장했어요`, 'ok');
+  }
+
+  function renderPresetList() {
+    const wrap = document.getElementById('preset-list');
+    const list = S.getTitlePresets();
+    wrap.innerHTML = '';
+    if (!list.length) {
+      wrap.innerHTML = '<div class="cue-empty">저장된 프리셋이 없어요.</div>';
+      return;
+    }
+    list.forEach((p) => {
+      const row = S.el('div', 'preset-item');
+      row.innerHTML = `<span>${escapeHtml(p.name)}</span>`;
+      const load = S.el('button', null, '불러오기');
+      load.addEventListener('click', () => { applyTitlePreset(p); });
+      const del = S.el('button', 'del', '삭제');
+      del.addEventListener('click', () => {
+        S.setTitlePresets(S.getTitlePresets().filter((x) => x.id !== p.id));
+        renderPresetList();
+      });
+      row.appendChild(load); row.appendChild(del);
+      wrap.appendChild(row);
+    });
+  }
+
+  function applyTitlePreset(p) {
+    st.title = Object.assign({}, st.title, JSON.parse(JSON.stringify(p.title)));
+    if (!Array.isArray(st.title.credits)) st.title.credits = ['', '', '', ''];
+    syncControls(); draw(); S.saveLookSoon();
+    S.toast(`"${p.name}" 스타일을 불러왔어요`, 'ok');
+  }
+
+  /* ============================================================
+     sync all controls from state
+     ============================================================ */
+  function syncControls() {
+    // aspect
+    applyAspectUI();
+    // tracks
+    const cf = document.getElementById('crossfade');
+    cf.value = st.crossfade || 0;
+    document.getElementById('cf-val').textContent = (+cf.value).toFixed(1) + '초';
+    // bg
+    S.$$('#bg-target .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.target === (st.bg.target || 'global')));
+    S.$$('#bg-fit .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.fit === st.bg.fit));
+    document.getElementById('bg-dim').value = st.bg.dim;
+    document.getElementById('dim-val').textContent = Math.round(st.bg.dim * 100) + '%';
+    document.getElementById('ken-burns').checked = !!st.bg.kenBurns;
+    // eq
+    S.$$('.eq-style').forEach((b) => b.classList.toggle('is-active', b.dataset.style === st.eq.style));
+    const eqChipNames = { center: '중앙 막대형', wave: '하단 웨이브', ring: '원형 링', line: '미니멀 라인', off: '끔' };
+    document.getElementById('eq-chip').textContent = eqChipNames[st.eq.style] || '중앙 막대형';
+    S.$$('#eq-colors .swatch').forEach((b) => b.classList.toggle('is-active', (b.dataset.color || '').toLowerCase() === (st.eq.color || '').toLowerCase()));
+    document.getElementById('eq-color').value = st.eq.color || '#ffffff';
+    document.getElementById('eq-opacity').value = st.eq.opacity;
+    document.getElementById('eq-opacity-val').textContent = Math.round(st.eq.opacity * 100) + '%';
+    document.getElementById('eq-y').value = st.eq.y;
+    document.getElementById('eq-y-val').textContent = Math.round(st.eq.y * 100) + '%';
+    document.getElementById('eq-sens').value = st.eq.sensitivity;
+    document.getElementById('eq-sens-val').textContent = (+st.eq.sensitivity).toFixed(1) + '×';
+    // lyrics
+    document.getElementById('ko-color').value = st.lyrics.koColor;
+    document.getElementById('en-color').value = st.lyrics.enColor;
+    S.$$('#lyr-anim .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.anim === st.lyrics.anim));
+    document.getElementById('lyr-font').value = st.lyrics.font;
+    S.$$('#lyr-style .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.style === st.lyrics.style));
+    document.getElementById('lyr-size').value = st.lyrics.size;
+    document.getElementById('lyr-size-val').textContent = st.lyrics.size;
+    document.getElementById('lyr-y').value = st.lyrics.y;
+    document.getElementById('lyr-y-val').textContent = Math.round(st.lyrics.y * 100) + '%';
+    // title
+    document.getElementById('title-main').value = st.title.main;
+    document.getElementById('title-sub').value = st.title.sub || '';
+    document.getElementById('now-playing-toggle').checked = !!st.title.nowPlaying;
+    S.$$('.credit-input').forEach((inp) => { inp.value = st.title.credits[+inp.dataset.credit] || ''; });
+    document.getElementById('title-font').value = st.title.font;
+    S.$$('#title-pos .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.pos === st.title.pos));
+    document.getElementById('title-size').value = st.title.size;
+    document.getElementById('title-size-val').textContent = st.title.size;
+    document.getElementById('title-color').value = st.title.color;
+    // bg chip
+    renderBgGridChipOnly();
+  }
+
+  function renderBgGridChipOnly() {
+    const chip = document.getElementById('bg-chip');
+    const tr = S.activeTrack();
+    const eff = (st.bg.target === 'track' && tr) ? tr.bgImageId : st.bg.imageId;
+    const rec = eff && S.images.get(eff);
+    chip.textContent = rec ? S.prettyName(rec.name) : '기본 그라데이션';
+  }
+
+  /* ============================================================
+     drag & drop
+     ============================================================ */
+  function bindDragDrop() {
+    const stage = document.getElementById('stage');
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => e.preventDefault());
+    ['dragenter', 'dragover'].forEach((ev) => stage.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dragDepth++;
+      stage.style.outline = '2px dashed rgba(255,138,91,.6)';
+      stage.style.outlineOffset = '-8px';
+    }));
+    ['dragleave', 'drop'].forEach((ev) => stage.addEventListener(ev, (e) => {
+      e.preventDefault();
+      if (ev === 'drop' || --dragDepth <= 0) {
+        dragDepth = 0;
+        stage.style.outline = '';
+      }
+    }));
+    stage.addEventListener('drop', async (e) => {
+      const files = Array.from(e.dataTransfer.files || []);
+      if (!files.length) return;
+      const audios = files.filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(f.name));
+      const images = files.filter((f) => /^image\//.test(f.type));
+      if (audios.length) await addAudioFiles(audios);
+      if (images.length) await addBgFiles(images);
+      if (!audios.length && !images.length) S.toast('음악이나 이미지 파일을 떨어뜨려 주세요', 'err');
+    });
+  }
+
+  /* ============================================================
+     demo
+     ============================================================ */
+  async function loadDemo() {
+    try {
+      S.toast('샘플 플리를 불러오는 중…');
+      const [a1, a2, s1, s2, imgA, imgB] = await Promise.all([
+        fetch('samples/demo1.wav').then((r) => r.blob()),
+        fetch('samples/demo2.wav').then((r) => r.blob()),
+        fetch('samples/demo1.srt').then((r) => r.text()),
+        fetch('samples/demo2.srt').then((r) => r.text()),
+        fetch('samples/bg-autumn.jpg').then((r) => r.blob()),
+        fetch('samples/bg-night.jpg').then((r) => r.blob())
+      ]);
+      S.engine.ensure();
+
+      // background images
+      const recA = await loadBlobImage(new File([imgA], 'autumn-lake.jpg', { type: 'image/jpeg' }));
+      const recB = await loadBlobImage(new File([imgB], 'night-sky.jpg', { type: 'image/jpeg' }));
+      S.images.set(recA.id, recA);
+      S.images.set(recB.id, recB);
+
+      const mkTrack = async (blob, name, srtText, bgId) => {
+        const file = new File([blob], name, { type: 'audio/wav' });
+        const buffer = await S.engine.decode(file);
+        return {
+          id: S.uid(), name, title: S.prettyName(name), displayTitle: S.prettyName(name),
+          file, url: URL.createObjectURL(file), buffer, duration: buffer.duration,
+          cues: L.cuesFromSRT(srtText), bgImageId: bgId, srtName: 'demo.srt'
+        };
+      };
+      st.tracks = [
+        await mkTrack(a1, 'Demo_Autumn_Walk.wav', s1, null),
+        await mkTrack(a2, 'Demo_Evening_Lights.wav', s2, recB.id)
+      ];
+      st.activeId = st.tracks[0].id;
+      st.bg.imageId = recA.id;
+      st.bg.target = 'global';
+      st.bg.fit = 'cover';
+      st.bg.dim = 0.28;
+      st.eq.style = 'center'; st.eq.color = '#ffffff'; st.eq.opacity = 0.9; st.eq.y = 0.5;
+      st.lyrics.anim = 'scroll'; st.lyrics.koColor = '#ffffff'; st.lyrics.enColor = '#ffd76a';
+      st.lyrics.size = 46; st.lyrics.y = 0.74;
+      st.title.main = 'AUTUMN\nPLAYLIST';
+      st.title.sub = '가을 저녁, 호숫가 플레이리스트';
+      st.time = 0;
+      refreshAll(); draw();
+      S.toast('샘플 플리 준비 완료! 재생을 눌러 보세요 🎧', 'ok');
+    } catch (e) {
+      console.error(e);
+      S.toast('샘플을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 'err');
+    }
+  }
+
+  function loadBlobImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ id: S.uid(), name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => reject(new Error('image'));
+      img.src = url;
+    });
+  }
+
+  /* ============================================================
+     export
+     ============================================================ */
+  const MIME_CANDIDATES = [
+    { mime: 'video/mp4;codecs="avc1.42E01E,mp4a.40.2"', ext: 'mp4', label: 'MP4 · H.264 / AAC' },
+    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 · H.264 / AAC' },
+    { mime: 'video/mp4;codecs="avc1.4d401f,mp4a.40.2"', ext: 'mp4', label: 'MP4 · H.264 / AAC' },
+    { mime: 'video/webm;codecs="vp9,opus"', ext: 'webm', label: 'WebM · VP9 / Opus' },
+    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM · VP9 / Opus' },
+    { mime: 'video/webm;codecs="vp8,opus"', ext: 'webm', label: 'WebM · VP8 / Opus' },
+    { mime: 'video/webm', ext: 'webm', label: 'WebM' },
+    { mime: 'video/mp4', ext: 'mp4', label: 'MP4' }
+  ];
+  let chosenMime = null;
+  let exportScope = 'all';
+
+  function pickMime() {
+    if (typeof MediaRecorder === 'undefined') return null;
+    for (const c of MIME_CANDIDATES) {
+      try { if (MediaRecorder.isTypeSupported(c.mime)) return c; } catch (e) { /* ignore */ }
+    }
+    return { mime: '', ext: 'webm', label: '브라우저 기본 (WebM)' };
+  }
+
+  function bindExport() {
+    document.getElementById('export-close').addEventListener('click', closeExportModal);
+    document.getElementById('export-cancel').addEventListener('click', closeExportModal);
+    document.getElementById('export-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'export-modal') closeExportModal();
+    });
+    document.getElementById('export-scope').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn'); if (!b) return;
+      exportScope = b.dataset.scope;
+      S.$$('#export-scope .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      updateExportSummary();
+    });
+    document.getElementById('export-start').addEventListener('click', startExport);
+    document.getElementById('prog-cancel').addEventListener('click', () => {
+      if (exporting) { exporting.cancelled = true; finishExport(true); }
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (exporting) { e.preventDefault(); e.returnValue = ''; }
+    });
+  }
+
+  function exportRange() {
+    if (exportScope === 'track') {
+      const tr = S.activeTrack();
+      const i = tr ? S.trackIndex(tr.id) : 0;
+      const from = S.tl.starts[i] || 0;
+      return { from, to: from + (tr ? tr.duration : 0) };
+    }
+    return { from: 0, to: S.tl.total };
+  }
+
+  function openExportModal() {
+    if (!st.tracks.length) return S.toast('음악을 먼저 추가해 주세요', 'err');
+    chosenMime = pickMime();
+    if (!chosenMime) return S.toast('이 브라우저는 영상 녹화(MediaRecorder)를 지원하지 않아요. 크롬 최신 버전을 써 주세요.', 'err');
+    document.getElementById('exp-mime').textContent = chosenMime.label;
+    document.getElementById('exp-aspect').textContent = st.aspect === '9:16' ? '9:16 · 1080×1920' : '16:9 · 1920×1080';
+    if (!st.tracks.some((t) => t.id === st.activeId)) st.activeId = st.tracks[0].id;
+    updateExportSummary();
+    document.getElementById('export-modal').classList.add('is-open');
+    document.getElementById('export-modal').setAttribute('aria-hidden', 'false');
+  }
+
+  function updateExportSummary() {
+    const r = exportRange();
+    document.getElementById('exp-len').textContent = S.fmtClock(Math.max(0, r.to - r.from));
+    const note = document.querySelector('#export-modal .hint-box');
+    if (note) note.innerHTML = `영상은 <b>재생되는 시간 그대로</b> 녹화돼요. ${S.fmtClock(Math.max(0, r.to - r.from))}짜리면 그만큼 걸립니다. 녹화 중에는 이 탭을 닫거나 다른 앱으로 전환하지 마세요.<br>브라우저가 H.264를 지원하면 <b>MP4</b>, 아니면 <b>WebM</b>으로 저장돼요. 유튜브는 둘 다 받습니다.`;
+  }
+
+  function closeExportModal() {
+    document.getElementById('export-modal').classList.remove('is-open');
+    document.getElementById('export-modal').setAttribute('aria-hidden', 'true');
+  }
+
+  async function startExport() {
+    if (!st.tracks.length) return;
+    if (exporting) return;
+    const chosen = chosenMime || pickMime();
+    if (!chosen) { S.toast('MediaRecorder를 지원하지 않는 브라우저예요', 'err'); return; }
+    const range = exportRange();
+    if (range.to - range.from < 0.3) { S.toast('내보낼 길이가 너무 짧아요', 'err'); return; }
+
+    closeExportModal();
+    const cv = S.Renderer.getCanvas();
+
+    await S.engine.resume();
+
+    let canvasStream;
+    try { canvasStream = cv.captureStream(30); }
+    catch (e) { S.toast('화면 캡처를 시작할 수 없어요: ' + e.message, 'err'); return; }
+
+    const audioStream = S.engine.getRecordStream();
+    const stream = new MediaStream([
+      ...canvasStream.getVideoTracks(),
+      ...audioStream.getAudioTracks()
+    ]);
+
+    const options = {
+      videoBitsPerSecond: st.aspect === '9:16' ? 10000000 : 8000000,
+      audioBitsPerSecond: 192000
+    };
+    if (chosen.mime) options.mimeType = chosen.mime;
+
+    let rec;
+    try { rec = new MediaRecorder(stream, options); }
+    catch (e) {
+      try { rec = new MediaRecorder(stream); }
+      catch (e2) { S.toast('녹화기를 시작할 수 없어요: ' + e2.message, 'err'); canvasStream.getTracks().forEach((t) => t.stop()); return; }
+    }
+
+    const slug = exportScope === 'track' ? '-' + (S.activeTrack()?.title || 'track').replace(/[^\w가-힣]+/g, '-').slice(0, 24) : '';
+    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${slug}.${chosen.ext}`;
+
+    exporting = {
+      rec, stream, canvasStream, chunks: [], range, mime: chosen.mime || 'video/webm',
+      cancelled: false, ext: chosen.ext, filename, startedAt: performance.now()
+    };
+
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) exporting && exporting.chunks.push(e.data); };
+    rec.onstop = () => {
+      const ex = exporting;
+      // cleanup regardless
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+      closeProgress();
+      if (!ex) return;
+      if (!ex.cancelled) {
+        const blob = new Blob(ex.chunks, { type: ex.mime });
+        if (blob.size < 800) {
+          S.toast('녹화된 영상이 비어 있어요. 다시 시도해 주세요.', 'err');
+        } else {
+          S.download(blob, ex.filename);
+          S.toast(`영상 저장 완료 (${(blob.size / 1048576).toFixed(1)}MB) — 다운로드 폴더를 확인하세요`, 'ok');
+        }
+      }
+      exporting = null;
+    };
+
+    // seek to start and roll
+    st.time = range.from;
+    S.engine.play(range.from);
+    S.Renderer.draw(range.from);
+
+    document.getElementById('prog-total').textContent = S.fmtClock(range.to - range.from);
+    document.getElementById('prog-cur').textContent = '0:00';
+    document.getElementById('prog-fill').style.width = '0%';
+    document.getElementById('prog-note').textContent = '녹화 중… 이 화면을 닫지 마세요. 끝나면 자동으로 저장됩니다.';
+    document.getElementById('progress-modal').classList.add('is-open');
+    document.getElementById('progress-modal').setAttribute('aria-hidden', 'false');
+
+    setTimeout(() => {
+      try { rec.start(1000); } catch (e) { S.toast('녹화를 시작하지 못했어요: ' + e.message, 'err'); finishExport(true); return; }
+      startLoop();
+    }, 220);
+  }
+
+  function updateProgress(t) {
+    if (!exporting) return;
+    const { from, to } = exporting.range;
+    const p = S.clamp((t - from) / Math.max(0.001, to - from), 0, 1);
+    document.getElementById('prog-fill').style.width = (p * 100).toFixed(1) + '%';
+    document.getElementById('prog-cur').textContent = S.fmtClock(Math.max(0, t - from));
+  }
+
+  function finishExport(cancelled) {
+    if (!exporting) return;
+    const ex = exporting;
+    ex.cancelled = !!cancelled;
+    try { ex.rec.stop(); } catch (e) { /* already stopped */ }
+    S.engine.pause();
+    st.time = ex.range.from;
+    stopLoop();
+    draw();
+    updateTransport();
+    S.Timeline.tick(st.time);
+    document.getElementById('prog-title').textContent = cancelled ? '녹화 취소됨' : '마무리 중…';
+    if (cancelled) closeProgress();
+  }
+
+  function closeProgress() {
+    document.getElementById('progress-modal').classList.remove('is-open');
+    document.getElementById('progress-modal').setAttribute('aria-hidden', 'true');
+    document.getElementById('prog-title').textContent = '🎬 영상 만드는 중…';
+  }
+
+  /* ============================================================
+     misc
+     ============================================================ */
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function escapeAttr(s) { return escapeHtml(s).replace(/`/g, '&#96;'); }
+})();

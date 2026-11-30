@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>🎵 Suno Playlist Studio — 수노 AI 플리 영상 스튜디오</title>
+<meta name="description" content="수노 AI로 만든 노래를 가로·세로 플레이리스트 영상으로. 이퀄라이저·한영 가사·타임스탬프·MP4 내보내기까지 브라우저에서 한 화면에." />
+<meta name="theme-color" content="#0b0d12" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">🎵</div>
+    <div class="brand-text">
+      <h1>Suno Playlist Studio</h1>
+      <p>수노 AI 플리 영상 스튜디오</p>
+    </div>
+  </div>
+
+  <div class="aspect-toggle" id="aspect-toggle" role="group" aria-label="화면 비율">
+    <button class="aspect-btn is-active" data-aspect="16:9">
+      <span class="ar-icon ar-16"></span><b>16:9</b><small>유튜브 가로</small>
+    </button>
+    <button class="aspect-btn" data-aspect="9:16">
+      <span class="ar-icon ar-9"></span><b>9:16</b><small>쇼츠 세로</small>
+    </button>
+  </div>
+
+  <div class="top-actions">
+    <button class="btn ghost" id="btn-copy-ts" title="유튜브 설명란용 타임스탬프 복사">
+      <span>📋</span><em>타임스탬프 복사</em>
+    </button>
+    <button class="btn ghost" id="btn-thumb" title="지금 화면을 썸네일 PNG로 저장">
+      <span>📸</span><em>썸네일 저장</em>
+    </button>
+    <button class="btn primary" id="btn-export" title="오디오+영상 합쳐서 저장">
+      <span>🎬</span><em>영상 내보내기</em>
+    </button>
+  </div>
+</header>
+
+<main class="studio">
+  <!-- ================= PREVIEW ================= -->
+  <section class="stage-wrap">
+    <div class="stage" id="stage">
+      <div class="canvas-shell" id="canvas-shell">
+        <canvas id="preview" width="1920" height="1080"></canvas>
+      </div>
+      <div class="stage-empty" id="stage-empty">
+        <div class="empty-inner">
+          <div class="empty-emoji">🎧</div>
+          <h3>수노 노래를 .mp3로 올려 주세요</h3>
+          <p>여러 곡을 한 번에 올리면 한 영상으로 이어 붙여요.<br>가사·배경·이퀄라이저는 옆 패널에서 꾸미면 됩니다.</p>
+          <div class="empty-actions">
+            <button class="btn primary" id="empty-add">＋ 음악 추가</button>
+            <button class="btn ghost" id="empty-demo">샘플로 체험하기</button>
+          </div>
+        </div>
+      </div>
+      <div class="stage-badge" id="stage-badge">16:9 · 1920×1080</div>
+    </div>
+
+    <div class="transport">
+      <button class="play-btn" id="btn-play" title="재생 / 일시정지 (Space)">
+        <svg viewBox="0 0 24 24" class="ico-play"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg viewBox="0 0 24 24" class="ico-pause"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-stop" title="정지">
+        <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.4"/></svg>
+      </button>
+      <div class="timecode"><b id="time-cur">0:00</b><span>/</span><i id="time-total">0:00</i></div>
+      <div class="now-playing" id="now-playing">
+        <span class="np-dot"></span><span id="np-title">재생할 곡을 추가하세요</span>
+      </div>
+      <div class="volume">
+        <span id="vol-ico">🔊</span>
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.9" aria-label="볼륨">
+      </div>
+    </div>
+    <div class="stage-hint">Space 재생/일시정지 · ← → 5초 이동 · 타임라인을 눌러 원하는 위치로</div>
+  </section>
+
+  <!-- ================= INSPECTOR ================= -->
+  <aside class="inspector">
+    <nav class="tabs" id="tabs">
+      <button class="tab is-active" data-tab="tracks">🎵<span>곡·플리</span></button>
+      <button class="tab" data-tab="bg">🖼️<span>배경</span></button>
+      <button class="tab" data-tab="eq">📊<span>이퀄</span></button>
+      <button class="tab" data-tab="lyrics">💬<span>가사·SRT</span></button>
+      <button class="tab" data-tab="title">✍️<span>타이틀</span></button>
+    </nav>
+
+    <div class="panels">
+
+      <!-- ---------- TRACKS ---------- -->
+      <section class="panel is-active" data-panel="tracks">
+        <div class="panel-head">
+          <h2>🎵 곡 · 플리</h2>
+          <span class="chip" id="track-count">0곡 · 0:00</span>
+        </div>
+
+        <div class="dropzone" id="audio-drop">
+          <input type="file" id="audio-input" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple hidden>
+          <div class="dz-plus">＋</div>
+          <div class="dz-text"><b>음악 파일 추가</b><small>MP3 · WAV · M4A · 여러 곡 한 번에</small></div>
+        </div>
+
+        <div class="track-list" id="track-list"></div>
+
+        <div class="field">
+          <div class="field-head"><label for="crossfade">곡 사이 크로스페이드</label><output id="cf-val">0.0초</output></div>
+          <input type="range" id="crossfade" min="0" max="3" step="0.1" value="0">
+          <div class="field-note">0초면 곡이 딱 끊겨 넘어가고, 3초면 부드럽게 겹쳐 넘어가요.</div>
+        </div>
+
+        <div class="card ts-card">
+          <div class="card-head">
+            <b>유튜브 타임스탬프</b>
+            <div class="card-actions">
+              <button class="btn mini" id="btn-copy-ts2">복사</button>
+            </div>
+          </div>
+          <pre class="ts-pre" id="ts-preview">음악을 추가하면 자동으로 만들어집니다.</pre>
+        </div>
+      </section>
+
+      <!-- ---------- BACKGROUND ---------- -->
+      <section class="panel" data-panel="bg">
+        <div class="panel-head">
+          <h2>🖼️ 배경</h2>
+          <span class="chip" id="bg-chip">기본 그라데이션</span>
+        </div>
+
+        <div class="dropzone slim" id="bg-drop">
+          <input type="file" id="bg-input" accept="image/*" multiple hidden>
+          <div class="dz-plus">＋</div>
+          <div class="dz-text"><b>배경 이미지 추가</b><small>JPG · PNG · 여러 장 한 번에</small></div>
+        </div>
+
+        <div class="seg seg-wide" id="bg-target">
+          <button class="seg-btn is-active" data-target="global">전체 배경</button>
+          <button class="seg-btn" data-target="track">선택한 곡만</button>
+        </div>
+
+        <div class="bg-grid" id="bg-grid"></div>
+
+        <div class="field">
+          <div class="field-head"><label>화면 맞춤</label></div>
+          <div class="seg seg-wide" id="bg-fit">
+            <button class="seg-btn is-active" data-fit="cover">꽉 채우기</button>
+            <button class="seg-btn" data-fit="blur">블러 여백</button>
+          </div>
+          <div class="field-note">세로 영상에 가로 사진을 쓸 때는 <b>블러 여백</b>이 예뻐요.</div>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><label for="bg-dim">어둡게 (가사 잘 보이게)</label><output id="dim-val">25%</output></div>
+          <input type="range" id="bg-dim" min="0" max="0.8" step="0.01" value="0.25">
+        </div>
+
+        <label class="switch-row">
+          <span>느린 줌 (Ken Burns)</span>
+          <input type="checkbox" id="ken-burns" checked>
+          <span class="sw"></span>
+        </label>
+
+        <div class="hint-box">배경을 누르면 <b>전체</b> 또는 <b>선택한 곡</b>에 바로 적용돼요. 곡마다 다른 사진을 쓰려면 위에서 <b>선택한 곡만</b>을 고르세요.</div>
+      </section>
+
+      <!-- ---------- EQUALIZER ---------- -->
+      <section class="panel" data-panel="eq">
+        <div class="panel-head">
+          <h2>📊 이퀄라이저</h2>
+          <span class="chip" id="eq-chip">중앙 막대형</span>
+        </div>
+
+        <div class="eq-styles" id="eq-styles">
+          <button class="eq-style is-active" data-style="center">
+            <span class="eq-thumb eq-center"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <b>중앙 막대형</b><small>사진 속 그 스타일</small>
+          </button>
+          <button class="eq-style" data-style="wave">
+            <span class="eq-thumb eq-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <b>하단 웨이브</b><small>잔잔한 파형</small>
+          </button>
+          <button class="eq-style" data-style="ring">
+            <span class="eq-thumb eq-ring"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <b>원형 링</b><small>동그란 반응</small>
+          </button>
+          <button class="eq-style" data-style="line">
+            <span class="eq-thumb eq-line"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <b>미니멀 라인</b><small>얇은 한 줄</small>
+          </button>
+          <button class="eq-style" data-style="off">
+            <span class="eq-thumb eq-off"></span>
+            <b>끔</b><small>이퀄 없이</small>
+          </button>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><label>색상</label></div>
+          <div class="swatches" id="eq-colors">
+            <button class="swatch is-active" data-color="#ffffff" style="--c:#ffffff" title="화이트"></button>
+            <button class="swatch" data-color="#ffd76a" style="--c:#ffd76a" title="골드"></button>
+            <button class="swatch" data-color="#ff8a7a" style="--c:#ff8a7a" title="코랄"></button>
+            <button class="swatch" data-color="#8ef0cf" style="--c:#8ef0cf" title="민트"></button>
+            <label class="swatch custom" title="직접 고르기">
+              <input type="color" id="eq-color" value="#ffffff">
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><label for="eq-opacity">불투명도</label><output id="eq-opacity-val">85%</output></div>
+          <input type="range" id="eq-opacity" min="0.1" max="1" step="0.01" value="0.85">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="eq-y">세로 위치</label><output id="eq-y-val">48%</output></div>
+          <input type="range" id="eq-y" min="0.15" max="0.85" step="0.01" value="0.48">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="eq-sens">반응 민감도</label><output id="eq-sens-val">1.0×</output></div>
+          <input type="range" id="eq-sens" min="0.4" max="2" step="0.05" value="1">
+        </div>
+      </section>
+
+      <!-- ---------- LYRICS ---------- -->
+      <section class="panel" data-panel="lyrics">
+        <div class="panel-head">
+          <h2>💬 가사 · SRT</h2>
+          <select class="mini-select" id="lyric-track"></select>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><b>SRT 불러오기</b><span class="chip" id="srt-chip">없음</span></div>
+          <div class="file-row">
+            <label class="file-btn">📄 SRT 1개 <small>한·영 2줄</small>
+              <input type="file" id="srt-one" accept=".srt,text/plain" hidden>
+            </label>
+            <label class="file-btn">📄 SRT 2개 <small>한국어 + 영어</small>
+              <input type="file" id="srt-two" accept=".srt,text/plain" multiple hidden>
+            </label>
+          </div>
+          <div class="field-note" id="srt-status">아직 자막이 없어요. 아래에서 직접 찍거나 SRT를 올리세요.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><b>간편 싱크 찍기</b><span class="chip" id="sync-chip">대기</span></div>
+          <div class="field-note">가사를 한 줄씩 붙여넣고, 노래를 들으며 <b>탭(Space)</b>만 누르면 그 순간이 자막 시작 시간이 돼요.</div>
+          <div class="two-col">
+            <label class="mini-label">한국어 가사
+              <textarea id="sync-ko" rows="5" placeholder="첫째 줄&#10;둘째 줄&#10;셋째 줄"></textarea>
+            </label>
+            <label class="mini-label">English lyrics
+              <textarea id="sync-en" rows="5" placeholder="(선택) first line&#10;second line"></textarea>
+            </label>
+          </div>
+          <div class="sync-lines" id="sync-lines"></div>
+          <div class="sync-controls">
+            <button class="btn primary tap-btn" id="btn-tap">탭해서 찍기 <small>Space</small></button>
+            <button class="btn mini" id="btn-sync-start">↺ 처음부터</button>
+            <button class="btn mini" id="btn-sync-undo">⌫ 되돌리기</button>
+            <button class="btn mini" id="btn-sync-auto">자동 균등 배분</button>
+          </div>
+          <div class="sync-actions">
+            <button class="btn mini strong" id="btn-sync-apply">이 곡 자막으로 적용</button>
+            <button class="btn mini" id="btn-sync-download">.srt 저장</button>
+            <button class="btn mini" id="btn-sync-clear">비우기</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><b>자막 목록</b><span class="chip" id="cue-count">0줄</span>
+            <div class="card-actions"><button class="btn mini" id="btn-cue-add">＋ 줄</button></div>
+          </div>
+          <div class="cue-list" id="cue-list"></div>
+          <div class="sync-actions">
+            <button class="btn mini" id="btn-cue-download">.srt 저장</button>
+            <button class="btn mini danger" id="btn-cue-clear">전체 삭제</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><b>색상 · 애니메이션</b></div>
+          <div class="preset-row" id="color-presets">
+            <button data-preset="white-yellow">한 흰 / 영 노랑</button>
+            <button data-preset="yellow-white">한 노랑 / 영 흰</button>
+            <button data-preset="white-white">둘 다 흰색</button>
+          </div>
+          <div class="color-pair">
+            <label>한국어<input type="color" id="ko-color" value="#ffffff"></label>
+            <label>영어<input type="color" id="en-color" value="#ffd76a"></label>
+          </div>
+
+          <div class="seg seg-wide" id="lyr-anim">
+            <button class="seg-btn" data-anim="fade">페이드 자막</button>
+            <button class="seg-btn is-active" data-anim="scroll">위로 스크롤</button>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label for="lyr-font">폰트</label></div>
+            <select id="lyr-font" class="select"></select>
+          </div>
+          <div class="field">
+            <div class="field-head"><label>서식 프리셋</label></div>
+            <div class="seg seg-wrap" id="lyr-style">
+              <button class="seg-btn" data-style="serif">감성 명조</button>
+              <button class="seg-btn is-active" data-style="gothic">깔끔 고딕</button>
+              <button class="seg-btn" data-style="shadow">그림자 강조</button>
+              <button class="seg-btn" data-style="box">반투명 박스</button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="lyr-size">글자 크기</label><output id="lyr-size-val">46</output></div>
+            <input type="range" id="lyr-size" min="24" max="86" step="1" value="46">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="lyr-y">세로 위치</label><output id="lyr-y-val">66%</output></div>
+            <input type="range" id="lyr-y" min="0.35" max="0.9" step="0.01" value="0.66">
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- TITLE ---------- -->
+      <section class="panel" data-panel="title">
+        <div class="panel-head">
+          <h2>✍️ 타이틀 · 크레딧</h2>
+          <span class="chip">내 채널 스타일</span>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><label for="title-main">메인 타이틀</label></div>
+          <textarea id="title-main" rows="2" placeholder="AUTUMN&#10;PLAYLIST"></textarea>
+          <div class="field-note">줄바꿈으로 두 줄 타이틀을 만들 수 있어요.</div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="title-sub">서브 타이틀</label></div>
+          <input type="text" id="title-sub" placeholder="예: 가을 감성 플레이리스트">
+        </div>
+
+        <label class="switch-row">
+          <span>지금 재생 중인 곡 표시</span>
+          <input type="checkbox" id="now-playing-toggle" checked>
+          <span class="sw"></span>
+        </label>
+
+        <div class="field">
+          <div class="field-head"><label>크레딧 (왼쪽 아래 4줄)</label></div>
+          <input type="text" class="credit-input" data-credit="0" placeholder="Artist | Bella Daisy">
+          <input type="text" class="credit-input" data-credit="1" placeholder="Lyrics | jjuya (Original Lyrics)">
+          <input type="text" class="credit-input" data-credit="2" placeholder="Music Production | Suno AI-Assisted">
+          <input type="text" class="credit-input" data-credit="3" placeholder="Channel | jjuya Music">
+        </div>
+
+        <div class="field">
+          <div class="field-head"><label for="title-font">폰트</label></div>
+          <select id="title-font" class="select"></select>
+        </div>
+        <div class="field">
+          <div class="field-head"><label>위치</label></div>
+          <div class="seg seg-wide" id="title-pos">
+            <button class="seg-btn is-active" data-pos="top">위쪽</button>
+            <button class="seg-btn" data-pos="center">가운데</button>
+            <button class="seg-btn" data-pos="bottom">아래쪽</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="title-size">글자 크기</label><output id="title-size-val">104</output></div>
+          <input type="range" id="title-size" min="48" max="170" step="1" value="104">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="title-color">색상</label></div>
+          <input type="color" id="title-color" value="#ffffff">
+        </div>
+
+        <div class="card">
+          <div class="card-head"><b>스타일 프리셋</b><span class="chip">localStorage</span></div>
+          <div class="save-row">
+            <input type="text" id="preset-name" placeholder="예: 가을 플리 기본">
+            <button class="btn mini strong" id="btn-preset-save">저장</button>
+          </div>
+          <div class="preset-list" id="preset-list"></div>
+          <div class="field-note">타이틀·크레딧·폰트·색을 저장해 두면 다음 플리에 그대로 불러 쓸 수 있어요.</div>
+        </div>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<!-- ================= TIMELINE ================= -->
+<section class="timeline-panel">
+  <div class="tl-head">
+    <div class="tl-title">타임라인 <span class="chip" id="tl-total">0:00</span></div>
+    <div class="tl-legend">
+      <span><i class="lg lg-audio"></i>오디오</span>
+      <span><i class="lg lg-lyric"></i>가사</span>
+      <span><i class="lg lg-visual"></i>비주얼</span>
+    </div>
+  </div>
+  <div class="tl-body" id="tl-body">
+    <div class="tl-gutter">
+      <div class="gutter-cell h-audio">오디오</div>
+      <div class="gutter-cell h-lyric">가사</div>
+      <div class="gutter-cell h-visual">비주얼</div>
+    </div>
+    <div class="tl-scroll" id="tl-scroll">
+      <div class="tl-inner" id="tl-inner">
+        <div class="tl-ruler" id="tl-ruler"></div>
+        <div class="tl-row row-audio" id="row-audio"></div>
+        <div class="tl-row row-lyric" id="row-lyric"></div>
+        <div class="tl-row row-visual" id="row-visual"></div>
+        <div class="tl-playhead" id="tl-playhead"><i></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="app-foot">
+  <span>모든 오디오·이미지는 이 브라우저 안에서만 처리돼요. 서버로 올라가지 않습니다.</span>
+  <span>v1.0 · Suno Playlist Studio</span>
+</footer>
+
+<!-- ================= EXPORT MODAL ================= -->
+<div class="modal" id="export-modal" aria-hidden="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>🎬 영상 내보내기</h3>
+      <button class="icon-btn close" id="export-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <div class="field-head"><label>무엇을 내보낼까요?</label></div>
+        <div class="seg seg-wide" id="export-scope">
+          <button class="seg-btn is-active" data-scope="all">전체 플리</button>
+          <button class="seg-btn" data-scope="track">선택한 곡</button>
+        </div>
+      </div>
+      <div class="summary" id="export-summary">
+        <div><span>화면</span><b id="exp-aspect">16:9 · 1920×1080</b></div>
+        <div><span>길이</span><b id="exp-len">0:00</b></div>
+        <div><span>형식</span><b id="exp-mime">확인 중…</b></div>
+        <div><span>오디오</span><b>AAC/Opus · 192kbps</b></div>
+      </div>
+      <div class="hint-box">영상은 <b>재생되는 시간 그대로</b> 녹화돼요. 3분 플리면 3분 걸립니다. 탭을 닫거나 다른 앱으로 전환하면 녹화가 끊길 수 있어요.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="export-cancel">취소</button>
+      <button class="btn primary" id="export-start">녹화 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PROGRESS OVERLAY ================= -->
+<div class="modal progress-modal" id="progress-modal" aria-hidden="true">
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <h3 id="prog-title">🎬 영상 만드는 중…</h3>
+    </div>
+    <div class="modal-body">
+      <div class="prog-time"><b id="prog-cur">0:00</b><span>/</span><i id="prog-total">0:00</i></div>
+      <div class="prog-bar"><div class="prog-fill" id="prog-fill"></div></div>
+      <div class="field-note" id="prog-note">이 화면을 닫지 마세요. 끝나면 자동으로 저장됩니다.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost danger" id="prog-cancel">중단</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script src="js/core.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/lyrics.js"></script>
+<script src="js/render.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

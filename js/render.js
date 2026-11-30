@@ -1,0 +1,643 @@
+/* ============================================================
+   render.js — canvas renderer: background, equalizer, title,
+   credits, bilingual lyrics (fade + scroll)
+   ============================================================ */
+(function (global) {
+  'use strict';
+  const S = global.SPS;
+  const L = S.Lyrics;
+  const R = (S.Renderer = {});
+
+  let cv = null, ctx = null, W = 1920, H = 1080;
+  let bgCacheId = null, bgCacheCanvas = null;
+
+  R.init = function (canvas) {
+    cv = canvas;
+    ctx = cv.getContext('2d', { alpha: false });
+    R.resize();
+  };
+  R.getCanvas = () => cv;
+  R.size = () => ({ W, H });
+
+  R.resize = function () {
+    const st = S.state;
+    W = st.aspect === '9:16' ? 1080 : 1920;
+    H = st.aspect === '9:16' ? 1920 : 1080;
+    cv.width = W;
+    cv.height = H;
+    R.W = W; R.H = H;
+  };
+
+  const K = () => (S.state.aspect === '9:16' ? 1.12 : 1);
+
+  function rr(x, y, w, h, r) {
+    const rad = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function setFont(px, family, weight) {
+    const f = S.FONTS[family] || S.FONTS.pretendard;
+    ctx.font = `${weight || f.weight || 400} ${px}px ${f.stack}`;
+  }
+
+  /* ------------------------------------------------------------
+     background
+     ------------------------------------------------------------ */
+  function fallbackGradient() {
+    const g = ctx.createLinearGradient(0, 0, W * 0.3, H);
+    g.addColorStop(0, '#2b1c18');
+    g.addColorStop(0.45, '#17141a');
+    g.addColorStop(1, '#080a0f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    const rg = ctx.createRadialGradient(W * 0.5, H * 0.72, 10, W * 0.5, H * 0.72, H * 0.85);
+    rg.addColorStop(0, 'rgba(255,150,90,.16)');
+    rg.addColorStop(1, 'rgba(255,150,90,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function ensureBlur(rec) {
+    if (rec._blur) return rec._blur;
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 180;
+    const g = c.getContext('2d');
+    const img = rec.img;
+    const s = Math.max(c.width / img.width, c.height / img.height);
+    g.filter = 'blur(9px)';
+    g.drawImage(img, (c.width - img.width * s) / 2, (c.height - img.height * s) / 2, img.width * s, img.height * s);
+    g.filter = 'none';
+    rec._blur = c;
+    return c;
+  }
+
+  function drawBgImage(rec, t, total) {
+    const st = S.state;
+    const img = rec.img;
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    const prog = S.clamp(t / Math.max(1, total), 0, 1);
+    const zoom = st.bg.kenBurns ? 1 + 0.075 * prog : 1;
+    const drift = st.bg.kenBurns ? (prog - 0.5) * 0.035 : 0;
+
+    if (st.bg.fit === 'blur') {
+      const bc = ensureBlur(rec);
+      const s0 = Math.max(W / bc.width, H / bc.height) * 1.12;
+      const bw = bc.width * s0, bh = bc.height * s0;
+      ctx.save();
+      ctx.filter = 'blur(2px) brightness(.62) saturate(1.05)';
+      ctx.drawImage(bc, (W - bw) / 2, (H - bh) / 2, bw, bh);
+      ctx.restore();
+
+      const fit = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height) * zoom;
+      const iw = img.width * fit, ih = img.height * fit;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.6)';
+      ctx.shadowBlur = 50;
+      ctx.drawImage(img, (W - iw) / 2 + drift * W * 0.2, (H - ih) / 2, iw, ih);
+      ctx.restore();
+    } else {
+      const s = Math.max(W / img.width, H / img.height) * zoom;
+      const iw = img.width * s, ih = img.height * s;
+      ctx.drawImage(img, (W - iw) / 2 + drift * W, (H - ih) / 2 - Math.abs(drift) * H * 0.25, iw, ih);
+    }
+    return true;
+  }
+
+  function drawBackground(t, act) {
+    const st = S.state;
+    let imgId = (act && act.track.bgImageId) || st.bg.imageId;
+    const rec = imgId ? S.images.get(imgId) : null;
+    let ok = false;
+    if (rec) ok = drawBgImage(rec, t, S.tl.total || 1);
+    if (!ok) fallbackGradient();
+
+    if (st.bg.dim > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${st.bg.dim})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // readable scrims
+    let g = ctx.createLinearGradient(0, 0, 0, H * 0.34);
+    g.addColorStop(0, 'rgba(0,0,0,.42)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H * 0.34);
+
+    g = ctx.createLinearGradient(0, H * 0.62, 0, H);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, H * 0.62, W, H * 0.38);
+
+    // vignette
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.34)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ------------------------------------------------------------
+     equalizer
+     ------------------------------------------------------------ */
+  function idleFreq(t, n) {
+    const out = new Float32Array(n);
+    const beat = 0.8 + 0.2 * Math.sin(t * 2.05) * Math.sin(t * 0.77 + 1.1);
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1);
+      // broad musical spectrum: strong low-mid, gentle roll-off, small treble shimmer
+      const shape = 0.34 + 0.62 * Math.exp(-Math.pow((f - 0.22) / 0.42, 2)) + 0.1 * Math.exp(-f * 6);
+      const wob = 0.55
+        + 0.26 * Math.sin(t * 3.1 + i * 0.41)
+        + 0.12 * Math.sin(t * 5.3 + i * 0.17 + 1.7)
+        + 0.07 * Math.sin(t * 1.3 + i * 0.83);
+      const jitter = 0.9 + 0.1 * Math.sin(i * 12.9898 + t * 0.4);
+      out[i] = S.clamp(shape * wob * jitter, 0.14, 1);
+    }
+    return out;
+  }
+
+  function getBars(n, t) {
+    const lv = S.engine ? S.engine.levels() : null;
+    const out = new Float32Array(n);
+    if (lv && lv.live && lv.freq) {
+      const maxBin = Math.floor(lv.freq.length * 0.62);
+      let max = 0;
+      for (let i = 0; i < n; i++) {
+        const idx = Math.min(maxBin, Math.floor(Math.pow(i / n, 1.55) * maxBin));
+        out[i] = (lv.freq[idx] / 255) || 0;
+        if (out[i] > max) max = out[i];
+      }
+      // gentle auto-gain so quiet mixes and soft high bands still show
+      const gain = max > 0.04 ? Math.min(2.4, Math.max(1, 0.82 / max)) : 1;
+      for (let i = 0; i < n; i++) out[i] = Math.pow(S.clamp(out[i] * gain, 0, 1.3), 0.88);
+    } else {
+      const f = idleFreq(t, n);
+      f.forEach((v, i) => { out[i] = v; });
+    }
+    return out;
+  }
+
+  function eqColor() {
+    return S.state.eq.color || '#ffffff';
+  }
+
+  function drawEqCenter(t) {
+    const st = S.state, sens = st.eq.sensitivity;
+    const N = 48;
+    const bars = getBars(N, t);
+    const areaW = W * (st.aspect === '9:16' ? 0.74 : 0.42);
+    const baseY = st.eq.y * H;
+    const maxH = (st.aspect === '9:16' ? H * 0.085 : H * 0.135);
+    const slot = areaW / N;
+    const bw = Math.max(2, slot * 0.52);
+    const color = eqColor();
+
+    // soft glow behind
+    const rg = ctx.createRadialGradient(W / 2, baseY, 4, W / 2, baseY, areaW * 0.62);
+    rg.addColorStop(0, hexA(color, 0.13 * st.eq.opacity));
+    rg.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(W / 2 - areaW * 0.62, baseY - maxH * 1.9, areaW * 1.24, maxH * 3.8);
+
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = st.eq.opacity;
+    for (let i = 0; i < N; i++) {
+      const c = (N - 1) / 2;
+      const win = 0.56 + 0.44 * Math.pow(Math.cos(((i - c) / c) * Math.PI * 0.5), 2);
+      let v = Math.pow(S.clamp(bars[i] * sens, 0, 1.4), 1.12) * win;
+      const h = Math.max(maxH * 0.055, v * maxH);
+      const x = W / 2 - areaW / 2 + slot * i + (slot - bw) / 2;
+      rr(x, baseY - h, bw, h * 2, bw / 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function waveData(t, n) {
+    const lv = S.engine ? S.engine.levels() : null;
+    const out = new Float32Array(n);
+    if (lv && lv.live && lv.wave) {
+      const step = lv.wave.length / n;
+      for (let i = 0; i < n; i++) out[i] = (lv.wave[Math.floor(i * step)] - 128) / 128;
+    } else {
+      for (let i = 0; i < n; i++) {
+        const p = i / (n - 1);
+        out[i] = 0.5 * Math.sin(p * Math.PI * 6 + t * 2.2) * Math.sin(t * 0.85 + p * 3.4)
+          + 0.22 * Math.sin(p * Math.PI * 15 + t * 3.9)
+          + 0.1 * Math.sin(p * Math.PI * 27 - t * 1.7);
+      }
+    }
+    return out;
+  }
+
+  function drawEqWave(t) {
+    const st = S.state;
+    const N = 128;
+    const pts = waveData(t, N);
+    const areaW = W * 0.84;
+    const baseY = st.eq.y * H;
+    const amp = H * 0.052 * st.eq.sensitivity;
+    const color = eqColor();
+    const x0 = W / 2 - areaW / 2;
+    const stepX = areaW / (N - 1);
+
+    ctx.save();
+    ctx.globalAlpha = st.eq.opacity;
+
+    // soft ribbon fill between the mirrored curves
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const x = x0 + stepX * i;
+      const y = baseY - pts[i] * amp;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (let i = N - 1; i >= 0; i--) {
+      ctx.lineTo(x0 + stepX * i, baseY + pts[i] * amp);
+    }
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(x0, 0, x0 + areaW, 0);
+    grad.addColorStop(0, hexA(color, 0));
+    grad.addColorStop(0.18, hexA(color, 0.26));
+    grad.addColorStop(0.82, hexA(color, 0.26));
+    grad.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // crisp mirrored strokes
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.6, W * 0.0015);
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = hexA(color, 0.45);
+    ctx.shadowBlur = 16;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const x = x0 + stepX * i;
+        const y = baseY + dir * pts[i] * amp;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.globalAlpha = st.eq.opacity * (dir === -1 ? 0.95 : 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawEqRing(t) {
+    const st = S.state;
+    const N = 72;
+    const bars = getBars(N, t);
+    const cx = W / 2, cy = st.eq.y * H;
+    const rBase = Math.min(W, H) * (st.aspect === '9:16' ? 0.105 : 0.095);
+    const len = Math.min(W, H) * 0.075 * st.eq.sensitivity;
+    const color = eqColor();
+
+    ctx.save();
+    ctx.globalAlpha = st.eq.opacity;
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2 - Math.PI / 2;
+      const v = Math.pow(S.clamp(bars[i], 0, 1.2), 1.1);
+      const r0 = rBase;
+      const r1 = rBase + Math.max(3, v * len);
+      ctx.lineWidth = Math.max(2, W * 0.0022);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    // inner thin circle
+    ctx.globalAlpha = st.eq.opacity * 0.4;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rBase - 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEqLine(t) {
+    const st = S.state;
+    const N = 140;
+    const bars = getBars(N, t);
+    const areaW = W * 0.46;
+    const baseY = st.eq.y * H;
+    const maxH = H * 0.018 * st.eq.sensitivity;
+    const color = eqColor();
+
+    ctx.save();
+    ctx.globalAlpha = st.eq.opacity;
+    ctx.fillStyle = color;
+    for (let i = 0; i < N; i++) {
+      const x = W / 2 - areaW / 2 + (areaW / N) * i;
+      const h = Math.max(1.2, bars[i] * maxH);
+      ctx.fillRect(x, baseY - h, Math.max(1.2, (areaW / N) * 0.6), h * 2);
+    }
+    ctx.globalAlpha = st.eq.opacity * 0.5;
+    ctx.fillRect(W / 2 - areaW * 0.6, baseY - 0.7, areaW * 1.2, 1.4);
+    ctx.restore();
+  }
+
+  function drawEqualizer(t) {
+    const st = S.state;
+    if (st.eq.style === 'off' || st.eq.opacity <= 0.02) return;
+    if (st.eq.style === 'center') drawEqCenter(t);
+    else if (st.eq.style === 'wave') drawEqWave(t);
+    else if (st.eq.style === 'ring') drawEqRing(t);
+    else if (st.eq.style === 'line') drawEqLine(t);
+  }
+
+  function hexA(hex, a) {
+    const h = String(hex || '#ffffff').replace('#', '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    const n = parseInt(full.slice(0, 6) || 'ffffff', 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return `rgba(${r},${g},${b},${a})`;
+  }
+  R.hexA = hexA;
+
+  /* ------------------------------------------------------------
+     title & credits
+     ------------------------------------------------------------ */
+  function drawTitle(t, act) {
+    const st = S.state, ti = st.title;
+    const k = K();
+    const size = ti.size * k;
+    const color = ti.color || '#ffffff';
+    const font = S.FONTS[ti.font] || S.FONTS.montserrat;
+    const lines = String(ti.main || '').split('\n').map((s) => s.trim()).filter((s) => s.length);
+    const sub = String(ti.sub || '').trim();
+
+    let y;
+    if (ti.pos === 'center') y = H * 0.40;
+    else if (ti.pos === 'bottom') y = H * 0.70;
+    else y = H * (lines.length > 1 ? 0.145 : 0.175);
+
+    const lh = size * 1.14;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    try { ctx.letterSpacing = `${Math.round(size * 0.17)}px`; } catch (e) { /* older browsers */ }
+
+    lines.forEach((line, i) => {
+      let fs = size;
+      setFont(fs, ti.font, font.weight);
+      // shrink to fit width
+      const maxW = W * 0.86;
+      let m = ctx.measureText(line).width;
+      if (m > maxW) {
+        fs = Math.floor(fs * (maxW / m));
+        setFont(fs, ti.font, font.weight);
+      }
+      ctx.shadowColor = 'rgba(0,0,0,.34)';
+      ctx.shadowBlur = fs * 0.22;
+      ctx.shadowOffsetY = fs * 0.03;
+      ctx.fillText(line, W / 2, y + i * lh);
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    });
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+
+    let afterY = y + (lines.length - 1) * lh + lh * 0.72;
+
+    if (sub) {
+      const ss = size * 0.26;
+      setFont(ss, ti.font, 400);
+      ctx.globalAlpha = 0.86;
+      ctx.fillText(sub, W / 2, afterY);
+      ctx.globalAlpha = 1;
+      afterY += ss * 1.9;
+    }
+
+    if (ti.nowPlaying && act && act.track && S.tl.total > 0) {
+      const name = act.track.displayTitle || act.track.title;
+      const ss = size * (st.aspect === '9:16' ? 0.32 : 0.28);
+      setFont(ss, ti.font, 400);
+      ctx.globalAlpha = 0.9;
+      try { ctx.letterSpacing = `${Math.round(ss * 0.12)}px`; } catch (e) { /* ignore */ }
+      // little dot + title
+      const txt = name;
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(W / 2 - tw / 2 - ss * 0.75, afterY, ss * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText(txt, W / 2, afterY);
+      try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  function drawCredits() {
+    const st = S.state;
+    const k = K();
+    const size = 30 * k;
+    const lines = (st.title.credits || []).map((s) => String(s || '').trim()).filter(Boolean);
+    if (!lines.length) return;
+    const x = W * (st.aspect === '9:16' ? 0.075 : 0.055);
+    const lh = size * 1.72;
+    const bottom = H * (st.aspect === '9:16' ? 0.9 : 0.93);
+    let y = bottom - (lines.length - 1) * lh;
+
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = size * 0.5;
+    lines.forEach((line) => {
+      let fs = size;
+      setFont(fs, st.title.font === 'montserrat' ? 'montserrat' : 'pretendard', 300);
+      const maxW = W * (st.aspect === '9:16' ? 0.85 : 0.62);
+      const m = ctx.measureText(line).width;
+      if (m > maxW) {
+        fs = Math.floor(fs * (maxW / m));
+        setFont(fs, st.title.font === 'montserrat' ? 'montserrat' : 'pretendard', 300);
+      }
+      ctx.fillText(line, x, y);
+      y += lh;
+    });
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------
+     lyrics
+     ------------------------------------------------------------ */
+  function lyricStyles() {
+    const ly = S.state.lyrics;
+    const style = ly.style || 'gothic';
+    const base = {
+      weight: style === 'serif' ? 300 : style === 'shadow' ? 600 : style === 'box' ? 500 : 400,
+      shadow: style === 'shadow',
+      box: style === 'box'
+    };
+    if (style === 'serif') base.tracking = 0.06;
+    else base.tracking = 0.02;
+    return base;
+  }
+
+  function drawLyricBlock(cue, cx, cy, size, alpha, hot) {
+    const ly = S.state.lyrics;
+    const sty = lyricStyles();
+    const ko = cue.ko || '';
+    const en = cue.en || '';
+    const hasKo = ko.trim().length > 0;
+    const hasEn = en.trim().length > 0;
+    if (!hasKo && !hasEn) return;
+
+    const baseSize = size * (hot ? 1 : 0.92);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // lines sizes
+    let koSize = baseSize;
+    let enSize = baseSize * 0.66;
+    if (!hasKo && hasEn) enSize = baseSize * 0.92;
+
+    const measure = (txt, fs, col, weight) => {
+      setFont(fs, ly.font, weight);
+      try { ctx.letterSpacing = `${Math.round(fs * sty.tracking)}px`; } catch (e) { /* ignore */ }
+      let w = ctx.measureText(txt).width;
+      const maxW = W * 0.9;
+      if (w > maxW) {
+        const ns = Math.floor(fs * maxW / w);
+        setFont(ns, ly.font, weight);
+        w = ctx.measureText(txt).width;
+        return { w, fs: ns };
+      }
+      return { w, fs };
+    };
+
+    let y = cy;
+    let totalH = 0;
+    const parts = [];
+    if (hasKo) {
+      const m = measure(ko, koSize, ly.koColor, sty.weight);
+      parts.push({ text: ko, size: m.fs, color: ly.koColor, w: m.w, yo: 0 });
+      totalH += m.fs * 1.1;
+    }
+    if (hasEn) {
+      const m = measure(en, enSize, ly.enColor, sty.weight);
+      parts.push({ text: en, size: m.fs, color: ly.enColor, w: m.w, yo: hasKo ? koSize * 0.98 : 0 });
+      totalH += m.fs * 1.05;
+    }
+    y = cy - totalH / 2 + (hasKo ? koSize * 0.55 : enSize * 0.55);
+
+    parts.forEach((p) => {
+      if (sty.box) {
+        const padX = p.size * 0.34, padY = p.size * 0.16;
+        ctx.fillStyle = 'rgba(0,0,0,.42)';
+        rr(cx - p.w / 2 - padX, y + p.yo - p.size * 0.52 - padY, p.w + padX * 2, p.size + padY * 2, p.size * 0.18);
+        ctx.fill();
+      }
+      ctx.fillStyle = p.color;
+      if (sty.shadow || hot) {
+        ctx.shadowColor = 'rgba(0,0,0,.62)';
+        ctx.shadowBlur = p.size * (sty.shadow ? 0.55 : 0.35);
+        ctx.shadowOffsetY = p.size * 0.04;
+      } else {
+        ctx.shadowColor = 'rgba(0,0,0,.35)';
+        ctx.shadowBlur = p.size * 0.25;
+      }
+      setFont(p.size, ly.font, sty.weight);
+      try { ctx.letterSpacing = `${Math.round(p.size * sty.tracking)}px`; } catch (e) { /* ignore */ }
+      ctx.fillText(p.text, cx, y + p.yo);
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    });
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+    ctx.restore();
+  }
+
+  function smoothstep(x) { x = S.clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
+  function drawLyrics(t, act) {
+    if (!act) return;
+    const cues = act.track.cues;
+    if (!cues || !cues.length) return;
+    const lt = act.local;                       // track-local time
+    const ly = S.state.lyrics;
+    const k = K();
+    const size = ly.size * k * (S.state.aspect === '9:16' ? 1.05 : 1);
+    const cx = W / 2;
+    const cy = ly.y * H;
+
+    if (ly.anim === 'fade') {
+      const idx = L.activeIndex(cues, lt);
+      if (idx < 0) return;
+      const c = cues[idx];
+      const dur = Math.max(0.2, c.end - c.start);
+      const fin = Math.min(0.22, dur * 0.3), fout = Math.min(0.22, dur * 0.42);
+      let a = 1;
+      if (lt < c.start + fin) a = (lt - c.start) / fin;
+      if (c.end - lt < fout) a = Math.min(a, (c.end - lt) / fout);
+      drawLyricBlock(c, cx, cy, size, S.clamp(a, 0, 1), true);
+      return;
+    }
+
+    // ---- scroll (lyric rolling) ----
+    let idx = -1;
+    for (let i = 0; i < cues.length; i++) if (cues[i].start <= lt) idx = i;
+    const bilingual = cues.some((c) => c.ko && c.en);
+    const lineH = size * (bilingual ? 2.12 : 1.6);
+
+    if (idx < 0) {
+      // before the first line: it waits just below the fold
+      drawLyricBlock(cues[0], cx, cy + lineH * 0.55, size * 0.9, 0.3, false);
+      return;
+    }
+    const cur = cues[idx];
+    const since = Math.max(0, lt - cur.start);
+    const trans = smoothstep(since / 0.42);
+    const curFloat = idx - 1 + trans;      // eases from previous slot into centre
+
+    const from = Math.max(0, idx - 2), to = Math.min(cues.length - 1, idx + 2);
+    for (let i = from; i <= to; i++) {
+      const d = i - curFloat;
+      const dist = Math.abs(d);
+      const hot = dist < 0.5;
+      const alpha = hot ? 1 : 0.52 * Math.exp(-Math.pow(dist - 0.5, 2) * 1.05);
+      if (alpha < 0.035) continue;
+      const y = cy + d * lineH;
+      drawLyricBlock(cues[i], cx, y, size * (hot ? 1 : 0.9), alpha, hot);
+    }
+  }
+
+  /* ------------------------------------------------------------
+     frame
+     ------------------------------------------------------------ */
+  R.draw = function (t, opts) {
+    if (!ctx) return;
+    const st = S.state;
+    const act = S.trackAt(t);
+    ctx.save();
+    ctx.clearRect(0, 0, W, H);
+    drawBackground(t, act);
+    if (st.eq.style !== 'off') drawEqualizer(t);
+    drawTitle(t, act);
+    drawCredits();
+    drawLyrics(t, act);
+    ctx.restore();
+  };
+
+  R.frameDataURL = function () { return cv.toDataURL('image/png'); };
+
+  R.thumbnailBlob = function (cb) {
+    const tc = document.createElement('canvas');
+    if (S.state.aspect === '9:16') { tc.width = 1080; tc.height = 1920; }
+    else { tc.width = 1280; tc.height = 720; }
+    const g = tc.getContext('2d');
+    g.drawImage(cv, 0, 0, tc.width, tc.height);
+    tc.toBlob(cb, 'image/png');
+  };
+})(window);
