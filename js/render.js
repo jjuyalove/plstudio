@@ -747,7 +747,10 @@
     const bilingual = cues.some((c) => c.ko && c.en);
 
     if (ly.anim === 'karaoke') {
-      const idx = L.activeIndex(cues, lt);
+      // floor index (not a strict hit test) so a line stays lit through the small
+      // gap before the next cue instead of flashing back to dim
+      let idx = -1;
+      for (let i = 0; i < cues.length; i++) if (cues[i].start <= lt) idx = i;
       if (idx < 0) {
         drawLyricBlock(cues[0], cx, cy, size * 0.95, 0.3, false);
         return;
@@ -755,7 +758,8 @@
       const c = cues[idx];
       const dur = Math.max(0.25, c.end - c.start);
       const p = S.clamp((lt - c.start) / dur, 0, 1);
-      const pop = 1 + 0.045 * Math.exp(-Math.pow(Math.max(0, lt - c.start) / 0.16, 2) * 3);
+      const fresh = Math.max(0, lt - c.start);
+      const pop = 1 + 0.045 * Math.exp(-Math.pow(fresh / 0.16, 2) * 3);
       drawLyricBlock(c, cx, cy, size * pop, 1, true, p);
       const nx = cues[idx + 1];
       if (nx) drawLyricBlock(nx, cx, cy + size * (bilingual ? 2.05 : 1.55), size * 0.7, 0.34, false);
