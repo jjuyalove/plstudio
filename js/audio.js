@@ -20,6 +20,7 @@
     this.freq = null;
     this.wave = null;
     this._vol = 0.9;
+    this.levelOverride = null;   // set by the offline MP4 export
   }
 
   AudioEngine.prototype.ensure = function () {
@@ -179,6 +180,11 @@
 
   /** returns { freq, wave, live } — live=false means synthesized idle data */
   AudioEngine.prototype.levels = function () {
+    // offline export feeds an exact spectrum computed from the mixed audio
+    if (this.levelOverride) {
+      const v = this.levelOverride();
+      if (v) return v;
+    }
     if (this.playing && this.analyser) {
       this.analyser.getByteFrequencyData(this.freq);
       this.analyser.getByteTimeDomainData(this.wave);

@@ -635,6 +635,37 @@
     return base;
   }
 
+  /* Per-character advance widths of a line (cached). Karaoke needs to know where
+     each letter ends so the fill lands letter by letter, not as a flat sweep. */
+  const charCum = new Map();
+  function charWidths(text, fs, fontKey, weight, tracking) {
+    const key = fontKey + '|' + weight + '|' + fs + '|' + tracking + '|' + text;
+    let hit = charCum.get(key);
+    if (hit) return hit;
+    setFont(fs, fontKey, weight);
+    try { ctx.letterSpacing = `${Math.round(fs * tracking)}px`; } catch (e) { /* ignore */ }
+    const n = text.length;
+    const cum = new Float32Array(n + 1);
+    for (let i = 1; i <= n; i++) cum[i] = ctx.measureText(text.slice(0, i)).width;
+    try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+    if (charCum.size > 240) charCum.clear();
+    charCum.set(key, cum);
+    return cum;
+  }
+
+  /** where the karaoke fill stops inside one lyric line, in px from the line's left edge */
+  function charCut(p, q, fontKey, weight, tracking) {
+    const n = p.text.length;
+    if (!n) return 0;
+    const cum = charWidths(p.text, p.size, fontKey, weight, tracking);
+    const full = cum[n] || p.w || 1;
+    const reveal = S.clamp(q, 0, 1) * n;
+    const k = Math.floor(reveal);
+    let cut = full;
+    if (k < n) cut = cum[k] + (cum[k + 1] - cum[k]) * (reveal - k);
+    return cut * ((p.w || full) / full);
+  }
+
   function drawLyricBlock(cue, cx, cy, size, alpha, hot, wipe) {
     const ly = S.state.lyrics;
     const sty = lyricStyles();
@@ -672,6 +703,8 @@
     let y = cy;
     let totalH = 0;
     const parts = [];
+    // karaoke fill colour (default: bright karaoke yellow)
+    const kCol = ly.karaokeColor || '#ffe066';
     if (hasKo) {
       const m = measure(ko, koSize, ly.koColor, sty.weight);
       parts.push({ text: ko, size: m.fs, color: ly.koColor, w: m.w, yo: 0 });
@@ -684,6 +717,17 @@
     }
     y = cy - totalH / 2 + (hasKo ? koSize * 0.55 : enSize * 0.55);
 
+    // share the wipe across the visible lines by character count, so a bilingual
+    // cue fills the Korean line first and then continues into the English one
+    let totalChars = 0;
+    parts.forEach((p) => { totalChars += p.text.length; });
+    let seenChars = 0;
+    parts.forEach((p) => {
+      p.c0 = totalChars ? seenChars / totalChars : 0;
+      seenChars += p.text.length;
+      p.c1 = totalChars ? seenChars / totalChars : 0;
+    });
+
     parts.forEach((p) => {
       if (sty.box) {
         const padX = p.size * 0.34, padY = p.size * 0.16;
@@ -691,18 +735,23 @@
         rr(cx - p.w / 2 - padX, y + p.yo - p.size * 0.52 - padY, p.w + padX * 2, p.size + padY * 2, p.size * 0.18);
         ctx.fill();
       }
-      const paint = (color, a, glow) => {
+      const paint = (color, a, glow, glowColor) => {
         ctx.globalAlpha = alpha * a;
         ctx.fillStyle = color;
         setFont(p.size, ly.font, sty.weight);
         try { ctx.letterSpacing = `${Math.round(p.size * sty.tracking)}px`; } catch (e) { /* ignore */ }
-        if (sty.shadow || hot || glow) {
+        if (glow) {
+          ctx.shadowColor = glowColor || 'rgba(0,0,0,.62)';
+          ctx.shadowBlur = p.size * 0.5;
+          ctx.shadowOffsetY = 0;
+        } else if (sty.shadow || hot) {
           ctx.shadowColor = 'rgba(0,0,0,.62)';
-          ctx.shadowBlur = p.size * (sty.shadow ? 0.55 : glow ? 0.5 : 0.35);
+          ctx.shadowBlur = p.size * (sty.shadow ? 0.55 : 0.35);
           ctx.shadowOffsetY = p.size * 0.04;
         } else {
           ctx.shadowColor = 'rgba(0,0,0,.35)';
           ctx.shadowBlur = p.size * 0.25;
+          ctx.shadowOffsetY = 0;
         }
         ctx.fillText(p.text, cx, y + p.yo);
         ctx.shadowBlur = 0;
@@ -712,20 +761,22 @@
       if (wipe == null) {
         paint(p.color, 1, false);
       } else {
-        // karaoke: dim line, then the sung part clipped left→right in full colour
+        // karaoke: dim base line, then the already-sung characters painted in the
+        // karaoke colour — the cut moves letter by letter, so the line is written
+        // out one character at a time instead of a flat colour sweep
         paint(p.color, 0.34, false);
-        const prog = S.clamp(wipe, 0, 1);
-        if (prog > 0) {
+        const span = Math.max(0.0001, p.c1 - p.c0);
+        const q = S.clamp((wipe - p.c0) / span, 0, 1);
+        if (q > 0) {
+          const pad = p.size * 0.18;
+          const cut = charCut(p, q, ly.font, sty.weight, sty.tracking);
           ctx.save();
           ctx.beginPath();
-          const x0 = cx - p.w / 2 - p.size * 0.18;
-          const full = p.w + p.size * 0.36;
-          ctx.rect(x0, y + p.yo - p.size * 1.1, full * prog, p.size * 2.2);
+          ctx.rect(cx - p.w / 2 - pad, y + p.yo - p.size * 1.15, Math.max(0.5, cut + pad), p.size * 2.3);
           ctx.clip();
-          paint(p.color, 1, true);
+          paint(kCol, 1, true, hexA(kCol, 0.55));
           ctx.restore();
         }
-        ctx.globalAlpha = alpha;
       }
     });
     try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }

@@ -36,6 +36,7 @@
     bindTracks();
     bindBackground();
     bindCanvasGestures();
+    bindStageExpand();
     bindEq();
     bindLyrics();
     bindTitle();
@@ -128,6 +129,7 @@
     const trackCount = document.getElementById('track-count');
     if (trackCount) trackCount.textContent = `${st.tracks.length}곡 · ${S.fmtClock(total)}`;
     syncPlayLabel();
+    syncFsBar();
   }
 
   function applyAspectUI() {
@@ -217,6 +219,43 @@
     document.getElementById('btn-copy-ts2').addEventListener('click', copyTimestamps);
     document.getElementById('btn-thumb').addEventListener('click', saveThumbnail);
     document.getElementById('btn-export').addEventListener('click', openExportModal);
+  }
+
+  /* ---------------- ⛶ preview expand ---------------- */
+  let fsMode = false;
+
+  function setFsMode(on) {
+    if (on === fsMode) return;
+    fsMode = on;
+    document.body.classList.toggle('fs-preview', on);
+    const bar = document.getElementById('stage-fs-bar');
+    if (bar) bar.hidden = !on;
+    const btn = document.getElementById('stage-expand');
+    if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    requestAnimationFrame(() => {
+      fitStage();
+      draw();
+      syncFsBar();
+    });
+  }
+
+  function bindStageExpand() {
+    const btn = document.getElementById('stage-expand');
+    if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); setFsMode(!fsMode); });
+    const close = document.getElementById('fs-close');
+    if (close) close.addEventListener('click', (e) => { e.stopPropagation(); setFsMode(false); });
+    const play = document.getElementById('fs-play');
+    if (play) play.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); togglePlay(); });
+  }
+
+  function syncFsBar() {
+    const cur = document.getElementById('fs-cur');
+    if (!cur) return;
+    cur.textContent = S.fmtClock(st.time || 0);
+    const totalEl = document.getElementById('fs-total');
+    if (totalEl) totalEl.textContent = '/ ' + S.fmtClock(S.tl.total || 0);
+    const p = document.getElementById('fs-play');
+    if (p) p.classList.toggle('is-playing', !!(S.engine && S.engine.playing));
   }
 
   /* ---------------- light / dark theme ---------------- */
@@ -402,6 +441,7 @@
     if (s === tlSec) return;
     tlSec = s;
     document.getElementById('time-cur').textContent = S.fmtClock(t);
+    syncFsBar();
     const act = S.trackAt(t);
     document.getElementById('np-title').textContent = act && act.track
       ? `${act.track.displayTitle || act.track.title}${st.tracks.length > 1 ? `  ·  ${act.index + 1}/${st.tracks.length}` : ''}`
@@ -460,6 +500,8 @@
         e.preventDefault(); seek((st.time || 0) + 5);
       } else if (e.code === 'Home') {
         e.preventDefault(); seek(0);
+      } else if (e.code === 'Escape' && fsMode) {
+        e.preventDefault(); setFsMode(false);
       }
     });
   }
@@ -1072,10 +1114,22 @@
     document.getElementById('ko-color').addEventListener('input', (e) => { st.lyrics.koColor = e.target.value; draw(); S.saveLookSoon(); });
     document.getElementById('en-color').addEventListener('input', (e) => { st.lyrics.enColor = e.target.value; draw(); S.saveLookSoon(); });
 
+    // karaoke fill colour (the bright colour that writes over the dim line)
+    const kEl = document.getElementById('karaoke-color');
+    if (kEl) kEl.addEventListener('input', () => { st.lyrics.karaokeColor = kEl.value; draw(); S.saveLookSoon(); });
+    const kReset = document.getElementById('karaoke-color-reset');
+    if (kReset) kReset.addEventListener('click', () => {
+      st.lyrics.karaokeColor = '#ffe066';
+      if (kEl) kEl.value = '#ffe066';
+      draw(); S.saveLookSoon();
+      S.toast('노래방 채움색을 기본 노랑으로 돌렸어요');
+    });
+
     document.getElementById('lyr-anim').addEventListener('click', (e) => {
       const b = e.target.closest('.seg-btn'); if (!b) return;
       st.lyrics.anim = b.dataset.anim;
       S.$$('#lyr-anim .seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+      syncKaraokeField();
       draw(); S.saveLookSoon();
     });
     document.getElementById('lyr-font').addEventListener('change', (e) => { st.lyrics.font = e.target.value; draw(); S.saveLookSoon(); });
@@ -1562,6 +1616,10 @@
     document.getElementById('lyr-size-val').textContent = st.lyrics.size;
     document.getElementById('lyr-y').value = st.lyrics.y;
     document.getElementById('lyr-y-val').textContent = Math.round(st.lyrics.y * 100) + '%';
+    // karaoke fill colour (only meaningful in 🎤 노래방 mode)
+    const kFill = document.getElementById('karaoke-color');
+    if (kFill) kFill.value = st.lyrics.karaokeColor || '#ffe066';
+    syncKaraokeField();
     // title
     document.getElementById('title-main').value = st.title.main;
     document.getElementById('title-sub').value = st.title.sub || '';
@@ -1576,6 +1634,13 @@
     renderBgGridChipOnly();
     // photo size / position
     syncBgView();
+  }
+
+  /** the 🎤 노래방 채움색 picker only makes sense in karaoke mode */
+  function syncKaraokeField() {
+    const f = document.getElementById('karaoke-field');
+    if (!f) return;
+    f.hidden = st.lyrics.anim !== 'karaoke';
   }
 
   function renderBgGridChipOnly() {
@@ -1719,7 +1784,10 @@
     });
     document.getElementById('export-start').addEventListener('click', startExport);
     document.getElementById('prog-cancel').addEventListener('click', () => {
-      if (exporting) { exporting.cancelled = true; finishExport(true); }
+      if (!exporting) return;
+      exporting.cancelled = true;
+      if (exporting.mode === 'rec') finishExport(true);
+      else setProg(100, '저장을 취소하는 중…');
     });
     window.addEventListener('beforeunload', (e) => {
       if (exporting) { e.preventDefault(); e.returnValue = ''; }
@@ -1739,8 +1807,10 @@
   function openExportModal() {
     if (!st.tracks.length) return S.toast('음악을 먼저 추가해 주세요', 'err');
     chosenMime = pickMime();
-    if (!chosenMime) return S.toast('이 브라우저는 영상 녹화(MediaRecorder)를 지원하지 않아요. 크롬 최신 버전을 써 주세요.', 'err');
-    document.getElementById('exp-mime').textContent = chosenMime.label;
+    const fast = hasFastCodecs();
+    if (!fast && !chosenMime) return S.toast('이 브라우저는 영상 저장을 지원하지 않아요. 크롬 최신 버전을 써 주세요.', 'err');
+    document.getElementById('exp-mime').textContent = fast ? 'MP4 · H.264 + AAC (고속)' : chosenMime.label;
+    document.getElementById('export-start').textContent = fast ? '⚡ 고속 저장' : '🎬 녹화 시작';
     document.getElementById('exp-aspect').textContent = st.aspect === '9:16' ? '9:16 · 1080×1920' : '16:9 · 1920×1080';
     if (!st.tracks.some((t) => t.id === st.activeId)) st.activeId = st.tracks[0].id;
     updateExportSummary();
@@ -1750,9 +1820,13 @@
 
   function updateExportSummary() {
     const r = exportRange();
-    document.getElementById('exp-len').textContent = S.fmtClock(Math.max(0, r.to - r.from));
+    const len = S.fmtClock(Math.max(0, r.to - r.from));
+    document.getElementById('exp-len').textContent = len;
     const note = document.querySelector('#export-modal .hint-box');
-    if (note) note.innerHTML = `영상은 <b>재생되는 시간 그대로</b> 녹화돼요. ${S.fmtClock(Math.max(0, r.to - r.from))}짜리면 그만큼 걸립니다. 녹화 중에는 이 탭을 닫거나 다른 앱으로 전환하지 마세요.<br>브라우저가 H.264를 지원하면 <b>MP4</b>, 아니면 <b>WebM</b>으로 저장돼요. 유튜브는 둘 다 받습니다.`;
+    if (!note) return;
+    note.innerHTML = hasFastCodecs()
+      ? `저장할 때 재생하지 않고 화면을 한 장씩 그려 <b>MP4 (H.264 + AAC)</b>로 바로 만듭니다. 영상 길이만큼 기다릴 필요가 없고(기기 성능에 따라 더 빠름), 저장하는 동안 <b>다른 앱으로 전환해도</b> 이어져요. (탭을 닫으면 끊깁니다)<br>이 브라우저가 빠른 저장을 지원하지 않을 때만 예전처럼 실시간 녹화로 저장합니다.`
+      : `이 브라우저는 빠른 저장(WebCodecs)을 지원하지 않아 <b>실시간 녹화</b>로 저장합니다. ${len}짜리면 그만큼 걸리고, 녹화 중에는 이 탭을 닫거나 다른 앱으로 전환하지 마세요.`;
   }
 
   function closeExportModal() {
@@ -1760,15 +1834,420 @@
     document.getElementById('export-modal').setAttribute('aria-hidden', 'true');
   }
 
+  /* ============================================================
+     ⚡ 고속 저장 — 캔버스를 한 장씩 그려 WebCodecs(H.264)로 인코딩하고
+     AAC 오디오와 함께 mp4-muxer 로 MP4 를 만든다.
+     재생을 기다리지 않으므로 영상 길이보다 훨씬 빠르고, 그 사이 탭을
+     내려놓아도 된다. (지원하지 않는 브라우저만 예비 저장으로 넘어간다)
+     ============================================================ */
+  const FPS = 30;
+
+  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+  /* A macrotask yield that keeps running when the tab is in the background.
+     setTimeout gets throttled to ~1/s in hidden tabs, which would stall the
+     offline render the moment the user switches apps. */
+  const nextTask = (function () {
+    let channel = null, queue = [];
+    function ensure() {
+      if (channel) return channel;
+      channel = new MessageChannel();
+      channel.port1.onmessage = () => { const fn = queue.shift(); if (fn) fn(); };
+      return channel;
+    }
+    return function () {
+      const ch = ensure();
+      return new Promise((resolve) => { queue.push(resolve); ch.port2.postMessage(0); });
+    };
+  })();
+
+  function hasFastCodecs() {
+    try {
+      return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined'
+        && typeof AudioData !== 'undefined' && typeof self.Mp4Muxer !== 'undefined';
+    } catch (e) { return false; }
+  }
+
+  function showProgress(title, note) {
+    document.getElementById('prog-title').textContent = title || '🎬 저장 준비 중…';
+    document.getElementById('prog-note').textContent = note || '';
+    document.getElementById('prog-fill').style.width = '0%';
+    document.getElementById('prog-cur').textContent = '0:00';
+    document.getElementById('progress-modal').classList.add('is-open');
+    document.getElementById('progress-modal').setAttribute('aria-hidden', 'false');
+  }
+
+  function setProg(pct, note) {
+    const f = document.getElementById('prog-fill');
+    if (f) f.style.width = S.clamp(pct, 0, 100).toFixed(1) + '%';
+    if (note) document.getElementById('prog-note').textContent = note;
+  }
+
+  async function audioCodecWorks(codec, sampleRate, numberOfChannels, bitrate) {
+    if (typeof AudioEncoder === 'undefined') return false;
+    const cfg = { codec, sampleRate, numberOfChannels, bitrate };
+    try {
+      const sup = await AudioEncoder.isConfigSupported(cfg);
+      if (!sup || !sup.supported) return false;
+    } catch (e) { return false; }
+    // some engines report support and then fail on the first chunk — try one
+    return new Promise((resolve) => {
+      let done = false, enc = null;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) { /* ignore */ }
+        resolve(ok);
+      };
+      try {
+        enc = new AudioEncoder({ output: () => finish(true), error: () => finish(false) });
+        enc.configure(cfg);
+        const n = 1024;
+        const data = new Float32Array(n * numberOfChannels);
+        const ad = new AudioData({ format: 'f32-planar', sampleRate, numberOfFrames: n, numberOfChannels, timestamp: 0, data });
+        enc.encode(ad);
+        ad.close();
+        enc.flush().then(() => finish(true)).catch(() => finish(false));
+        setTimeout(() => finish(false), 2000);
+      } catch (e) { finish(false); }
+    });
+  }
+
+  /** AAC first (phone galleries, KakaoTalk, iPhone play it), Opus-in-MP4 as the
+      next best when the browser has no AAC encoder (e.g. some Linux builds). */
+  async function pickAudioCodec(sampleRate, numberOfChannels) {
+    if (await audioCodecWorks('mp4a.40.2', sampleRate, numberOfChannels, 192000)) {
+      return { mux: 'aac', enc: 'mp4a.40.2', bitrate: 192000, label: 'AAC 192k' };
+    }
+    if (sampleRate === 48000 && await audioCodecWorks('opus', 48000, numberOfChannels, 128000)) {
+      return { mux: 'opus', enc: 'opus', bitrate: 128000, label: 'Opus 128k' };
+    }
+    return null;
+  }
+
+  /** mix the exported range offline (crossfade envelopes = live playback) */
+  async function renderMixOffline(range) {
+    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!AC) throw new Error('OfflineAudioContext 없음');
+    const sr = 48000;                         // one rate for every encoder path
+    const dur = Math.max(0.1, range.to - range.from);
+    const octx = new AC(2, Math.ceil(dur * sr), sr);
+    const master = octx.createGain();
+    master.gain.value = 1;                    // same level the recorder stream gets
+    master.connect(octx.destination);
+
+    const tl = S.tl, list = st.tracks, cf = tl.cf || 0;
+    list.forEach((tr, i) => {
+      if (!tr.buffer) return;
+      const ts = tl.starts[i];
+      const durTr = tr.duration || tr.buffer.duration;
+      const a = Math.max(range.from, ts);
+      const b = Math.min(range.to, ts + durTr);
+      if (b - a < 0.005) return;
+      const src = octx.createBufferSource();
+      src.buffer = tr.buffer;
+      const g = octx.createGain();
+      src.connect(g); g.connect(master);
+
+      const t0 = a - range.from;
+      const t1 = b - range.from;
+      const ls = a - ts;                      // track-local start
+      const fi = i > 0 ? cf : 0;
+      const fo = i < list.length - 1 ? cf : 0;
+      let v = 1;
+      if (fi > 0 && ls < fi) v = Math.max(0.0001, ls / fi);
+      g.gain.setValueAtTime(v, 0);
+      if (fi > 0 && ls < fi) g.gain.linearRampToValueAtTime(1, t0 + (fi - ls));
+      if (fo > 0) {
+        const fadeStart = ts + durTr - fo;
+        if (fadeStart < b) {
+          const at = Math.max(t0, fadeStart - range.from);
+          const val = Math.max(0.0001, 1 - (at - (fadeStart - range.from)) / fo);
+          g.gain.setValueAtTime(val, at);
+          g.gain.linearRampToValueAtTime(0.0001, t1);
+        }
+      }
+      try { src.start(t0, ls, b - a); } catch (e) { /* ignore */ }
+    });
+
+    const rendered = await octx.startRendering();
+    const ch0 = rendered.getChannelData(0);
+    const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : null;
+    const mono = new Float32Array(rendered.length);
+    for (let i = 0; i < mono.length; i++) mono[i] = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+    return { buffer: rendered, mono, sampleRate: rendered.sampleRate };
+  }
+
+  /** tiny radix-2 FFT spectrum of the mixed audio — keeps the equalizer moving
+      exactly the way it does live, frame by frame, without any playback */
+  function buildSpectrum(mono, sampleRate) {
+    const N = 2048, HALF = N / 2, BITS = 11;
+    const re = new Float32Array(N), im = new Float32Array(N);
+    const win = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1));
+    const rev = new Uint16Array(N);
+    for (let i = 0; i < N; i++) {
+      let x = i, r = 0;
+      for (let b = 0; b < BITS; b++) { r = (r << 1) | (x & 1); x >>= 1; }
+      rev[i] = r;
+    }
+    const cosT = new Float32Array(HALF), sinT = new Float32Array(HALF);
+    for (let k = 0; k < HALF; k++) {
+      cosT[k] = Math.cos((-2 * Math.PI * k) / N);
+      sinT[k] = Math.sin((-2 * Math.PI * k) / N);
+    }
+    const freq = new Uint8Array(HALF);
+    const wave = new Uint8Array(N);
+    const SM = 0.62;
+    let last = -1;
+
+    return {
+      at(t) {
+        if (t === last) return { freq, wave, live: true };
+        last = t;
+        const start = Math.round(t * sampleRate) - (N >> 1);
+        for (let i = 0; i < N; i++) {
+          const s = mono[start + i] || 0;
+          const j = rev[i];
+          re[j] = s * win[i];
+          im[j] = 0;
+        }
+        for (let size = 2; size <= N; size <<= 1) {
+          const half = size >> 1, step = N / size;
+          for (let i = 0; i < N; i += size) {
+            for (let j = 0, kk = 0; j < half; j++, kk += step) {
+              const c = cosT[kk], s = sinT[kk];
+              const ar = re[i + j + half], ai = im[i + j + half];
+              const tr = c * ar - s * ai, ti = c * ai + s * ar;
+              const ur = re[i + j], ui = im[i + j];
+              re[i + j] = ur + tr; im[i + j] = ui + ti;
+              re[i + j + half] = ur - tr; im[i + j + half] = ui - ti;
+            }
+          }
+        }
+        // byte scale that matches AnalyserNode (-88dB → 0, -12dB → 255)
+        for (let k = 0; k < HALF; k++) {
+          const mag = (Math.sqrt(re[k] * re[k] + im[k] * im[k]) * 2) / N;
+          const db = 20 * Math.log10(mag + 1e-9);
+          let v = ((db + 88) / 76) * 255;
+          v = v < 0 ? 0 : v > 255 ? 255 : v;
+          freq[k] = k === 0 ? v : freq[k] * SM + v * (1 - SM);
+        }
+        for (let i = 0; i < N; i++) {
+          const s = mono[start + i] || 0;
+          const v = Math.round(128 + s * 127);
+          wave[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+        }
+        return { freq, wave, live: true };
+      }
+    };
+  }
+
+  async function pickVideoCodec(W, H, bitrate) {
+    const codecs = ['avc1.4d002a', 'avc1.640028', 'avc1.42E01E', 'avc1.42001f', 'avc1.4d0032'];
+    for (const codec of codecs) {
+      try {
+        const sup = await VideoEncoder.isConfigSupported({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
+        if (sup && sup.supported) return codec;
+      } catch (e) { /* next */ }
+    }
+    return null;
+  }
+
+  /** returns { blob, filename } or null when the fast route is not usable */
+  async function runFastExport(range) {
+    const W = st.aspect === '9:16' ? 1080 : 1920;
+    const H = st.aspect === '9:16' ? 1920 : 1080;
+    const duration = Math.max(0.1, range.to - range.from);
+    const bitrate = st.aspect === '9:16' ? 9000000 : 8000000;
+
+    // ---------- 1. audio (offline mix → AAC) ----------
+    let mix = null;
+    setProg(2, '음악을 MP4에 담을 수 있게 준비하는 중…');
+    try { mix = await renderMixOffline(range); }
+    catch (e) { console.warn('[fast export] offline mix failed', e); mix = null; }
+    if (!exporting || exporting.cancelled) return null;
+
+    const needAudio = st.tracks.some((t) => t.buffer);
+    let acodec = null;
+    if (mix) acodec = await pickAudioCodec(mix.sampleRate, mix.buffer.numberOfChannels);
+    if (needAudio && (!mix || !acodec)) {
+      console.warn('[fast export] 오디오를 넣을 수 없어 예비 저장으로 넘어갑니다');
+      return null;
+    }
+
+    // ---------- 2. video codec ----------
+    const codec = await pickVideoCodec(W, H, bitrate);
+    if (!codec) { console.warn('[fast export] H.264 인코더 없음'); return null; }
+    if (!exporting || exporting.cancelled) return null;
+
+    const muxerOptions = {
+      target: new self.Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: W, height: H },
+      fastStart: 'in-memory',
+      firstTimestampBehavior: 'offset'
+    };
+    if (acodec && mix) {
+      muxerOptions.audio = { codec: acodec.mux, sampleRate: mix.sampleRate, numberOfChannels: mix.buffer.numberOfChannels };
+    }
+    const muxer = new self.Mp4Muxer.Muxer(muxerOptions);
+
+    let encErr = null;
+    const videoEncoder = new VideoEncoder({
+      output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { encErr = encErr || e; } },
+      error: (e) => { encErr = e; }
+    });
+    videoEncoder.configure({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
+
+    // ---------- 3. draw every frame ----------
+    S.Renderer.setFullRes(true);
+    const cv = S.Renderer.getCanvas();
+    const spec = mix ? buildSpectrum(mix.mono, mix.sampleRate) : null;
+    let frameTime = 0;
+    S.engine.levelOverride = () => (spec ? spec.at(frameTime) : null);
+
+    const totalFrames = Math.max(1, Math.round(duration * FPS));
+    document.getElementById('prog-total').textContent = S.fmtClock(duration);
+
+    for (let i = 0; i < totalFrames; i++) {
+      if (!exporting || exporting.cancelled || encErr) break;
+      let guard = 0;
+      while (videoEncoder.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
+        await nextTask();
+        guard++;
+      }
+      if (exporting.cancelled || encErr) break;
+
+      frameTime = i / FPS;
+      S.Renderer.draw(range.from + frameTime);
+      const frame = new VideoFrame(cv, {
+        timestamp: Math.round((i * 1000000) / FPS),
+        duration: Math.round(1000000 / FPS)
+      });
+      try {
+        videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+      } finally {
+        frame.close();
+      }
+
+      if (i % 6 === 0 || i === totalFrames - 1) {
+        setProg(4 + (i / totalFrames) * 82, `화면 그리는 중 ${i + 1} / ${totalFrames} (${S.fmtClock(frameTime)})`);
+        document.getElementById('prog-cur').textContent = S.fmtClock(frameTime);
+        await nextTask();
+      }
+    }
+
+    if (!exporting || exporting.cancelled) {
+      try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
+      return null;
+    }
+    if (encErr) throw encErr;
+
+    await videoEncoder.flush();
+    try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
+
+    // ---------- 4. audio chunks ----------
+    if (acodec && mix) {
+      setProg(88, '음악을 MP4에 담는 중…');
+      let aErr = null;
+      const audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => { try { muxer.addAudioChunk(chunk, meta); } catch (e) { aErr = aErr || e; } },
+        error: (e) => { aErr = e; }
+      });
+      audioEncoder.configure({ codec: acodec.enc, sampleRate: mix.sampleRate, numberOfChannels: mix.buffer.numberOfChannels, bitrate: acodec.bitrate });
+
+      const buf = mix.buffer;
+      const numCh = buf.numberOfChannels, rate = buf.sampleRate, total = buf.length;
+      const CH = 4096;
+      for (let at = 0; at < total; at += CH) {
+        if (!exporting || exporting.cancelled || aErr) break;
+        const n = Math.min(CH, total - at);
+        if (n < 128) break;
+        const planar = new Float32Array(n * numCh);
+        for (let ch = 0; ch < numCh; ch++) planar.set(buf.getChannelData(ch).subarray(at, at + n), ch * n);
+        const ad = new AudioData({
+          format: 'f32-planar',
+          sampleRate: rate,
+          numberOfFrames: n,
+          numberOfChannels: numCh,
+          timestamp: Math.round((at / rate) * 1000000),
+          data: planar
+        });
+        try { audioEncoder.encode(ad); } finally { ad.close(); }
+        if (at % (CH * 40) === 0) {
+          setProg(88 + (at / total) * 10, '음악을 MP4에 담는 중…');
+          await nextTask();
+        }
+      }
+      if (aErr) throw aErr;
+      await audioEncoder.flush();
+      try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
+    }
+
+    if (!exporting || exporting.cancelled) return null;
+
+    setProg(99, 'MP4 파일 마무리 중…');
+    muxer.finalize();
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    if (!blob || blob.size < 1024) throw new Error('빈 MP4 파일이 만들어졌어요');
+    const slug = exportScope === 'track' ? '-' + String((S.activeTrack() || {}).title || 'track').replace(/[^\w가-힣]+/g, '-').slice(0, 24) : '';
+    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${slug}.mp4`;
+    return { blob, filename };
+  }
+
   async function startExport() {
     if (!st.tracks.length) return;
     if (exporting) return;
-    const chosen = chosenMime || pickMime();
-    if (!chosen) { S.toast('MediaRecorder를 지원하지 않는 브라우저예요', 'err'); return; }
     const range = exportRange();
-    if (range.to - range.from < 0.3) { S.toast('내보낼 길이가 너무 짧아요', 'err'); return; }
+    if (range.to - range.from < 0.3) return S.toast('내보낼 길이가 너무 짧아요', 'err');
+
+    const fast = hasFastCodecs();
+    const chosen = chosenMime || pickMime();
+    if (!fast && !chosen) return S.toast('이 브라우저는 영상 저장을 지원하지 않아요. 크롬 최신 버전을 써 주세요.', 'err');
 
     closeExportModal();
+    if (fsMode) setFsMode(false);
+    if (S.engine.playing) S.engine.pause();
+    stopLoop();
+
+    if (fast) {
+      exporting = { mode: 'fast', cancelled: false, range };
+      showProgress('⚡ 고속 저장 (MP4 · H.264 + AAC)', '화면을 한 장씩 그려 MP4로 만드는 중이에요. 다른 앱으로 전환해도 이어집니다. (탭을 닫으면 끊겨요)');
+      document.getElementById('prog-total').textContent = S.fmtClock(range.to - range.from);
+      let out = null;
+      try {
+        out = await runFastExport(range);
+      } catch (e) {
+        console.warn('[fast export] 실패 → 예비 저장', e);
+        out = null;
+      }
+      const cancelled = !!(exporting && exporting.cancelled);
+      S.engine.levelOverride = null;
+      S.Renderer.setFullRes(false);
+      fitStage();
+      st.time = range.from;
+      draw();
+      updateTransport();
+      S.Timeline.tick(st.time);
+      exporting = null;
+      closeProgress();
+      if (out && out.blob) {
+        S.download(out.blob, out.filename);
+        S.toast(`MP4 저장 완료 (${(out.blob.size / 1048576).toFixed(1)}MB) — 다운로드 폴더를 확인하세요`, 'ok');
+        return;
+      }
+      if (cancelled) { S.toast('저장을 취소했어요'); return; }
+      S.toast('빠른 저장을 쓸 수 없어 실시간 녹화로 저장합니다', 'err');
+    }
+
+    startRecorderExport(range);
+  }
+
+  async function startRecorderExport(range) {
+    const chosen = chosenMime || pickMime();
+    if (!chosen) return S.toast('이 브라우저는 영상 녹화(MediaRecorder)를 지원하지 않아요. 크롬 최신 버전을 써 주세요.', 'err');
+    if (range.to - range.from < 0.3) return S.toast('내보낼 길이가 너무 짧아요', 'err');
+
     const cv = S.Renderer.getCanvas();
 
     await S.engine.resume();
@@ -1815,6 +2294,7 @@
     const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${slug}.${chosen.ext}`;
 
     exporting = {
+      mode: 'rec',
       rec, stream, canvasStream, chunks: [], range, mime: chosen.mime || 'video/webm',
       cancelled: false, ext: chosen.ext, filename, startedAt: performance.now()
     };
@@ -1849,7 +2329,8 @@
     document.getElementById('prog-total').textContent = S.fmtClock(range.to - range.from);
     document.getElementById('prog-cur').textContent = '0:00';
     document.getElementById('prog-fill').style.width = '0%';
-    document.getElementById('prog-note').textContent = '녹화 중… 이 화면을 닫지 마세요. 끝나면 자동으로 저장됩니다.';
+    document.getElementById('prog-note').textContent = '실시간 녹화 중… 이 화면을 닫지 마세요. 끝나면 자동으로 저장됩니다.';
+    document.getElementById('prog-title').textContent = '🎬 영상 녹화 중…';
     document.getElementById('progress-modal').classList.add('is-open');
     document.getElementById('progress-modal').setAttribute('aria-hidden', 'false');
 
@@ -1858,7 +2339,6 @@
       startLoop();
     }, 220);
   }
-
   function updateProgress(t) {
     if (!exporting) return;
     const { from, to } = exporting.range;
@@ -1897,7 +2377,7 @@
   function closeProgress() {
     document.getElementById('progress-modal').classList.remove('is-open');
     document.getElementById('progress-modal').setAttribute('aria-hidden', 'true');
-    document.getElementById('prog-title').textContent = '🎬 영상 만드는 중…';
+    document.getElementById('prog-title').textContent = '⚡ 고속 저장 준비 중…';
   }
 
   /* ============================================================
