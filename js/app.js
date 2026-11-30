@@ -108,6 +108,8 @@
     const empty = document.getElementById('stage-empty');
     if (!empty) return;
     empty.classList.toggle('hide', st.tracks.length > 0);
+    // a preview that just got its first song may now be worth turning
+    if (fsMode && !fsRotManual) syncFsRotate();
   }
 
   function updateTransport() {
@@ -228,9 +230,10 @@
   let fsRot = false;          // stage currently turned 90° (16:9 on a portrait phone)
   let fsRotManual = false;    // the user flipped 🔄 themselves — stop auto-deciding
 
-  /** a 16:9 preview only needs turning when the screen itself is portrait */
+  /** a 16:9 preview only needs turning when the screen itself is portrait and there's
+      something playing — an empty stage keeps its 「음악 추가」 card upright */
   function autoRotate() {
-    return st.aspect === '16:9' && window.innerHeight > window.innerWidth;
+    return st.aspect === '16:9' && window.innerHeight > window.innerWidth && st.tracks.length > 0;
   }
 
   function applyRotate(on) {
