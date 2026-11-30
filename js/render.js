@@ -717,16 +717,10 @@
     }
     y = cy - totalH / 2 + (hasKo ? koSize * 0.55 : enSize * 0.55);
 
-    // share the wipe across the visible lines by character count, so a bilingual
-    // cue fills the Korean line first and then continues into the English one
-    let totalChars = 0;
-    parts.forEach((p) => { totalChars += p.text.length; });
-    let seenChars = 0;
-    parts.forEach((p) => {
-      p.c0 = totalChars ? seenChars / totalChars : 0;
-      seenChars += p.text.length;
-      p.c1 = totalChars ? seenChars / totalChars : 0;
-    });
+    // every visible line fills with the same cue progress: a bilingual cue is one
+    // sung lyric, so Korean and English write out together instead of the Korean
+    // line eating the first half of the cue and the English racing through the rest
+    parts.forEach((p) => { p.c0 = 0; p.c1 = 1; });
 
     parts.forEach((p) => {
       if (sty.box) {
@@ -808,7 +802,9 @@
       }
       const c = cues[idx];
       const dur = Math.max(0.25, c.end - c.start);
-      const p = S.clamp((lt - c.start) / dur, 0, 1);
+      // ⏱ 채움 속도: 1× finishes the line with the cue, 0.5× trails behind, 1.5× leads
+      const speed = S.clamp(Number(ly.karaokeSpeed) || 1, 0.5, 1.5);
+      const p = S.clamp(((lt - c.start) / dur) * speed, 0, 1);
       const fresh = Math.max(0, lt - c.start);
       const pop = 1 + 0.045 * Math.exp(-Math.pow(fresh / 0.16, 2) * 3);
       drawLyricBlock(c, cx, cy, size * pop, 1, true, p);

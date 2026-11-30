@@ -23,7 +23,7 @@
       crossfade: 0,
       bg: { imageId: null, fit: 'cover', dim: 0.25, kenBurns: true, target: 'global', scale: 1, x: 0, y: 0 },
       eq: { style: 'center', color: '#ffffff', opacity: 0.85, y: 0.5, sensitivity: 1.0 },
-      lyrics: { anim: 'scroll', koColor: '#ffffff', enColor: '#ffd76a', karaokeColor: '#ffe066', font: 'pretendard', style: 'gothic', size: 46, y: 0.74 },
+      lyrics: { anim: 'scroll', koColor: '#ffffff', enColor: '#ffd76a', karaokeColor: '#ffe066', karaokeSpeed: 1, font: 'pretendard', style: 'gothic', size: 46, y: 0.74 },
       title: {
         main: 'AUTUMN\nPLAYLIST',
         sub: '',
