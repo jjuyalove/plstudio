@@ -33,6 +33,9 @@
     '7. 확실히 안 들리는 부분은 억지로 지어내지 말고 자연스럽게 이어 줘.'
   ].join('\n');
 
+  /* ---------- 시니어용: 딱 한 줄 프롬프트 ---------- */
+  AI.PROMPT_SIMPLE = '노래에 맞게 가사를 srt 코드로 구성해줘.';
+
   /* ---------- 타임스탬프 한 줄 ---------- */
   const TIME_LINE = /^\s*\d{1,2}:\d{1,2}(?::\d{1,2})?(?:[,.]\d{1,3})?\s*-+>\s*\d{1,2}:\d{1,2}(?::\d{1,2})?(?:[,.]\d{1,3})?/;
   const NUM_LINE = /^\s*\d{1,3}\s*$/;
@@ -102,8 +105,8 @@
     return { cues: direct, srt: direct.length ? String(raw || '') : '' };
   };
 
-  /** 프롬프트를 클립보드로 (실패하면 false) */
-  AI.copyPrompt = function () { return S.copyText(AI.PROMPT); };
+  /** 프롬프트를 클립보드로 (실패하면 false). 글이 없으면 기본 프롬프트 */
+  AI.copyPrompt = function (text) { return S.copyText(text == null ? AI.PROMPT : String(text)); };
 
   /** 클립보드에서 읽기 (브라우저가 막으면 '') */
   AI.readClipboard = async function () {
@@ -120,7 +123,9 @@
    * opts.targetLabel() → '이 곡에 넣어요' 같은 안내 문구
    */
   AI.bind = function (opts) {
-    const o = Object.assign({ onCues: null, targetLabel: null }, opts || {});
+    const o = Object.assign({ onCues: null, targetLabel: null, prompt: null, simple: false }, opts || {});
+    const PROMPT = o.prompt == null ? AI.PROMPT : String(o.prompt);
+    const simple = !!o.simple;
     const modal = document.getElementById('ai-srt-modal');
     if (!modal) return null;
 
@@ -133,7 +138,11 @@
     const applyBtn = document.getElementById('ai-apply');
     const fileInput = document.getElementById('ai-file');
 
-    if (promptEl) promptEl.textContent = AI.PROMPT;
+    if (promptEl) promptEl.textContent = PROMPT;
+
+    // 모달 안에 프롬프트 한 줄을 그대로 보여 주는 자리 (시니어용)
+    const promptLine = document.getElementById('ai-prompt-line');
+    if (promptLine) promptLine.textContent = PROMPT;
 
     function setBadge(state) {
       if (!badge) return;
@@ -146,7 +155,9 @@
         badge.classList.add('is-warn');
         badge.innerHTML = '복사가 막혔어요 — 아래 <b>프롬프트 복사</b> 버튼을 한 번 눌러 주세요';
       } else {
-        badge.innerHTML = '아래 프롬프트를 복사해서 AI 스튜디오에 붙여넣으세요';
+        badge.innerHTML = simple
+          ? 'AI 스튜디오에 붙여넣을 프롬프트가 준비됐어요'
+          : '아래 프롬프트를 복사해서 AI 스튜디오에 붙여넣으세요';
       }
     }
 
@@ -167,7 +178,7 @@
       modal.setAttribute('aria-hidden', 'false');
       document.body.classList.add('ai-modal-open');
       // 열리자마자 프롬프트를 복사해 둔다 (안 되면 버튼 안내로)
-      AI.copyPrompt().then((ok) => setBadge(ok ? 'ok' : 'warn'));
+      AI.copyPrompt(PROMPT).then((ok) => setBadge(ok ? 'ok' : 'warn'));
     }
 
     function close() {
@@ -218,13 +229,15 @@
 
     const x = document.getElementById('ai-close');
     if (x) x.addEventListener('click', close);
+    const okBtn = document.getElementById('ai-ok');   // 시니어용 「확인」 — 닫기만
+    if (okBtn) okBtn.addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
     });
 
     if (copyBtn) copyBtn.addEventListener('click', async () => {
-      const ok = await AI.copyPrompt();
+      const ok = await AI.copyPrompt(PROMPT);
       setBadge(ok ? 'ok' : 'warn');
       S.toast(ok ? '프롬프트를 복사했어요. AI 스튜디오에 붙여넣으세요.' : '복사가 막혔어요. 프롬프트 내용을 길게 눌러 직접 복사해 주세요.', ok ? 'ok' : 'err');
     });

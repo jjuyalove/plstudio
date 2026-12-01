@@ -3,6 +3,16 @@
    한 화면: 위 미리보기 + 아래 1~4단계 탭/조작부 + 늘 보이는 실행 줄
    ============================================================ */
 
+/* 단디체 — 프레임스튜디오와 같은 웹폰트(Gowun Batang Bold).
+   영상·미리보기의 기본 글꼴이고, 화면 글씨는 읽기 쉬운 고딕(Pretendard)을 그대로 씁니다. */
+@font-face{
+  font-family:'Dandi';
+  src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2108@1.1/GowunBatang-Bold.woff') format('woff');
+  font-weight:400 900;
+  font-style:normal;
+  font-display:swap;
+}
+
 :root{
   --bg:#f7f5ef;
   --panel:#ffffff;
@@ -501,6 +511,22 @@ a{color:inherit;text-decoration:none}
 .sr-ai-parse.is-warn{color:var(--warn)}
 [data-theme="dark"] .sr-ai-parse.is-ok{color:#5ed79a}
 .sr-ai-target{margin:0;font-size:14px;color:var(--muted);line-height:1.4}
+
+/* 시니어용 간단 안내 모달 — 프롬프트 한 줄 + 확인 버튼만 */
+.sr-ai-card-simple{max-width:520px}
+.sr-ai-line{
+  margin:0;padding:12px 14px;border-radius:12px;
+  background:var(--primary-soft);border:1px solid var(--line);
+  font-size:17px;font-weight:800;line-height:1.4;color:var(--primary-text);
+  word-break:keep-all;
+}
+.sr-ai-ok{
+  margin-top:4px;
+  background:linear-gradient(145deg,#1b64d6,#12439a);border-color:#0e3a86;color:#fff;
+  font-size:19px;font-weight:900;
+}
+.sr-ai-ok:active{background:linear-gradient(145deg,#12439a,#0d2f75)}
+[data-theme="dark"] .sr-ai-ok{background:linear-gradient(145deg,#2b6fd8,#1b4fa0);border-color:#4d8bf0;color:#fff}
 
 @media (min-width:900px){
   .sr-ai-modal{align-items:center;padding:20px}

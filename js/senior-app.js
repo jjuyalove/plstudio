@@ -88,22 +88,27 @@
     st.eq = { style: 'center', color: '#ffffff', opacity: 0.88, y: 0.5, sensitivity: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
-      karaokeSpeed: 1, font: 'pretendard', style: 'shadow', size: 78, y: 0.72,
+      karaokeSpeed: 1, font: 'dandi', style: 'shadow', size: 78, y: 0.72,
       strict: true               // 지금 부르는 줄만 (전주·간주에는 가사 숨김)
     };
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
-      font: 'seniorTitle', size: 100, color: '#ffffff', pos: 'top'
+      font: 'dandi', size: 100, color: '#ffffff', pos: 'top'
     };
     st.time = 0;
   }
 
   function drawWhenFontReady() {
     if (!document.fonts || !document.fonts.load) return;
+    // 단디체는 캔버스에서도 먼저 불러 놓아야 글자가 바른 모양으로 그려진다
     Promise.all([
+      document.fonts.load('700 48px "Dandi"').catch(() => {}),
       document.fonts.load('700 48px "Pretendard Variable"').catch(() => {}),
       document.fonts.ready
     ]).then(() => draw()).catch(() => {});
+    if (document.fonts.addEventListener) {
+      document.fonts.addEventListener('loadingdone', () => draw());
+    }
   }
 
   function draw() { S.Renderer.draw(st.time || 0); }
@@ -581,7 +586,12 @@
   function bindLyrics() {
     $$('[data-lmode]').forEach((b) => {
       b.addEventListener('click', () => {
-        lyr.mode = b.dataset.lmode;
+        const want = b.dataset.lmode;
+        if (want === 'srt' && !lyr.srtCues.length) {
+          toast('먼저 「📂 SRT 파일 올리기」로 자막 파일을 골라 주세요.', 'err');
+          return;
+        }
+        lyr.mode = want;
         if (lyr.mode !== 'none' && !st.tracks.length) {
           toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
           lyr.mode = 'none';
@@ -592,6 +602,8 @@
         savePrefs();
       });
     });
+
+    bindSrtFile();
 
     $('#ta-lyrics').addEventListener('input', (e) => {
       lyr.text = e.target.value;
@@ -617,12 +629,58 @@
     });
   }
 
+  /** 📂 SRT 파일 올리기 — AI가 만든 .srt(또는 시간 줄이 있는 .txt)를 바로 넣는다 */
+  function bindSrtFile() {
+    const btn = $('#btn-srt-file');
+    const input = $('#file-srt');
+    if (!btn || !input) return;
+
+    btn.addEventListener('click', () => {
+      if (!st.tracks.length) {
+        toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
+        gotoStep(2);
+        return;
+      }
+      input.click();
+    });
+
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      try {
+        const text = await f.text();
+        // AI 답을 그대로 저장한 파일도 알아보게 (코드블록·인사말 정리)
+        const res = (S.AISrt && S.AISrt.cuesFromAI)
+          ? S.AISrt.cuesFromAI(text)
+          : { cues: L.cuesFromSRT(text) };
+        const cues = (res.cues || []).map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
+        if (!cues.length) {
+          toast('자막을 못 알아봤어요. .srt 파일인지 확인해 주세요.', 'err');
+          return;
+        }
+        lyr.srtCues = cues;
+        lyr.srtName = f.name;
+        lyr.mode = 'srt';
+        applyLyrics();
+        savePrefs();
+        toast(`${cues.length}줄 자막을 넣었어요 ✨`, 'ok');
+      } catch (e) {
+        console.error('[senior] srt file', e);
+        toast('파일을 읽지 못했어요. .srt 파일인지 확인해 주세요.', 'err');
+      }
+    });
+  }
+
   /* ============================================================
      ✨ AI로 SRT 만들기 (Gemini / Google AI Studio)
      ============================================================ */
   function bindAiSrt() {
     if (!S.AISrt) return;
     S.AISrt.bind({
+      // 시니어용은 프롬프트를 길게 쓰지 않고 딱 한 줄만 (붙여넣기 칸 없이 안내만)
+      simple: true,
+      prompt: S.AISrt.PROMPT_SIMPLE,
       targetLabel() {
         if (!st.tracks.length) return '먼저 「2. 음악」에서 노래를 골라 주세요.';
         const t = targetTrack();
@@ -695,6 +753,8 @@
   }
 
   function syncLyricsUI() {
+    const srtBtn = $('#btn-lmode-srt');
+    if (srtBtn) srtBtn.hidden = !lyr.srtCues.length;     // 올린 SRT가 있을 때만 보임
     $$('[data-lmode]').forEach((b) => b.classList.toggle('is-on', b.dataset.lmode === lyr.mode));
     $$('[data-lead]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.lead) === lyr.lead));
     $$('[data-lstyle]').forEach((b) => {
@@ -752,9 +812,11 @@
     }
     const aiStat = $('#sr-ai-status');
     if (aiStat) {
-      if (lyr.mode === 'srt' && lyr.srtCues.length) {
+      if (lyr.srtCues.length) {
         aiStat.hidden = false;
-        aiStat.textContent = `✅ 지금 이 노래 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄`;
+        aiStat.textContent = lyr.mode === 'srt'
+          ? `✅ 지금 이 노래 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄`
+          : `✅ 올린 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄 (「📄 올린 SRT」를 누르면 다시 써요)`;
       } else {
         aiStat.hidden = true;
         aiStat.textContent = '';
@@ -778,30 +840,38 @@
         savePrefs();
       });
     }
-    $$('[data-size]').forEach((b) => {
-      b.addEventListener('click', () => {
-        pickOne(b);
-        st.lyrics.size = Number(b.dataset.size) || 78;
-        draw();
-        savePrefs();
-      });
-    });
-    $$('[data-lyrpos]').forEach((b) => {
-      b.addEventListener('click', () => {
-        pickOne(b);
-        st.lyrics.y = Number(b.dataset.lyrpos) || 0.72;
-        draw();
-        savePrefs();
-      });
-    });
-    $$('[data-eqpos]').forEach((b) => {
-      b.addEventListener('click', () => {
-        pickOne(b);
-        st.eq.y = Number(b.dataset.eqpos) || 0.5;
-        draw();
-        savePrefs();
-      });
-    });
+    bindFineSliders();
+  }
+
+  /* 미세 조정 슬라이더 — 가사 크기 · 가사 위치 · 이퀄라이저 위치 */
+  const SIZE_MIN = 54, SIZE_MAX = 112, SIZE_BASE = 78;   // 78 = 100%
+
+  function bindFineSliders() {
+    bindFineSlider('#sr-size', '#sr-size-val',
+      (v) => { st.lyrics.size = S.clamp(v, SIZE_MIN, SIZE_MAX); },
+      (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
+
+    bindFineSlider('#sr-lyrpos', '#sr-lyrpos-val',
+      (v) => { st.lyrics.y = S.clamp(v / 100, 0.25, 0.90); },
+      (v) => `${Math.round(v)}%`);
+
+    bindFineSlider('#sr-eqpos', '#sr-eqpos-val',
+      (v) => { st.eq.y = S.clamp(v / 100, 0.15, 0.85); },
+      (v) => `${Math.round(v)}%`);
+  }
+
+  /** 슬라이더 하나: 값 반영 + 숫자 표시 + 다시 그리기 (손을 떼면 기억) */
+  function bindFineSlider(inputSel, outSel, apply, fmt) {
+    const input = $(inputSel);
+    const out = $(outSel);
+    if (!input) return;
+    const put = () => {
+      const n = Number(input.value);
+      apply(n);
+      if (out) out.textContent = fmt(n);
+    };
+    input.addEventListener('input', () => { put(); draw(); });
+    input.addEventListener('change', () => { put(); draw(); savePrefs(); });
   }
 
   function syncDesignUI() {
@@ -809,9 +879,28 @@
     if (ti && ti.value !== (st.title.main || '')) ti.value = st.title.main || '';
     const ar = $('#inp-artist');
     if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
-    $$('[data-size]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.size) === Math.round(st.lyrics.size)));
-    $$('[data-lyrpos]').forEach((b) => b.classList.toggle('is-on', Math.abs(Number(b.dataset.lyrpos) - st.lyrics.y) < 0.005));
-    $$('[data-eqpos]').forEach((b) => b.classList.toggle('is-on', Math.abs(Number(b.dataset.eqpos) - st.eq.y) < 0.005));
+
+    const size = $('#sr-size');
+    if (size) {
+      const v = Math.round(S.clamp(st.lyrics.size, SIZE_MIN, SIZE_MAX));
+      size.value = String(v);
+      const out = $('#sr-size-val');
+      if (out) out.textContent = `${Math.round(v / SIZE_BASE * 100)}%`;
+    }
+    const lp = $('#sr-lyrpos');
+    if (lp) {
+      const v = Math.round(st.lyrics.y * 100);
+      lp.value = String(v);
+      const out = $('#sr-lyrpos-val');
+      if (out) out.textContent = `${v}%`;
+    }
+    const ep = $('#sr-eqpos');
+    if (ep) {
+      const v = Math.round(st.eq.y * 100);
+      ep.value = String(v);
+      const out = $('#sr-eqpos-val');
+      if (out) out.textContent = `${v}%`;
+    }
   }
 
   /* ============================================================
@@ -956,9 +1045,9 @@
     if (typeof d.dim === 'number') st.bg.dim = S.clamp(d.dim, 0, 0.8);
     if (d.anim === 'scroll' || d.anim === 'karaoke') st.lyrics.anim = d.anim;
     if ([0, 5, 10, 15].includes(Number(d.lead))) lyr.lead = Number(d.lead);
-    if (typeof d.size === 'number') st.lyrics.size = S.clamp(d.size, 40, 120);
-    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.3, 0.9);
-    if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.2, 0.85);
+    if (typeof d.size === 'number') st.lyrics.size = S.clamp(d.size, SIZE_MIN, SIZE_MAX);
+    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.25, 0.9);
+    if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.15, 0.85);
   }
 
   /* ============================================================

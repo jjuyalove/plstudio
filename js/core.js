@@ -8,6 +8,9 @@
   /* ---------- fonts ---------- */
   S.FONTS = {
     pretendard: { label: 'Pretendard · 깔끔 고딕', stack: "'Pretendard Variable',Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif", weight: 400 },
+    /* 단디체 — 프레임스튜디오(framestudio)와 같은 웹폰트('Dandi' = Gowun Batang Bold).
+       시니어용 화면의 기본 글꼴이에요. 부드러운 명조라 가사가 차분하게 보입니다. */
+    dandi: { label: '단디체 · 부드러운 명조', stack: "'Dandi','Gowun Batang','Nanum Myeongjo','Batang',serif", weight: 700 },
     notoSerif: { label: 'Noto Serif KR · 명조', stack: "'Noto Serif KR',serif", weight: 300 },
     gowun: { label: 'Gowun Batang · 감성', stack: "'Gowun Batang',serif", weight: 400 },
     montserrat: { label: 'Montserrat · 영문 산세리프', stack: "'Montserrat',sans-serif", weight: 300 },

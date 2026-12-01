@@ -605,9 +605,10 @@
     let afterY = y + (lines.length - 1) * lh + lh * 0.72;
 
     // 가수 이름 — 영상 제목 바로 아래에 작게 (시니어용 '가수 이름' 칸)
+    // 지금보다 2pt 정도 크게: 0.30 → 0.32 (제목 100px 기준 30px → 32px)
     const artist = String(ti.artist || '').trim();
     if (artist) {
-      const as = size * 0.3;
+      const as = size * 0.32;
       setFont(as, ti.font, font.weight);
       try { ctx.letterSpacing = `${Math.round(as * 0.12)}px`; } catch (e) { /* ignore */ }
       let am = ctx.measureText(artist).width;
