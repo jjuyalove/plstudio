@@ -160,8 +160,9 @@
     function open() {
       setBadge('idle');
       refreshTarget();
-      if (textarea) textarea.value = '';
       if (parseNote) parseNote.textContent = '';
+      // 지난번에 불여넣은 내용은 닫았다 열어도 남겨 둔다
+      if (textarea && textarea.value.trim()) showParse(textarea.value);
       modal.classList.add('is-open');
       modal.setAttribute('aria-hidden', 'false');
       document.body.classList.add('ai-modal-open');
@@ -203,6 +204,9 @@
       let ok = true;
       if (o.onCues) ok = o.onCues(res.cues.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en })), name || 'AI 자막');
       if (ok === false) return false;
+      // 적용했으니 입력칸은 비워 둔다 (다음 곡은 새로 불여넣기)
+      if (textarea) textarea.value = '';
+      if (parseNote) { parseNote.textContent = ''; parseNote.classList.remove('is-ok', 'is-warn'); }
       close();
       S.toast(`${res.cues.length}줄 자막을 넣었어요 ✨`, 'ok');
       return true;
