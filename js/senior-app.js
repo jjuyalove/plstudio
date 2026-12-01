@@ -20,16 +20,6 @@
     '9:16': { w: 1080, h: 1920, name: '세로 916' }
   };
 
-  const SAMPLE_LYRICS = [
-    '가을 바람 불어오면',
-    '네 생각이 나',
-    '노을 진 저 길을',
-    '우리 같이 걷던 날',
-    '시린 바람 속에도',
-    '네가 있어 좋았어',
-    '이 노래를 들으면',
-    '내게 다시 와 줘'
-  ].join('\n');
 
   /* 가사 설정: 어느 곡에 어떤 방식으로 넣을지 */
   const lyr = { mode: 'none', targetId: null, text: '', lead: 5, srtName: '', srtCues: [] };
@@ -38,7 +28,6 @@
   let rafId = null;
   let exporting = null;
   let playBusy = false;
-  let sampleBusy = false;
   let tlSec = -1;
 
   /* ============================================================
@@ -56,6 +45,7 @@
     bindSteps();
     bindAspect();
     bindPhoto();
+    bindStageGestures();
     bindSongs();
     bindLyrics();
     bindAiSrt();
@@ -98,10 +88,11 @@
     st.eq = { style: 'center', color: '#ffffff', opacity: 0.88, y: 0.5, sensitivity: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
-      karaokeSpeed: 1, font: 'pretendard', style: 'shadow', size: 78, y: 0.72
+      karaokeSpeed: 1, font: 'pretendard', style: 'shadow', size: 78, y: 0.72,
+      strict: true               // 지금 부르는 줄만 (전주·간주에는 가사 숨김)
     };
     st.title = {
-      main: '', sub: '', nowPlaying: false, credits: [],
+      main: '', sub: '', artist: '', nowPlaying: false, credits: [],
       font: 'seniorTitle', size: 100, color: '#ffffff', pos: 'top'
     };
     st.time = 0;
@@ -259,7 +250,191 @@
         savePrefs();
       });
     });
-    $('#btn-sample').addEventListener('click', loadSample);
+
+    // 배경 어둡기 (글씨·가사가 잘 보이게)
+    const dim = $('#sr-dim');
+    if (dim) {
+      dim.value = String(st.bg.dim);
+      const val = $('#sr-dim-val');
+      if (val) val.textContent = Math.round(st.bg.dim * 100) + '%';
+      dim.addEventListener('input', () => {
+        st.bg.dim = S.clamp(Number(dim.value) || 0, 0, 0.8);
+        if (val) val.textContent = Math.round(st.bg.dim * 100) + '%';
+        draw();
+        savePrefs();
+      });
+    }
+
+    // 사진 크기 버튼 (핀치줌이 어려울 때)
+    const zi = $('#btn-zoom-in');
+    if (zi) zi.addEventListener('click', () => setBgView({ scale: (st.bg.scale || 1) * 1.12 }));
+    const zo = $('#btn-zoom-out');
+    if (zo) zo.addEventListener('click', () => setBgView({ scale: (st.bg.scale || 1) / 1.12 }));
+    const zr = $('#btn-photo-reset');
+    if (zr) zr.addEventListener('click', () => resetBgView());
+  }
+
+  /* ============================================================
+     배경 사진 확대 · 위치 (핀치줌 · 끌기 · 버튼)
+     ============================================================ */
+  function photoRec() {
+    return st.bg.imageId ? S.images.get(st.bg.imageId) : null;
+  }
+
+  function hasPhoto() {
+    const rec = photoRec();
+    return !!(rec && rec.img && rec.img.naturalWidth);
+  }
+
+  function bgScaleRange() {
+    return st.bg.fit === 'cover' ? [1, 3] : [0.4, 3];
+  }
+
+  /** 사진을 밀었을 때 가장자리가 보이지 않는 한도 */
+  function bgOffsetBounds() {
+    const rec = photoRec();
+    const W = (S.Renderer && S.Renderer.W) || 1920;
+    const H = (S.Renderer && S.Renderer.H) || 1080;
+    if (!rec || !rec.img || !rec.img.naturalWidth) return { x: 0.5, y: 0.5 };
+    const iw = rec.img.naturalWidth, ih = rec.img.naturalHeight;
+    const us = Math.max(0.4, st.bg.scale || 1);
+    if (st.bg.fit === 'cover') {
+      const sc = Math.max(W / iw, H / ih) * Math.max(1, us);
+      return { x: Math.max(0, (iw * sc - W) / 2 / W), y: Math.max(0, (ih * sc - H) / 2 / H) };
+    }
+    const fit = Math.min((W * 0.94) / iw, (H * 0.94) / ih) * us;
+    return {
+      x: Math.max(0.04, (W - iw * fit) / 2 / W + 0.06),
+      y: Math.max(0.04, (H - ih * fit) / 2 / H + 0.06)
+    };
+  }
+
+  let bgRaf = 0;
+  function drawSoon() {
+    if (bgRaf) return;
+    bgRaf = requestAnimationFrame(() => { bgRaf = 0; draw(); });
+  }
+
+  function setBgView(patch, opts) {
+    const bg = st.bg;
+    const [lo, hi] = bgScaleRange();
+    if (patch.scale != null) bg.scale = S.clamp(patch.scale, lo, hi);
+    const b = bgOffsetBounds();
+    if (patch.x != null) bg.x = S.clamp(patch.x, -b.x, b.x);
+    if (patch.y != null) bg.y = S.clamp(patch.y, -b.y, b.y);
+    if (!opts || opts.draw !== false) drawSoon();
+    savePrefs();
+  }
+
+  function resetBgView() {
+    st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;
+    draw();
+    savePrefs();
+    toast('사진을 처음 크기·위치로 돌렸어요.');
+  }
+
+  /** 미리보기에서 두 손가락으로 벌리면 커지고, 끌면 옮겨진다 */
+  function bindStageGestures() {
+    const stage = $('#sr-stage');
+    if (!stage) return;
+    const pts = new Map();
+    let mode = null;
+    let base = null;
+    const snap = () => ({ scale: st.bg.scale || 1, x: st.bg.x || 0, y: st.bg.y || 0 });
+    const local = (ev) => {
+      const r = stage.getBoundingClientRect();
+      return {
+        x: ev.clientX - r.left, y: ev.clientY - r.top,
+        cx: (ev.clientX - r.left) / Math.max(1, r.width),
+        cy: (ev.clientY - r.top) / Math.max(1, r.height)
+      };
+    };
+    const stats = () => {
+      const list = Array.from(pts.values());
+      if (list.length < 2) return null;
+      const [a, b] = list;
+      return {
+        dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+        cx: (a.cx + b.cx) / 2,
+        cy: (a.cy + b.cy) / 2
+      };
+    };
+    const end = () => {
+      mode = null; base = null; pts.clear();
+      stage.classList.remove('sr-touch');
+    };
+
+    stage.addEventListener('pointerdown', (ev) => {
+      if (!hasPhoto()) return;
+      if (ev.pointerType === 'mouse' && ev.button > 0) return;
+      if (ev.target.closest('button, a, input, textarea, select')) return;
+      const p = local(ev);
+      pts.set(ev.pointerId, p);
+      try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      stage.classList.add('sr-touch');
+      if (pts.size === 1) {
+        mode = 'pan';
+        base = Object.assign({ px: p.x, py: p.y, w: stage.clientWidth || 1, h: stage.clientHeight || 1 }, snap());
+      } else {
+        const s = stats();
+        mode = 'pinch';
+        base = Object.assign({ dist: s.dist, cx: s.cx, cy: s.cy }, snap());
+      }
+      ev.preventDefault();
+    });
+
+    stage.addEventListener('pointermove', (ev) => {
+      if (!pts.has(ev.pointerId) || !base) return;
+      const p = local(ev);
+      pts.set(ev.pointerId, p);
+      ev.preventDefault();
+      if (mode === 'pan' && pts.size === 1) {
+        setBgView({
+          x: base.x + (p.x - base.px) / Math.max(1, base.w),
+          y: base.y + (p.y - base.py) / Math.max(1, base.h)
+        }, { draw: true });
+      } else if (mode === 'pinch' && pts.size >= 2) {
+        const s = stats();
+        const want = S.clamp(base.scale * (s.dist / Math.max(1, base.dist)), bgScaleRange()[0], bgScaleRange()[1]);
+        const k = want / Math.max(0.0001, base.scale);
+        setBgView({
+          scale: want,
+          x: k * base.x + (1 - k) * (base.cx - 0.5) + (s.cx - base.cx),
+          y: k * base.y + (1 - k) * (base.cy - 0.5) + (s.cy - base.cy)
+        }, { draw: true });
+      }
+    });
+
+    const release = (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.delete(ev.pointerId);
+      try { stage.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      if (!pts.size) { end(); return; }
+      const [only] = Array.from(pts.values());
+      mode = 'pan';
+      base = Object.assign({ px: only.x, py: only.y, w: stage.clientWidth || 1, h: stage.clientHeight || 1 }, snap());
+    };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+    stage.addEventListener('lostpointercapture', release);
+
+    // PC: 마우스 휠로도 커지고 작아진다
+    stage.addEventListener('wheel', (ev) => {
+      if (!hasPhoto()) return;
+      ev.preventDefault();
+      const r = stage.getBoundingClientRect();
+      const cur = st.bg.scale || 1;
+      const step = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.045 : 0.0017));
+      const want = S.clamp(cur * step, bgScaleRange()[0], bgScaleRange()[1]);
+      const k = want / Math.max(0.0001, cur);
+      const fx = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
+      const fy = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
+      setBgView({
+        scale: want,
+        x: k * (st.bg.x || 0) + (1 - k) * fx,
+        y: k * (st.bg.y || 0) + (1 - k) * fy
+      }, { draw: true });
+    }, { passive: false });
   }
 
   async function setPhoto(file) {
@@ -305,6 +480,14 @@
     const fit = $('#sr-fit');
     const field = $('#sr-photo-field');
     field.classList.toggle('has-photo', !!rec);
+    const edit = $('#sr-photo-edit');
+    if (edit) edit.hidden = !rec;
+    const dim = $('#sr-dim');
+    if (dim) {
+      dim.value = String(st.bg.dim);
+      const dv = $('#sr-dim-val');
+      if (dv) dv.textContent = Math.round(st.bg.dim * 100) + '%';
+    }
     if (!rec) { box.hidden = true; fit.hidden = true; return; }
     box.hidden = false;
     fit.hidden = false;
@@ -432,17 +615,6 @@
         savePrefs();
       });
     });
-
-    const srtInput = $('#file-srt');
-    $('#btn-srt').addEventListener('click', () => {
-      if (!st.tracks.length) { toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err'); gotoStep(2); return; }
-      srtInput.click();
-    });
-    srtInput.addEventListener('change', async () => {
-      const file = srtInput.files && srtInput.files[0];
-      srtInput.value = '';
-      if (file) await loadSrt(file);
-    });
   }
 
   /* ============================================================
@@ -472,23 +644,6 @@
         return true;
       }
     });
-  }
-
-  async function loadSrt(file) {
-    try {
-      const text = await file.text();
-      const cues = L.cuesFromSRT(text);
-      if (!cues.length) { toast('자막 파일을 읽지 못했어요. .srt 파일인지 확인해 주세요.', 'err'); return; }
-      lyr.srtCues = cues;
-      lyr.srtName = file.name || '자막.srt';
-      lyr.mode = 'srt';
-      syncLyricsUI();
-      applyLyrics();
-      toast(`${cues.length}줄 가사를 넣었어요.`, 'ok');
-    } catch (e) {
-      console.error(e);
-      toast('자막 파일을 읽지 못했어요.', 'err');
-    }
   }
 
   function targetTrack() {
@@ -593,7 +748,17 @@
     if (lyr.mode === 'srt') {
       $('#sr-srt-name').textContent = lyr.srtCues.length
         ? `${lyr.srtName} · ${lyr.srtCues.length}줄`
-        : '자막 파일에 적힌 시간에 맞춰 나와요.';
+        : 'AI가 만든 자막이 적힌 시간에 맞춰 나와요.';
+    }
+    const aiStat = $('#sr-ai-status');
+    if (aiStat) {
+      if (lyr.mode === 'srt' && lyr.srtCues.length) {
+        aiStat.hidden = false;
+        aiStat.textContent = `✅ 지금 이 노래 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄`;
+      } else {
+        aiStat.hidden = true;
+        aiStat.textContent = '';
+      }
     }
   }
 
@@ -605,18 +770,34 @@
       st.title.main = e.target.value;
       draw();
     });
-    $$('[data-eq]').forEach((b) => {
+    const artist = $('#inp-artist');
+    if (artist) {
+      artist.addEventListener('input', () => {
+        st.title.artist = artist.value;
+        draw();
+        savePrefs();
+      });
+    }
+    $$('[data-size]').forEach((b) => {
       b.addEventListener('click', () => {
         pickOne(b);
-        st.eq.style = b.dataset.eq || 'center';
+        st.lyrics.size = Number(b.dataset.size) || 78;
         draw();
         savePrefs();
       });
     });
-    $$('[data-color]').forEach((b) => {
+    $$('[data-lyrpos]').forEach((b) => {
       b.addEventListener('click', () => {
         pickOne(b);
-        st.eq.color = b.dataset.color || '#ffffff';
+        st.lyrics.y = Number(b.dataset.lyrpos) || 0.72;
+        draw();
+        savePrefs();
+      });
+    });
+    $$('[data-eqpos]').forEach((b) => {
+      b.addEventListener('click', () => {
+        pickOne(b);
+        st.eq.y = Number(b.dataset.eqpos) || 0.5;
         draw();
         savePrefs();
       });
@@ -624,10 +805,13 @@
   }
 
   function syncDesignUI() {
-    const ta = $('#inp-title');
-    if (ta.value !== st.title.main) ta.value = st.title.main || '';
-    $$('[data-eq]').forEach((b) => b.classList.toggle('is-on', b.dataset.eq === st.eq.style));
-    $$('[data-color]').forEach((b) => b.classList.toggle('is-on', b.dataset.color === st.eq.color));
+    const ti = $('#inp-title');
+    if (ti && ti.value !== (st.title.main || '')) ti.value = st.title.main || '';
+    const ar = $('#inp-artist');
+    if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
+    $$('[data-size]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.size) === Math.round(st.lyrics.size)));
+    $$('[data-lyrpos]').forEach((b) => b.classList.toggle('is-on', Math.abs(Number(b.dataset.lyrpos) - st.lyrics.y) < 0.005));
+    $$('[data-eqpos]').forEach((b) => b.classList.toggle('is-on', Math.abs(Number(b.dataset.eqpos) - st.eq.y) < 0.005));
   }
 
   /* ============================================================
@@ -750,12 +934,15 @@
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
+        v: 2,
         aspect: st.aspect,
         fit: st.bg.fit,
-        eq: st.eq.style,
-        color: st.eq.color,
+        dim: st.bg.dim,
         anim: st.lyrics.anim,
-        lead: lyr.lead
+        lead: lyr.lead,
+        size: st.lyrics.size,
+        lyrY: st.lyrics.y,
+        eqY: st.eq.y
       }));
     } catch (e) { /* ignore */ }
   }
@@ -766,63 +953,12 @@
     if (!d) return;
     if (ASPECTS[d.aspect]) st.aspect = d.aspect;
     if (d.fit === 'blur' || d.fit === 'cover') st.bg.fit = d.fit;
-    if (['center', 'wave', 'ring', 'off'].includes(d.eq)) st.eq.style = d.eq;
-    if (typeof d.color === 'string') st.eq.color = d.color;
+    if (typeof d.dim === 'number') st.bg.dim = S.clamp(d.dim, 0, 0.8);
     if (d.anim === 'scroll' || d.anim === 'karaoke') st.lyrics.anim = d.anim;
     if ([0, 5, 10, 15].includes(Number(d.lead))) lyr.lead = Number(d.lead);
-  }
-
-  /* ============================================================
-     샘플
-     ============================================================ */
-  async function loadSample() {
-    if (sampleBusy) return;
-    sampleBusy = true;
-    toast('샘플을 준비하는 중…');
-    try {
-      const [a1, a2, imgBlob] = await Promise.all([
-        fetch('samples/demo1.wav').then((r) => r.blob()),
-        fetch('samples/demo2.wav').then((r) => r.blob()),
-        fetch('samples/bg-autumn.jpg').then((r) => r.blob())
-      ]);
-      if (S.engine.playing) { S.engine.stop(); st.time = 0; }
-
-      st.tracks = [];
-      const mk = async (blob, name) => {
-        const file = new File([blob], name, { type: 'audio/wav' });
-        const buffer = await S.engine.decode(file);
-        const title = S.prettyName(name);
-        return {
-          id: S.uid(), name, title, displayTitle: title, file, url: null,
-          buffer, duration: buffer.duration, cues: [], bgImageId: null, srtName: ''
-        };
-      };
-      st.tracks = [await mk(a1, '가을 산책.wav'), await mk(a2, '저녁 불빛.wav')];
-      st.activeId = st.tracks[0].id;
-
-      await setPhoto(new File([imgBlob], '가을 호수.jpg', { type: 'image/jpeg' }));
-      st.bg.fit = 'cover';
-      st.title.main = '가을 저녁 플리';
-      st.eq.style = 'center';
-      st.eq.color = '#ffffff';
-      st.lyrics.anim = 'karaoke';
-
-      lyr.mode = 'text';
-      lyr.text = SAMPLE_LYRICS;
-      lyr.lead = 5;
-      lyr.targetId = st.tracks[0].id;
-      S.recalc();
-      st.time = 0;
-      applyLyrics();
-      refreshAll();
-      gotoStep(4);
-      toast('샘플을 채웠어요. 아래 ▶ 재생을 눌러 보세요!', 'ok');
-    } catch (e) {
-      console.error(e);
-      toast('샘플을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 'err');
-    } finally {
-      sampleBusy = false;
-    }
+    if (typeof d.size === 'number') st.lyrics.size = S.clamp(d.size, 40, 120);
+    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.3, 0.9);
+    if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.2, 0.85);
   }
 
   /* ============================================================

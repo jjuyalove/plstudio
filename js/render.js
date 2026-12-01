@@ -604,6 +604,27 @@
 
     let afterY = y + (lines.length - 1) * lh + lh * 0.72;
 
+    // 가수 이름 — 영상 제목 바로 아래에 작게 (시니어용 '가수 이름' 칸)
+    const artist = String(ti.artist || '').trim();
+    if (artist) {
+      const as = size * 0.3;
+      setFont(as, ti.font, font.weight);
+      try { ctx.letterSpacing = `${Math.round(as * 0.12)}px`; } catch (e) { /* ignore */ }
+      let am = ctx.measureText(artist).width;
+      const maxAw = W * 0.84;
+      if (am > maxAw) {
+        setFont(Math.max(8, Math.floor(as * maxAw / am)), ti.font, font.weight);
+        am = ctx.measureText(artist).width;
+      }
+      const ay = afterY + as * 0.15;
+      grow(W / 2, am, ay - as * 0.7, ay + as * 0.7);
+      ctx.globalAlpha = 0.92;
+      ctx.fillText(artist, W / 2, ay);
+      ctx.globalAlpha = 1;
+      try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+      afterY = ay + as * 1.7;
+    }
+
     if (sub) {
       const ss = size * 0.26;
       setFont(ss, ti.font, 400);
@@ -844,6 +865,28 @@
     const cx = W / 2;
     const cy = ly.y * H;
     const bilingual = cues.some((c) => c.ko && c.en);
+
+    /* 시니어용(ly.strict): 지금 부르는 줄만 보여 준다.
+       - 전주·간주처람 지금 시간에 해당하는 가사가 없으면 아무것도 그리지 않음
+       - 노래방 모드에서도 다음 줄을 미리 띄우지 않음 */
+    if (ly.strict) {
+      const ai = L.activeIndex(cues, lt);
+      if (ai < 0) return;
+      const c = cues[ai];
+      const dur = Math.max(0.25, c.end - c.start);
+      if (ly.anim === 'karaoke') {
+        const speed = S.clamp(Number(ly.karaokeSpeed) || 1, 0.5, 1.5);
+        const p = S.clamp(((lt - c.start) / dur) * speed, 0, 1);
+        const fresh = Math.max(0, lt - c.start);
+        const pop = 1 + 0.045 * Math.exp(-Math.pow(fresh / 0.16, 2) * 3);
+        drawLyricBlock(c, cx, cy, size * pop, 1, true, p);
+        return;
+      }
+      const fresh = Math.max(0, lt - c.start);
+      const pop = 1 + 0.04 * Math.exp(-Math.pow(fresh / 0.18, 2) * 3);
+      drawLyricBlock(c, cx, cy, size * pop, 1, true);
+      return;
+    }
 
     if (ly.anim === 'karaoke') {
       // floor index (not a strict hit test) so a line stays lit through the small
