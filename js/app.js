@@ -1687,7 +1687,12 @@
     document.getElementById('title-modal-close').addEventListener('click', closeTitleEditor);
     m.addEventListener('click', (e) => { if (e.target === m) closeTitleEditor(); });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && m.classList.contains('is-open')) { closeTitleEditor(); }
+      if (e.key === 'Escape' && m.classList.contains('is-open')) {
+        // only close the sheet: Esc must not also collapse ⛶ 크게보기
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeTitleEditor();
+      }
     });
 
     const qMain = document.getElementById('q-title-main');
