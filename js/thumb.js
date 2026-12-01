@@ -277,9 +277,10 @@
   .th-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid #e6e1d4;flex:0 0 auto}
   .th-head h3{margin:0;font-size:18px;font-weight:900}
   .th-x{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:2px solid #d6d0c0;background:#f7f5ef;color:#14130e;font-size:18px;font-weight:900;cursor:pointer}
+  .th-prevwrap{flex:0 0 auto;padding:10px 14px 10px;background:#fff;border-bottom:1px solid #f0ece0}
   .th-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
   .th-prev{background:#0b0d12;border-radius:14px;padding:8px;display:grid;place-items:center}
-  .th-prev canvas{max-width:100%;max-height:36vh;display:block;border-radius:10px}
+  .th-prev canvas{max-width:100%;max-height:30vh;display:block;border-radius:10px}
   .th-field{display:flex;flex-direction:column;gap:6px}
   .th-label{margin:0;font-size:13.5px;font-weight:800;color:#57534a}
   .th-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -329,13 +330,16 @@
 
     const body = h('div', 'th-body');
 
+    const prevWrap = h('div', 'th-prevwrap');
     const prev = h('div', 'th-prev');
     cv = document.createElement('canvas');
     cv.width = 1280; cv.height = 720;
     cv.setAttribute('aria-label', '썸네일 미리보기');
     prev.appendChild(cv);
     ctx = cv.getContext('2d');
-    body.appendChild(prev);
+    prevWrap.appendChild(prev);
+    card.appendChild(head);
+    card.appendChild(prevWrap);
 
     // 문구
     const tf = h('div', 'th-field');
