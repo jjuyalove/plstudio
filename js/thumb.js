@@ -39,12 +39,29 @@
   };
 
   let cv = null, ctx = null, modal = null, ta = null, ready = false;
+  let fontRowEl = null;          // 글꼴 칩 줄 — 제목 탭 글꼴을 따라가게 할 때 다시 칠한다
+  let hasPrefs = false;          // 썸네일에서 직접 고른 적이 있는지
+
+  /* 제목 탭에서 고른 글꼴을 썸네일 글꼴로 옮긴다 (단디·명조 → 단디체, 고딕 → 굵은 고딕 …) */
+  function titleFontKey() {
+    const f = (S.state && S.state.title && S.state.title.font) || '';
+    if (f === 'pretendard') return 'gothic';
+    if (f === 'montserrat' || f === 'playfair') return 'serif';
+    if (f === 'jua') return 'round';
+    return 'dandi';   // dandi · notoSerif · gowun · 그 밖
+  }
+
+  function setRowOn(row, key) {
+    if (!row) return;
+    Array.from(row.querySelectorAll('button[data-key]')).forEach((c) => c.classList.toggle('is-on', c.dataset.key === key));
+  }
 
   /* ---------- 저장해 둔 설정 ---------- */
   function loadPrefs() {
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (!d) return;
+      hasPrefs = true;
       if (typeof d.text === 'string') opt.text = d.text;
       if (FONTS[d.font]) opt.font = d.font;
       if (COLORS.some((c) => c.key === d.color)) opt.color = d.color;
@@ -354,12 +371,14 @@
     tf.appendChild(h('p', 'th-hint', '줄을 바꾸면 다음 줄로 나와요.'));
     body.appendChild(tf);
 
-    body.appendChild(chipRow('글꼴', Object.keys(FONTS).map((k) => ({ key: k, label: FONTS[k].label })), opt.font, (k) => {
+    fontRowEl = chipRow('글꼴', Object.keys(FONTS).map((k) => ({ key: k, label: FONTS[k].label })), opt.font, (k) => {
       opt.font = k;
+      hasPrefs = true;
       ensureFont(k, textLines().join(' '));
       draw();
       savePrefs();
-    }));
+    });
+    body.appendChild(fontRowEl);
 
     const colorWrap = chipRow('색', COLORS.map((c) => ({ key: c.key, label: c.label })), opt.color, (k) => {
       opt.color = k;
@@ -442,6 +461,11 @@
 
   function open() {
     build();
+    // 썸네일에서 아직 글꼴을 고른 적이 없으면 제목 탭 글꼴을 그대로 따라간다
+    if (!hasPrefs) {
+      opt.font = titleFontKey();
+      setRowOn(fontRowEl, opt.font);
+    }
     syncControls();
     ensureCss();
     ensureFont(opt.font, textLines().join(' '));

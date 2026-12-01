@@ -9,9 +9,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&family=Playfair+Display:wght@400;500;600;700&family=Jua&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="styles.css?v=20261201m" />
+<link rel="stylesheet" href="styles.css?v=20261201n" />
 <style>
   /* 👵 시니어용 바로가기 — 어르신이 큰 버튼만 눌러 쓰는 쉬운 화면으로 */
   .top-actions .btn.senior-entry{background:linear-gradient(145deg,#b06408,#8a4c06);border:1px solid rgba(255,214,140,.55);color:#fff;font-weight:700}
@@ -441,6 +441,35 @@
           <input type="text" id="title-sub" placeholder="예: 가을 감성 플레이리스트">
         </div>
 
+        <!-- 제목 글꼴·크기 — 가사 글꼴과 따로, 제목에만 적용 -->
+        <div class="card title-style-card">
+          <div class="card-head"><b>✍️ 제목 글꼴 · 크기</b><span class="chip">가사와 따로</span></div>
+
+          <div class="field">
+            <div class="field-head"><label for="title-font">제목 글꼴</label><output id="title-font-name">Montserrat</output></div>
+            <select id="title-font" class="select"></select>
+          </div>
+          <div class="title-font-sample" id="title-font-sample" aria-hidden="true">가을 저녁 플레이리스트</div>
+
+          <div class="field title-size-field">
+            <div class="field-head"><label for="title-size">제목 크기</label><output id="title-size-val">104</output></div>
+            <input type="range" id="title-size" min="48" max="220" step="1" value="104">
+            <div class="quick-title-row title-size-row">
+              <button class="btn mini" type="button" data-title-size="80">작게 80</button>
+              <button class="btn mini" type="button" data-title-size="104">기본 104</button>
+              <button class="btn mini" type="button" data-title-size="140">크게 140</button>
+              <button class="btn mini" type="button" data-title-size="180">아주 크게 180</button>
+            </div>
+          </div>
+
+          <div class="sub-head mini">빠른 제목 스타일</div>
+          <div class="title-style-chips" id="title-style-chips"></div>
+          <div class="quick-title-row">
+            <button class="btn mini" id="title-style-reset" type="button">↺ 기본값으로</button>
+          </div>
+          <div class="field-note">글꼴·크기는 <b>제목에만</b> 쓰이고 가사 글꼴과 따로 저장돼요. 위치·색은 아래에서 고르세요.</div>
+        </div>
+
         <label class="switch-row">
           <span>지금 재생 중인 곡 이름 표시 <small class="switch-note">(곡 파일 이름이 나와요)</small></span>
           <input type="checkbox" id="now-playing-toggle">
@@ -456,20 +485,12 @@
         </div>
 
         <div class="field">
-          <div class="field-head"><label for="title-font">폰트</label></div>
-          <select id="title-font" class="select"></select>
-        </div>
-        <div class="field">
           <div class="field-head"><label>위치</label></div>
           <div class="seg seg-wide" id="title-pos">
             <button class="seg-btn is-active" data-pos="top">위쪽</button>
             <button class="seg-btn" data-pos="center">가운데</button>
             <button class="seg-btn" data-pos="bottom">아래쪽</button>
           </div>
-        </div>
-        <div class="field">
-          <div class="field-head"><label for="title-size">글자 크기</label><output id="title-size-val">104</output></div>
-          <input type="range" id="title-size" min="48" max="170" step="1" value="104">
         </div>
         <div class="field">
           <div class="field-head"><label for="title-color">색상</label></div>
@@ -656,13 +677,13 @@
 <div class="toast-wrap" id="toast-wrap"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261201m"></script>
-<script src="js/audio.js?v=20261201m"></script>
-<script src="js/lyrics.js?v=20261201m"></script>
-<script src="js/render.js?v=20261201m"></script>
-<script src="js/timeline.js?v=20261201m"></script>
-<script src="js/ai-srt.js?v=20261201m"></script>
-<script src="js/thumb.js?v=20261201m"></script>
-<script src="js/app.js?v=20261201m"></script>
+<script src="js/core.js?v=20261201n"></script>
+<script src="js/audio.js?v=20261201n"></script>
+<script src="js/lyrics.js?v=20261201n"></script>
+<script src="js/render.js?v=20261201n"></script>
+<script src="js/timeline.js?v=20261201n"></script>
+<script src="js/ai-srt.js?v=20261201n"></script>
+<script src="js/thumb.js?v=20261201n"></script>
+<script src="js/app.js?v=20261201n"></script>
 </body>
 </html>

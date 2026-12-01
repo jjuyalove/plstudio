@@ -13,6 +13,8 @@
     dandi: { label: '단디체 · 부드러운 명조', stack: "'Dandi','Gowun Batang','Nanum Myeongjo','Batang',serif", weight: 700 },
     notoSerif: { label: 'Noto Serif KR · 명조', stack: "'Noto Serif KR',serif", weight: 300 },
     gowun: { label: 'Gowun Batang · 감성', stack: "'Gowun Batang',serif", weight: 400 },
+    /* 주아 — 동글동글한 한글 둥글체. 제목을 귀엽게 뽑고 싶을 때 (썸네일의 '둥글체'와 같은 글꼴) */
+    jua: { label: '주아 · 둥글체', stack: "'Jua','Malgun Gothic','Apple SD Gothic Neo',sans-serif", weight: 400, track: 0.06 },
     montserrat: { label: 'Montserrat · 영문 산세리프', stack: "'Montserrat',sans-serif", weight: 300 },
     playfair: { label: 'Playfair Display · 클래식', stack: "'Playfair Display',serif", weight: 400 }
   };
@@ -47,6 +49,25 @@
   };
 
   S.state = S.defaults();
+
+  /* ---------- title style (제목 전용 글꼴·크기) ---------- */
+  /* 기본 제목 스타일 — 아무것도 건드리지 않았을 때의 값.
+     '제목 탭 → 기본값으로' 버튼이 여기로 되돌린다. */
+  S.TITLE_DEFAULT = (function () {
+    const t = S.defaults().title;
+    return { font: t.font, size: t.size };
+  })();
+  /* 빠른 제목 스타일 — 글꼴과 크기만 바꾼다(색·위치·크레딧은 그대로) */
+  S.TITLE_STYLES = [
+    { key: 'default', name: '기본', font: 'montserrat', size: 104 },
+    { key: 'poster', name: '큰 고딕', font: 'pretendard', size: 140 },
+    { key: 'dandi', name: '단디체', font: 'dandi', size: 118 },
+    { key: 'serif', name: '차분한 명조', font: 'notoSerif', size: 100 },
+    { key: 'jua', name: '둥글체', font: 'jua', size: 112 },
+    { key: 'classic', name: '클래식 세리프', font: 'playfair', size: 112 }
+  ];
+  /* 제목 px 크기의 허용 범위 — 슬라이더·빠른 버튼이 같이 쓴다 */
+  S.TITLE_SIZE = { min: 48, max: 220, step: 1 };
   S.images = new Map();       // id -> { id, name, url, img, w, h, blur }
   S.tl = { starts: [], total: 0, cf: 0 };
   S.engine = null;

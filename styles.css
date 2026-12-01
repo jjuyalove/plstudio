@@ -982,6 +982,30 @@ body.fs-preview .stage.landscape-rotated .stage-title-btn{display:none}
 .quick-title-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .quick-title-row .btn.mini{flex:1 1 auto}
 
+/* ✍️ 제목 글꼴·크기 카드 — 제목에만 쓰는 글꼴/크기 */
+.title-style-card{background:linear-gradient(160deg,rgba(255,138,91,.10),var(--s-3) 55%)}
+.title-style-card .field{margin-bottom:9px}
+.title-font-sample{
+  background:#0e1116;border:1px solid rgba(255,255,255,.10);border-radius:9px;
+  padding:12px 10px;text-align:center;line-height:1.25;
+  color:#fff;overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.title-size-row{margin-top:6px}
+.title-size-row .btn.mini{font-size:10.5px;padding:5px 6px;letter-spacing:-.2px}
+.sub-head.mini{margin:10px 0 5px}
+.title-style-chips{display:flex;flex-wrap:wrap;gap:5px}
+.title-style-chips button{
+  border:1px solid var(--line-2);background:var(--s-2);color:var(--text-3);
+  font-size:10.5px;font-weight:650;padding:5px 9px;border-radius:20px;transition:.15s;
+  letter-spacing:-.2px;
+}
+.title-style-chips button:hover{background:var(--s-5);color:var(--text)}
+.title-style-chips button.is-on{
+  background:linear-gradient(145deg,#ff8a5b,#ffd76a);border-color:transparent;color:#231306;
+}
+:root[data-theme="light"] .title-style-chips button.is-on{color:#fff}
+
 /* the quick editor modal: a bottom sheet on phones */
 .title-modal{z-index:210} /* above toasts, so a toast never covers 확인 */
 .title-modal .modal-card{width:min(460px,100%)}

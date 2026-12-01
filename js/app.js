@@ -53,6 +53,7 @@
 
     fitStage();
     window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', () => updateTitleStyleUI());   // 제목 미리보기 폭 다시 맞추기
     window.addEventListener('orientationchange', () => setTimeout(fitStage, 240));
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(() => fitStage());
@@ -72,10 +73,20 @@
       Promise.all([
         document.fonts.load('300 48px "Noto Serif KR"'),
         document.fonts.load('400 48px "Gowun Batang"'),
+        document.fonts.load('700 48px "Dandi"').catch(() => {}),
         document.fonts.load('300 48px "Montserrat"'),
         document.fonts.load('400 48px "Playfair Display"'),
+        document.fonts.load('400 48px "Jua"').catch(() => {}),
         document.fonts.load('400 48px "Pretendard Variable"').catch(() => {})
-      ]).then(() => draw()).catch(() => {});
+      ]).then(() => { draw(); updateTitleStyleUI(); }).catch(() => {});
+      // 어떤 글꼴이든 늦게 도착하면 한 번 다시 그린다 — 제목 글꼴이
+      // 내려받기 전에 그려져 다른 글꼴로 굳는 일을 막는다
+      if (document.fonts.ready) {
+        document.fonts.ready.then(() => { draw(); updateTitleStyleUI(); }).catch(() => {});
+      }
+      if (document.fonts.addEventListener) {
+        document.fonts.addEventListener('loadingdone', () => { if (!exporting) draw(); });
+      }
     }
 
     // keep placeholder stage in sync with tracks
@@ -199,9 +210,117 @@
      fonts
      ============================================================ */
   function buildFontSelects() {
-    const opts = Object.keys(S.FONTS).map((k) => `<option value="${k}">${S.FONTS[k].label}</option>`).join('');
+    // 각 항목을 그 글꼴로 보여 준다(크롬·엣지 PC 드롭다운) — 어떤 글꼴인지 눈으로 고르기 쉽게
+    const opts = Object.keys(S.FONTS).map((k) => {
+      const stack = String(S.FONTS[k].stack || '').replace(/"/g, '&quot;');
+      return `<option value="${k}" style="font-family:${stack}">${S.FONTS[k].label}</option>`;
+    }).join('');
     document.getElementById('lyr-font').innerHTML = opts;
     document.getElementById('title-font').innerHTML = opts;
+
+    // 빠른 제목 스타일 칩
+    const chips = document.getElementById('title-style-chips');
+    if (chips) {
+      chips.innerHTML = '';
+      S.TITLE_STYLES.forEach((p) => {
+        const b = S.el('button', null, escapeHtml(p.name));
+        b.type = 'button';
+        b.dataset.style = p.key;
+        b.title = `${(S.FONTS[p.font] || {}).label || p.font} · ${p.size}`;
+        b.addEventListener('click', () => applyTitleStyle(p.font, p.size, p.name));
+        chips.appendChild(b);
+      });
+    }
+  }
+
+  /* ---------- 제목 전용 글꼴·크기 ---------- */
+  /** S.FONTS 키 -> 첫 번째 글꼴 이름 ("'Dandi',..." -> Dandi) */
+  function firstFamily(stack) {
+    return String(stack || '').split(',')[0].replace(/["']/g, '').trim();
+  }
+
+  /** 제목 글꼴을 캔버스에 쓰기 전에 실제로 불러오고, 다 불러오면 다시 그린다.
+      (안 불러 온 채로 그리면 다른 글꼴로 보이고 그대로 굳어 버린다) */
+  function ensureTitleFont(key) {
+    const f = S.FONTS[key];
+    if (!f || !document.fonts || !document.fonts.load) return Promise.resolve();
+    const fam = firstFamily(f.stack);
+    if (!fam) return Promise.resolve();
+    return document.fonts.load(`${f.weight || 400} 100px "${fam}"`, '가나다 ABC 123')
+      .then(() => { draw(); updateTitleStyleUI(); })
+      .catch(() => {});
+  }
+
+  function titleSampleText() {
+    const first = String(st.title.main || '').split('\n').map((s) => s.trim()).find(Boolean);
+    if (first) return first;
+    const tr = S.activeTrack ? S.activeTrack() : null;
+    const name = tr ? String(tr.displayTitle || tr.title || '').trim() : '';
+    return name || '가을 저녁 플레이리스트';
+  }
+
+  /** 제목 카드의 미리보기 줄 + 현재 값 표시 + 칩 선택 상태를 state에 맞춘다 */
+  function updateTitleStyleUI() {
+    const sel = document.getElementById('title-font');
+    const f = S.FONTS[st.title.font] || S.FONTS.montserrat;
+    if (sel && sel.value !== st.title.font) sel.value = st.title.font;
+    const nameOut = document.getElementById('title-font-name');
+    if (nameOut) nameOut.textContent = firstFamily(f.stack) || 'Montserrat';
+
+    const sizeOut = document.getElementById('title-size-val');
+    if (sizeOut) sizeOut.textContent = String(Math.round(st.title.size));
+    const range = document.getElementById('title-size');
+    if (range && +range.value !== Math.round(st.title.size)) range.value = Math.round(st.title.size);
+
+    const sample = document.getElementById('title-font-sample');
+    if (sample) {
+      sample.textContent = titleSampleText();
+      sample.style.fontFamily = f.stack;
+      sample.style.fontWeight = String(f.weight || 400);
+      sample.style.color = st.title.color || '#ffffff';
+      // 영상(1920 기준)보다 작은 상자라 비율로 줄이고, 넘치면 들어갈 때까지 더 줄인다
+      let fs = S.clamp(Math.round(st.title.size * 0.30), 13, 34);
+      sample.style.fontSize = `${fs}px`;
+      let guard = 0;
+      while (sample.scrollWidth > sample.clientWidth + 1 && fs > 11 && guard++ < 30) {
+        fs -= 1;
+        sample.style.fontSize = `${fs}px`;
+      }
+      const tr = (f.track == null ? 0.17 : f.track);
+      sample.style.letterSpacing = `${(fs * tr).toFixed(2)}px`;
+    }
+
+    const chips = document.getElementById('title-style-chips');
+    if (chips) {
+      S.$$('button', chips).forEach((b) => {
+        const p = S.TITLE_STYLES.find((x) => x.key === b.dataset.style);
+        const on = !!p && p.font === st.title.font && Math.abs(p.size - st.title.size) < 0.5;
+        b.classList.toggle('is-on', on);
+      });
+    }
+
+    const reset = document.getElementById('title-style-reset');
+    if (reset) {
+      const d = S.TITLE_DEFAULT;
+      reset.textContent = `↺ 기본값으로 (${firstFamily((S.FONTS[d.font] || {}).stack) || 'Montserrat'} · ${d.size})`;
+      reset.disabled = st.title.font === d.font && Math.abs(st.title.size - d.size) < 0.5;
+    }
+  }
+
+  /** 제목 글꼴·크기를 한 번에 바꾼다(색·위치·크레딧은 그대로) */
+  function applyTitleStyle(font, size, label) {
+    if (S.FONTS[font]) st.title.font = font;
+    if (typeof size === 'number') st.title.size = S.clamp(size, S.TITLE_SIZE.min, S.TITLE_SIZE.max);
+    ensureTitleFont(st.title.font);
+    updateTitleStyleUI();
+    draw();
+    S.saveLookSoon();
+    if (label) S.toast(`제목 스타일을 "${label}"(으)로 바꿨어요`, 'ok');
+  }
+
+  function resetTitleStyle() {
+    applyTitleStyle(S.TITLE_DEFAULT.font, S.TITLE_DEFAULT.size);
+    S.toast('제목 글꼴·크기를 처음 값으로 되돌렸어요', 'ok');
   }
 
   /* ============================================================
@@ -219,6 +338,8 @@
         S.$$('.tab').forEach((t) => t.classList.toggle('is-active', t === tab));
         S.$$('.panel').forEach((p) => p.classList.toggle('is-active', p.dataset.panel === tab.dataset.tab));
         document.querySelector('.panels').scrollTop = 0;
+        // 숨은 판넬은 폭을 잴 수 없어서, 제목 탭을 열 때 글꼴 미리보기를 다시 맞춘다
+        if (tab.dataset.tab === 'title') updateTitleStyleUI();
       });
     });
   }
@@ -1790,7 +1911,7 @@
 
   function bindTitle() {
     const main = document.getElementById('title-main');
-    main.addEventListener('input', () => { st.title.main = main.value; syncTitleState(); draw(); S.saveLookSoon(); });
+    main.addEventListener('input', () => { st.title.main = main.value; syncTitleState(); updateTitleStyleUI(); draw(); S.saveLookSoon(); });
     const sub = document.getElementById('title-sub');
     sub.addEventListener('input', () => { st.title.sub = sub.value; draw(); S.saveLookSoon(); });
     const np = document.getElementById('now-playing-toggle');
@@ -1802,7 +1923,12 @@
         draw(); S.saveLookSoon();
       });
     });
-    document.getElementById('title-font').addEventListener('change', (e) => { st.title.font = e.target.value; draw(); S.saveLookSoon(); });
+    document.getElementById('title-font').addEventListener('change', (e) => {
+      st.title.font = e.target.value;
+      ensureTitleFont(st.title.font);
+      updateTitleStyleUI();
+      draw(); S.saveLookSoon();
+    });
     document.getElementById('title-pos').addEventListener('click', (e) => {
       const b = e.target.closest('.seg-btn'); if (!b) return;
       st.title.pos = b.dataset.pos;
@@ -1812,10 +1938,20 @@
     document.getElementById('title-size').addEventListener('input', (e) => {
       st.title.size = +e.target.value;
       document.getElementById('title-size-val').textContent = e.target.value;
+      updateTitleStyleUI();
       draw(); S.saveLookSoon();
     });
+    // 빠른 크기 버튼 (작게·기본·크게·아주 크게)
+    S.$$('[data-title-size]').forEach((b) => {
+      b.addEventListener('click', () => {
+        st.title.size = S.clamp(+b.dataset.titleSize, S.TITLE_SIZE.min, S.TITLE_SIZE.max);
+        updateTitleStyleUI();
+        draw(); S.saveLookSoon();
+      });
+    });
+    document.getElementById('title-style-reset').addEventListener('click', resetTitleStyle);
     document.getElementById('title-color').addEventListener('input', (e) => {
-      st.title.color = e.target.value; draw(); S.saveLookSoon();
+      st.title.color = e.target.value; updateTitleStyleUI(); draw(); S.saveLookSoon();
     });
 
     document.getElementById('btn-preset-save').addEventListener('click', saveTitlePreset);
@@ -1938,11 +2074,9 @@
     syncTitleState();
     document.getElementById('now-playing-toggle').checked = !!st.title.nowPlaying;
     S.$$('.credit-input').forEach((inp) => { inp.value = st.title.credits[+inp.dataset.credit] || ''; });
-    document.getElementById('title-font').value = st.title.font;
     S.$$('#title-pos .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.pos === st.title.pos));
-    document.getElementById('title-size').value = st.title.size;
-    document.getElementById('title-size-val').textContent = st.title.size;
     document.getElementById('title-color').value = st.title.color;
+    updateTitleStyleUI();
     // bg chip
     renderBgGridChipOnly();
     // photo size / position

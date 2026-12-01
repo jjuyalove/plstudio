@@ -573,7 +573,9 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    try { ctx.letterSpacing = `${Math.round(size * 0.17)}px`; } catch (e) { /* older browsers */ }
+    // 글꼴마다 글자 사이를 다르게 — 영문 세리프는 넓게, 한글 둥글체는 좁게
+    const track = (font.track == null ? 0.17 : font.track);
+    try { ctx.letterSpacing = `${Math.round(size * track)}px`; } catch (e) { /* older browsers */ }
 
     lines.forEach((line, i) => {
       let fs = size;
@@ -581,7 +583,7 @@
       // line will actually use — otherwise a long title overflows the frame
       const applyFont = (f) => {
         setFont(f, ti.font, font.weight);
-        try { ctx.letterSpacing = `${Math.round(f * 0.17)}px`; } catch (e) { /* older browsers */ }
+        try { ctx.letterSpacing = `${Math.round(f * track)}px`; } catch (e) { /* older browsers */ }
       };
       const maxW = W * 0.86;
       applyFont(fs);
@@ -666,6 +668,8 @@
   function drawCredits() {
     const st = S.state;
     const k = K();
+    const ti = st.title;
+    const font = S.FONTS[ti.font] || S.FONTS.montserrat;
     const size = 30 * (st.aspect === '9:16' ? 0.98 : 1) * k;
     const lines = (st.title.credits || []).map((s) => String(s || '').trim()).filter(Boolean);
     if (!lines.length) return;
@@ -682,12 +686,12 @@
     ctx.shadowBlur = size * 0.5;
     lines.forEach((line) => {
       let fs = size;
-      setFont(fs, st.title.font === 'montserrat' ? 'montserrat' : 'pretendard', 300);
+      setFont(fs, ti.font, Math.min(400, font.weight || 400));
       const maxW = W * (st.aspect === '9:16' ? 0.85 : 0.62);
       const m = ctx.measureText(line).width;
       if (m > maxW) {
         fs = Math.floor(fs * (maxW / m));
-        setFont(fs, st.title.font === 'montserrat' ? 'montserrat' : 'pretendard', 300);
+        setFont(fs, ti.font, Math.min(400, font.weight || 400));
       }
       ctx.fillText(line, x, y);
       y += lh;
