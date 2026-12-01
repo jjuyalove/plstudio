@@ -811,6 +811,14 @@
     });
   }
 
+  /** 썸네일에 쓸 장면: 첫 가사가 반쯤 채워진 순간 (가사가 없으면 3초 부근) */
+  function thumbTime() {
+    const tr = st.tracks[0];
+    const c = tr && tr.cues && tr.cues.length ? tr.cues[0] : null;
+    if (c && c.end > c.start) return (c.start + c.end) / 2;
+    return Math.min(3, (S.tl.total || 0) * 0.15);
+  }
+
   function saveThumbnail() {
     if (!st.tracks.length) {
       toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
@@ -819,7 +827,7 @@
     }
     try {
       S.Renderer.setFullRes(true);
-      S.Renderer.draw(Math.min(3, (S.tl.total || 0) * 0.15));
+      S.Renderer.draw(thumbTime());
       S.Renderer.thumbnailBlob((blob) => {
         if (blob) {
           S.download(blob, `플리-사진-${st.aspect.replace(':', 'x')}.png`);
@@ -1255,7 +1263,7 @@
         const cancelled = !exporting || exporting.cancelled;
         exporting = null;
         stopLoop();
-        if (cancelled) { resolve(null); return; }
+        if (cancelled) { resolve({ cancelled: true }); return; }
         const blob = new Blob(chunks, { type: chosen.mime || 'video/webm' });
         resolve(blob.size > 800 ? { blob, filename } : null);
       };
@@ -1311,6 +1319,7 @@
     const rec = await startRecExport();
     if (exporting) exporting = null;
     if (rec && rec.blob) { finishExport(rec); return; }
+    if (rec && rec.cancelled) { finishCancel(); return; }
     setProgressUI(false);
     toast('영상을 만들지 못했어요. 다시 한 번 눌러 주세요.', 'err');
   }
