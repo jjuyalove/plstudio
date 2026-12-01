@@ -678,12 +678,12 @@
      ============================================================ */
   const pad2 = (n) => String(n).padStart(2, '0');
 
-  /** 5.3초 → '0:05.3' (선생님이 읽기 쉬운 모양) */
+  /** 5.3초 → '0:05.3' (선생님이 읽기 쉬운 모양, 0.1초 단위) */
   function fmtCueTime(sec) {
-    const s = Math.max(0, Number(sec) || 0);
-    const m = Math.floor(s / 60);
-    const r = s - m * 60;
-    return `${m}:${pad2(Math.floor(r))}.${Math.floor((r % 1) * 10)}`;
+    const tot = Math.round((Number(sec) || 0) * 10);   // 0.1초 단위 정수로 계산해 반올림 오차를 막는다
+    const m = Math.floor(tot / 600);
+    const rem = tot - m * 600;
+    return `${m}:${pad2(Math.floor(rem / 10))}.${rem % 10}`;
   }
 
   /** '0:05.3' · '0:05' · '5.3' · '00:00:05,300' → 초 (못 읽으면 null) */
@@ -813,6 +813,9 @@
 
         if (start == null) { start = old.start; sIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
         if (end == null) { end = old.end; eIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
+        // 건드리지 않은 시간은 0.1초로 반올림하지 않고 원래 값을 그대로 둔다
+        if (Math.abs(start - old.start) < 0.05) start = old.start;
+        if (Math.abs(end - old.end) < 0.05) end = old.end;
         if (end <= start + 0.15) {
           end = start + Math.max(0.6, (old.end - old.start) || 1);
           eIn.value = fmtCueTime(end);
