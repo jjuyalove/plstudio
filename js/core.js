@@ -123,6 +123,7 @@
 
   /* ---------- storage of "look" settings ---------- */
   const LOOK_KEY = 'sps.look.v1';
+  const LOOK_VER = 2;   // v2: 제목을 직접 쓰는 방식 + '곡 이름 표시' 기본 꺼짐
   const PRESET_KEY = 'sps.titlePresets.v1';
   const LS_OK = (function () { try { localStorage.setItem('__sps_t', '1'); localStorage.removeItem('__sps_t'); return true; } catch (e) { return false; } })();
 
@@ -131,6 +132,7 @@
     const st = S.state;
     try {
       localStorage.setItem(LOOK_KEY, JSON.stringify({
+        v: LOOK_VER,
         aspect: st.aspect,
         crossfade: st.crossfade,
         bg: { fit: st.bg.fit, dim: st.bg.dim, kenBurns: st.bg.kenBurns, scale: st.bg.scale, x: st.bg.x, y: st.bg.y },
@@ -160,6 +162,12 @@
       if (d.eq) st.eq = Object.assign({}, st.eq, d.eq);
       if (d.lyrics) st.lyrics = Object.assign({}, st.lyrics, d.lyrics);
       if (d.title) st.title = Object.assign({}, st.title, d.title, { credits: Array.isArray(d.title.credits) ? d.title.credits : st.title.credits });
+      // one-time move to the new default: the song name is no longer printed
+      // under the title unless the user turns it back on
+      if (d.v !== LOOK_VER) {
+        st.title.nowPlaying = false;
+        S.saveLook();
+      }
     } catch (e) { /* ignore */ }
   };
   S.saveLookSoon = (function () {
