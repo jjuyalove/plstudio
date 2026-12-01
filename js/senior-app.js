@@ -58,6 +58,7 @@
     bindPhoto();
     bindSongs();
     bindLyrics();
+    bindAiSrt();
     bindDesign();
     bindPlay();
     bindSave();
@@ -441,6 +442,35 @@
       const file = srtInput.files && srtInput.files[0];
       srtInput.value = '';
       if (file) await loadSrt(file);
+    });
+  }
+
+  /* ============================================================
+     ✨ AI로 SRT 만들기 (Gemini / Google AI Studio)
+     ============================================================ */
+  function bindAiSrt() {
+    if (!S.AISrt) return;
+    S.AISrt.bind({
+      targetLabel() {
+        if (!st.tracks.length) return '먼저 「2. 음악」에서 노래를 골라 주세요.';
+        const t = targetTrack();
+        const i = st.tracks.indexOf(t) + 1;
+        return `「${i}. ${(t && (t.displayTitle || t.title)) || '노래'}」에 자막을 넣어요.`;
+      },
+      onCues(cues, name) {
+        if (!st.tracks.length) {
+          toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
+          gotoStep(2);
+          return false;
+        }
+        lyr.srtCues = cues;
+        lyr.srtName = name || 'AI 자막';
+        lyr.mode = 'srt';
+        syncLyricsUI();
+        applyLyrics();
+        savePrefs();
+        return true;
+      }
     });
   }
 

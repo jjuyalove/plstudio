@@ -39,6 +39,7 @@
     bindStageExpand();
     bindEq();
     bindLyrics();
+    bindAiSrt();
     bindTitle();
     bindTitleEditor();
     bindExport();
@@ -1353,6 +1354,32 @@
     });
     ['sync-ko', 'sync-en'].forEach((id) => {
       document.getElementById(id).addEventListener('input', () => { if (!sync.active) renderSyncUI(); });
+    });
+  }
+
+  /* ============================================================
+     ✨ AI로 SRT 만들기 (Gemini / Google AI Studio)
+     ============================================================ */
+  function bindAiSrt() {
+    if (!S.AISrt) return;
+    S.AISrt.bind({
+      targetLabel() {
+        const tr = S.activeTrack();
+        if (!tr) return '먼저 곡을 추가하면 그 곡에 넣어요.';
+        const name = tr.displayTitle || tr.title || '이 곡';
+        return st.tracks.length > 1
+          ? `지금 고른 곡 「${name}」에 넣어요. 다른 곡은 가사 탭 위 목록에서 골라 주세요.`
+          : `지금 고른 곡 「${name}」에 넣어요.`;
+      },
+      onCues(cues, name) {
+        const tr = S.activeTrack();
+        if (!tr) { S.toast('곡을 먼저 추가해 주세요', 'err'); return false; }
+        tr.cues = cues;
+        tr.srtName = name || 'AI 자막';
+        refreshAll();
+        draw();
+        return true;
+      }
     });
   }
 

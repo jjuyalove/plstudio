@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="styles.css?v=20261201a" />
+<link rel="stylesheet" href="styles.css?v=20261201c" />
 <style>
   /* 👵 시니어용 바로가기 — 어르신이 큰 버튼만 눌러 쓰는 쉬운 화면으로 */
   .top-actions .btn.senior-entry{background:linear-gradient(145deg,#b06408,#8a4c06);border:1px solid rgba(255,214,140,.55);color:#fff;font-weight:700}
@@ -296,6 +296,11 @@
             <div class="step-title"><b>자막 넣기</b><small>SRT 파일이 있으면 이걸로 끝</small></div>
             <span class="chip" id="srt-chip">없음</span>
           </div>
+          <button class="ai-cta" id="btn-ai-srt" type="button" data-ai-srt-open title="노래 파일만 있으면 AI가 가사를 듣고 자막(SRT)을 만들어 줘요">
+            <span class="ai-cta-ico" aria-hidden="true">✨</span>
+            <span class="ai-cta-txt"><b>AI로 SRT 만들기</b><small>노래만 있으면 AI가 가사·자막을 만들어 줘요</small></span>
+            <span class="ai-cta-go" aria-hidden="true">열기 →</span>
+          </button>
           <div class="file-row">
             <label class="file-btn">📄 SRT 1개 <small>한 줄 한국어 + 한 줄 영어</small>
               <input type="file" id="srt-one" accept=".srt,.txt,text/plain" hidden>
@@ -602,14 +607,60 @@
   </div>
 </div>
 
+<!-- ================= ✨ AI로 SRT 만들기 ================= -->
+<div class="modal ai-modal" id="ai-srt-modal" aria-hidden="true" role="dialog" aria-label="✨ AI로 SRT 만들기">
+  <div class="modal-card ai-card">
+    <div class="modal-head">
+      <h3>✨ AI로 SRT 만들기</h3>
+      <button class="modal-x" id="ai-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body ai-body">
+      <div class="ai-copied" id="ai-copied">아래 프롬프트를 복사해서 AI 스튜디오에 붙여넣으세요</div>
+
+      <section class="ai-step">
+        <div class="ai-step-head"><b>①</b><span>프롬프트 복사</span></div>
+        <div class="ai-copy-row">
+          <button class="btn mini strong" id="ai-copy" type="button">📋 프롬프트 복사</button>
+          <details class="ai-prompt-more">
+            <summary>프롬프트 내용 보기</summary>
+            <pre id="ai-prompt"></pre>
+          </details>
+        </div>
+      </section>
+
+      <section class="ai-step">
+        <div class="ai-step-head"><b>②</b><span>AI 스튜디오에서 노래 올리고 실행</span></div>
+        <a class="btn primary ai-studio-btn" id="ai-studio" href="https://aistudio.google.com/prompts/new_chat" target="_blank" rel="noopener">🚀 Google AI Studio 열기</a>
+        <div class="field-note">구글 로그인(본인 계정) 후 <b>＋</b> 버튼으로 <b>노래 파일(MP3)</b>을 올리고, 복사한 프롬프트를 붙여넣어 실행하세요. 가사 글이 있으면 프롬프트 아래에 같이 붙여넣으면 더 정확해져요.</div>
+      </section>
+
+      <section class="ai-step">
+        <div class="ai-step-head"><b>③</b><span>결과를 붙여넣고 적용</span></div>
+        <label class="mini-label">📋 여기에 AI가 만든 SRT 붙여넣기
+          <textarea id="ai-text" rows="5" spellcheck="false" placeholder="1&#10;00:00:12,300 --&gt; 00:00:16,800&#10;첫 번째 가사&#10;First lyric line"></textarea>
+        </label>
+        <div class="ai-parse" id="ai-parse"></div>
+        <div class="ai-apply-row">
+          <button class="btn primary" id="ai-apply" type="button">✨ 붙여넣고 바로 적용</button>
+          <label class="btn ghost ai-file-btn">📂 .srt 파일 올리기
+            <input type="file" id="ai-file" accept=".srt,.txt,text/plain" hidden>
+          </label>
+        </div>
+        <div class="ai-target" id="ai-target"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
 <div class="toast-wrap" id="toast-wrap"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261201a"></script>
-<script src="js/audio.js?v=20261201a"></script>
-<script src="js/lyrics.js?v=20261201a"></script>
-<script src="js/render.js?v=20261201a"></script>
-<script src="js/timeline.js?v=20261201a"></script>
-<script src="js/app.js?v=20261201a"></script>
+<script src="js/core.js?v=20261201c"></script>
+<script src="js/audio.js?v=20261201c"></script>
+<script src="js/lyrics.js?v=20261201c"></script>
+<script src="js/render.js?v=20261201c"></script>
+<script src="js/timeline.js?v=20261201c"></script>
+<script src="js/ai-srt.js?v=20261201c"></script>
+<script src="js/app.js?v=20261201c"></script>
 </body>
 </html>
