@@ -237,7 +237,17 @@
       const us = Math.max(1, v.s);                       // "꽉 채우기" never shows gaps
       const s = Math.max(W / img.width, H / img.height) * zoom * us;
       const iw = img.width * s, ih = img.height * s;
-      ctx.drawImage(img, (W - iw) / 2 + ox + drift * W, (H - ih) / 2 + oy - Math.abs(drift) * H * 0.25, iw, ih);
+      /* The slow Ken Burns drift pans *inside* the photo's own overscan instead
+         of sliding the photo across the frame. A photo that exactly fills the
+         frame (a 16:9 photo in a 16:9 video) has no overscan, so it simply
+         stays put; a larger one drifts as far as its edges allow. Panning by a
+         fixed share of the frame used to push the photo off the frame and left
+         a black band on the right/bottom for the first half of every video. */
+      const slackX = Math.max(0, (iw - W) / 2), slackY = Math.max(0, (ih - H) / 2);
+      const minX = Math.min(0, W - iw), minY = Math.min(0, H - ih);
+      const px = S.clamp((W - iw) / 2 + ox + drift * 2 * slackX, minX, 0);
+      const py = S.clamp((H - ih) / 2 + oy - drift * 1.2 * slackY, minY, 0);
+      ctx.drawImage(img, px, py, iw, ih);
     }
     return true;
   }
@@ -397,47 +407,51 @@
     const stepX = areaW / (N - 1);
 
     ctx.save();
-    ctx.globalAlpha = st.eq.opacity;
+    try {
+      ctx.globalAlpha = st.eq.opacity;
 
-    // soft ribbon fill between the mirrored curves
-    ctx.beginPath();
-    for (let i = 0; i < N; i++) {
-      const x = x0 + stepX * i;
-      const y = baseY - pts[i] * amp;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    for (let i = N - 1; i >= 0; i--) {
-      ctx.lineTo(x0 + stepX * i, baseY + pts[i] * amp);
-    }
-    ctx.closePath();
-    const grad = grad('eqw' + W + '|' + x0 + '|' + areaW + '|' + color, () => {
-      const gg = ctx.createLinearGradient(x0, 0, x0 + areaW, 0);
-      gg.addColorStop(0, hexA(color, 0));
-      gg.addColorStop(0.18, hexA(color, 0.26));
-      gg.addColorStop(0.82, hexA(color, 0.26));
-      gg.addColorStop(1, hexA(color, 0));
-      return gg;
-    });
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // crisp mirrored strokes
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(1.6, W * 0.0015);
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = hexA(color, 0.45);
-    ctx.shadowBlur = 16;
-    for (const dir of [-1, 1]) {
+      // soft ribbon fill between the mirrored curves
       ctx.beginPath();
       for (let i = 0; i < N; i++) {
         const x = x0 + stepX * i;
-        const y = baseY + dir * pts[i] * amp;
+        const y = baseY - pts[i] * amp;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.globalAlpha = st.eq.opacity * (dir === -1 ? 0.95 : 0.55);
-      ctx.stroke();
+      for (let i = N - 1; i >= 0; i--) {
+        ctx.lineTo(x0 + stepX * i, baseY + pts[i] * amp);
+      }
+      ctx.closePath();
+      // NOTE: the local name must not shadow the cached-gradient helper grad()
+      const ribbon = grad('eqw' + W + '|' + x0 + '|' + areaW + '|' + color, () => {
+        const gg = ctx.createLinearGradient(x0, 0, x0 + areaW, 0);
+        gg.addColorStop(0, hexA(color, 0));
+        gg.addColorStop(0.18, hexA(color, 0.26));
+        gg.addColorStop(0.82, hexA(color, 0.26));
+        gg.addColorStop(1, hexA(color, 0));
+        return gg;
+      });
+      ctx.fillStyle = ribbon;
+      ctx.fill();
+
+      // crisp mirrored strokes
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.6, W * 0.0015);
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = hexA(color, 0.45);
+      ctx.shadowBlur = 16;
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = x0 + stepX * i;
+          const y = baseY + dir * pts[i] * amp;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.globalAlpha = st.eq.opacity * (dir === -1 ? 0.95 : 0.55);
+        ctx.stroke();
+      }
+    } finally {
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   function drawEqRing(t) {
@@ -893,18 +907,38 @@
   /* ------------------------------------------------------------
      frame
      ------------------------------------------------------------ */
+  /* A layer that throws must not take the rest of the frame with it (a broken
+     equalizer used to wipe out the title, credits and lyrics too). Each layer is
+     isolated: the error is reported once and the remaining layers still draw. */
+  const layerErrs = new Set();
+  function layer(name, fn) {
+    try {
+      fn();
+    } catch (e) {
+      if (!layerErrs.has(name)) {
+        layerErrs.add(name);
+        console.error('[render] ' + name + ' failed', e);
+      }
+    }
+  }
+  R.layerErrors = () => Array.from(layerErrs);
+  R.clearLayerErrors = () => layerErrs.clear();
+
   R.draw = function (t, opts) {
     if (!ctx) return;
     const st = S.state;
     const act = S.trackAt(t);
     ctx.save();
-    ctx.clearRect(0, 0, W, H);
-    drawBackground(t, act);
-    if (st.eq.style !== 'off') drawEqualizer(t);
-    drawTitle(t, act);
-    drawCredits();
-    drawLyrics(t, act);
-    ctx.restore();
+    try {
+      ctx.clearRect(0, 0, W, H);
+      layer('background', () => drawBackground(t, act));
+      if (st.eq.style !== 'off') layer('equalizer', () => drawEqualizer(t));
+      layer('title', () => drawTitle(t, act));
+      layer('credits', () => drawCredits());
+      layer('lyrics', () => drawLyrics(t, act));
+    } finally {
+      ctx.restore();
+    }
   };
 
   R.frameDataURL = function () { return cv.toDataURL('image/png'); };

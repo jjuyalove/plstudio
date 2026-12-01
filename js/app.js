@@ -171,6 +171,9 @@
     if (st.aspect === a) return;
     st.aspect = a;
     S.Renderer.resize();
+    // the pan/zoom limits depend on the frame's shape — pull a leftover offset
+    // back inside the new frame instead of drawing the photo past its edge
+    setBgView({ scale: st.bg.scale || 1, x: st.bg.x || 0, y: st.bg.y || 0 }, { draw: false });
     applyAspectUI();
     refreshAll();
     // in ⛶ 크게보기, 16:9 on a portrait phone turns itself; 9:16 stays upright
@@ -1066,19 +1069,43 @@
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
-      img.onload = () => resolve({ id: S.uid(), name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
+      const done = () => resolve({ id: S.uid(), name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
+      img.onload = () => {
+        // decode() makes sure the pixels are ready before the first draw —
+        // otherwise a big photo can paint as an empty frame for a moment
+        if (img.decode) img.decode().then(done, done);
+        else done();
+      };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode')); };
       img.src = url;
     });
   }
 
+  /** the preview always shows the playhead's track, so applying a photo to the
+      selected track also moves the playhead there — otherwise the new photo is
+      stored (and marked as active) while the frame does not change at all */
+  function focusTrack(tr) {
+    if (!tr) return;
+    const act = S.trackAt(st.time || 0);
+    if (act && act.track && act.track.id === tr.id) return;
+    const idx = S.trackIndex(tr.id);
+    if (idx < 0) return;
+    const start = (S.tl.starts && S.tl.starts[idx]) || 0;
+    seek(Math.min(Math.max(0, S.tl.total - 0.05), start + 0.05));
+  }
+
   function applyBgImage(id) {
+    const prevId = effBgId();
     if (st.bg.target === 'track') {
       const tr = S.activeTrack();
       if (tr) tr.bgImageId = id;
+      focusTrack(tr);
     } else {
       st.bg.imageId = id;
     }
+    // a photo always starts at 100% and centred: a zoom/pan that was set for the
+    // previous photo would crop the new one into a corner
+    if (prevId !== id) resetBgView(true);
     renderBgGrid();
     S.Timeline.render();
     syncBgView();
@@ -1977,6 +2004,8 @@
       st.bg.target = 'global';
       st.bg.fit = 'cover';
       st.bg.dim = 0.28;
+      // a zoom & pan saved from an earlier session belongs to a photo that is gone
+      st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;
       st.eq.style = 'center'; st.eq.color = '#ffffff'; st.eq.opacity = 0.9; st.eq.y = 0.5;
       st.lyrics.anim = 'scroll'; st.lyrics.koColor = '#ffffff'; st.lyrics.enColor = '#ffd76a';
       st.lyrics.size = 46; st.lyrics.y = 0.74;
