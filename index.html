@@ -69,6 +69,7 @@
       </div>
       <div class="stage-badge" id="stage-badge">16:9 · 1920×1080</div>
       <button class="stage-expand" id="stage-expand" type="button" title="미리보기 크게 보기 (전체 화면)" aria-label="미리보기 크게 보기"><span class="exp-ico">⛶</span><em>크게보기</em></button>
+      <button class="stage-title-btn" id="stage-title-edit" type="button" title="영상에 나올 제목을 직접 쓰기 (미리보기의 제목을 눌러도 열려요)" aria-label="영상 제목 직접 쓰기"><span class="st-ico">✍️</span><em>제목 쓰기</em></button>
       <button class="stage-reset" id="stage-bg-reset" type="button" title="배경 확대·위치를 처음으로" hidden>↺ 배경 원래대로</button>
       <!-- floating bar of ⛶ 크게보기. It lives inside the stage, so it turns with it
            and reads upright when the phone is held sideways. -->
@@ -97,7 +98,7 @@
         <input type="range" id="volume" min="0" max="1" step="0.01" value="0.9" aria-label="볼륨">
       </div>
     </div>
-    <div class="stage-hint">Space 재생/일시정지 · ← → 5초 이동 · 미리보기에서 <b>두 손가락으로 확대</b>·<b>끌어서 이동</b> (PC는 마우스 휠·드래그) · <b>⛶ 크게보기</b>로 미리보기만 크게</div>
+    <div class="stage-hint">Space 재생/일시정지 · ← → 5초 이동 · 미리보기에서 <b>두 손가락으로 확대</b>·<b>끌어서 이동</b> (PC는 마우스 휠·드래그) · <b>제목을 눌러 직접 쓰기</b> · <b>⛶ 크게보기</b>로 미리보기만 크게</div>
   </section>
 
   <!-- ================= INSPECTOR ================= -->
@@ -107,7 +108,7 @@
       <button class="tab" data-tab="bg">🖼️<span>배경</span></button>
       <button class="tab" data-tab="eq">📊<span>이퀄</span></button>
       <button class="tab" data-tab="lyrics">💬<span>가사·SRT</span></button>
-      <button class="tab" data-tab="title">✍️<span>타이틀</span></button>
+      <button class="tab" data-tab="title">✍️<span>제목</span></button>
     </nav>
 
     <div class="panels">
@@ -405,23 +406,27 @@
       <!-- ---------- TITLE ---------- -->
       <section class="panel" data-panel="title">
         <div class="panel-head">
-          <h2>✍️ 타이틀 · 크레딧</h2>
+          <h2>✍️ 제목 · 타이틀</h2>
           <span class="chip">내 채널 스타일</span>
         </div>
 
         <div class="field">
-          <div class="field-head"><label for="title-main">메인 타이틀</label></div>
-          <textarea id="title-main" rows="2" placeholder="AUTUMN&#10;PLAYLIST"></textarea>
-          <div class="field-note">줄바꿈으로 두 줄 타이틀을 만들 수 있어요.</div>
+          <div class="field-head"><label for="title-main">영상 제목 (직접 입력)</label><output id="title-main-state">곡 이름 자동</output></div>
+          <textarea id="title-main" rows="2" placeholder="예) 가을 저녁, 호숫가 플레이리스트&#10;(비우면 곡 이름이 자동으로 나와요)"></textarea>
+          <div class="field-note">여기 쓴 제목이 미리보기와 저장한 영상에 그대로 나와요. 줄바꿈으로 두 줄 제목도 됩니다. <b>비우면 곡 이름</b>이 자동으로 들어가요.</div>
+          <div class="quick-title-row">
+            <button class="btn mini" id="title-use-first" type="button">첫 곡 이름 넣기</button>
+            <button class="btn mini" id="title-use-auto" type="button">비우고 곡 이름 자동</button>
+          </div>
         </div>
         <div class="field">
-          <div class="field-head"><label for="title-sub">서브 타이틀</label></div>
+          <div class="field-head"><label for="title-sub">부제 (작은 글씨)</label></div>
           <input type="text" id="title-sub" placeholder="예: 가을 감성 플레이리스트">
         </div>
 
         <label class="switch-row">
-          <span>지금 재생 중인 곡 표시</span>
-          <input type="checkbox" id="now-playing-toggle" checked>
+          <span>지금 재생 중인 곡 이름 표시 <small class="switch-note">(곡 파일 이름이 나와요)</small></span>
+          <input type="checkbox" id="now-playing-toggle">
           <span class="sw"></span>
         </label>
 
@@ -461,7 +466,7 @@
             <button class="btn mini strong" id="btn-preset-save">저장</button>
           </div>
           <div class="preset-list" id="preset-list"></div>
-          <div class="field-note">타이틀·크레딧·폰트·색을 저장해 두면 다음 플리에 그대로 불러 쓸 수 있어요.</div>
+          <div class="field-note">글꼴·색·크기·위치·크레딧만 저장돼요. 제목 글자는 영상마다 따로 쓰세요.</div>
         </div>
       </section>
     </div>
@@ -551,6 +556,37 @@
     </div>
     <div class="modal-foot">
       <button class="btn ghost danger" id="prog-cancel">중단</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= QUICK TITLE EDITOR ================= -->
+<div class="modal title-modal" id="title-modal" aria-hidden="true" role="dialog" aria-label="영상 제목 직접 쓰기">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>✍️ 영상에 나올 제목</h3>
+      <button class="modal-x" id="title-modal-x" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <div class="field-head">
+          <label for="q-title-main">메인 제목</label>
+          <span class="chip" id="q-title-state">곡 이름 자동</span>
+        </div>
+        <textarea id="q-title-main" rows="2" placeholder="예) 가을 저녁, 호숫가 플레이리스트"></textarea>
+        <div class="field-note">쓰는 즉시 미리보기에 바로 반영돼요. <b>비우면 곡 이름</b>이 자동으로 나옵니다.</div>
+      </div>
+      <div class="field">
+        <div class="field-head"><label for="q-title-sub">부제 (작은 글씨)</label></div>
+        <input type="text" id="q-title-sub" placeholder="예) 가을 감성 · 2곡">
+      </div>
+      <div class="quick-title-row">
+        <button class="btn mini" id="q-title-first" type="button">첫 곡 이름 넣기</button>
+        <button class="btn mini" id="q-title-auto" type="button">비우고 곡 이름 자동</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn primary" id="title-modal-close">확인</button>
     </div>
   </div>
 </div>

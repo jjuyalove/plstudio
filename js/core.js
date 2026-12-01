@@ -27,7 +27,7 @@
       title: {
         main: 'AUTUMN\nPLAYLIST',
         sub: '',
-        nowPlaying: true,
+        nowPlaying: false,
         credits: [
           'Artist | Bella Daisy',
           'Lyrics | jjuya (Original Lyrics)',

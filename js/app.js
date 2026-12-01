@@ -40,6 +40,7 @@
     bindEq();
     bindLyrics();
     bindTitle();
+    bindTitleEditor();
     bindExport();
     bindKeyboard();
     bindDragDrop();
@@ -650,7 +651,7 @@
       row.innerHTML = `
         <div class="tr-index">${i + 1}</div>
         <div class="tr-main">
-          <input class="tr-title" value="${escapeAttr(tr.displayTitle || tr.title)}" spellcheck="false">
+          <input class="tr-title" value="${escapeAttr(tr.displayTitle || tr.title)}" spellcheck="false" title="곡 제목 — 타임스탬프·지금 재생 표시에 쓰여요. 비우면 파일 이름" aria-label="${escapeAttr((i + 1) + '번 곡 제목')}">
           <div class="tr-meta">
             <span>${S.fmtClock(tr.duration)}</span>
             <span class="dot"></span>
@@ -1010,6 +1011,38 @@
       if (ev.target.closest('button, .stage-empty')) return;
       resetBgView(true);
     });
+
+    /* a simple tap on the title text in the preview opens the title sheet —
+       the most direct way to "write my own title". Drags/pinches are ignored. */
+    let tap = null;
+    stage.addEventListener('pointerdown', (ev) => {
+      tap = (ev.pointerType === 'mouse' && ev.button > 0)
+        ? null
+        : { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now() };
+    });
+    stage.addEventListener('pointerup', (ev) => {
+      const t0 = tap; tap = null;
+      if (!t0 || t0.id !== ev.pointerId) return;
+      if (Math.hypot(ev.clientX - t0.x, ev.clientY - t0.y) > 8) return;
+      if (performance.now() - t0.t > 600) return;
+      if (ev.target.closest('button, a, input, textarea, select, .stage-empty, .stage-fs-bar')) return;
+      if (stage.classList.contains('landscape-rotated')) return;
+      if (hitTitle(ev.clientX, ev.clientY)) openTitleEditor();
+    });
+    stage.addEventListener('pointercancel', () => { tap = null; });
+  }
+
+  /** is this screen point on the title block that is drawn in the video? */
+  function hitTitle(cx, cy) {
+    const rect = S.Renderer.titleRect;
+    const cv = document.getElementById('preview');
+    if (!rect || !cv) return false;
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const x = ((cx - r.left) / r.width) * (S.Renderer.W || 1920);
+    const y = ((cy - r.top) / r.height) * (S.Renderer.H || 1080);
+    const pad = 20;
+    return x >= rect.x0 - pad && x <= rect.x1 + pad && y >= rect.y0 - pad && y <= rect.y1 + pad;
   }
 
   async function addBgFiles(files) {
@@ -1584,9 +1617,117 @@
   /* ============================================================
      title & credits
      ============================================================ */
+  /* The title box the user sees (preview overlay, ✍️ 제목 쓰기 sheet and the
+     제목 tab) all write through here, so they can never disagree. */
+  function setTitleMain(value) {
+    st.title.main = String(value == null ? '' : value);
+    const a = document.getElementById('title-main');
+    const b = document.getElementById('q-title-main');
+    if (a && a.value !== st.title.main) a.value = st.title.main;
+    if (b && b.value !== st.title.main) b.value = st.title.main;
+    syncTitleState();
+    draw();
+    S.saveLookSoon();
+  }
+
+  function setTitleSub(value) {
+    st.title.sub = String(value == null ? '' : value);
+    const a = document.getElementById('title-sub');
+    const b = document.getElementById('q-title-sub');
+    if (a && a.value !== st.title.sub) a.value = st.title.sub;
+    if (b && b.value !== st.title.sub) b.value = st.title.sub;
+    draw();
+    S.saveLookSoon();
+  }
+
+  /** “직접 쓴 제목” / “곡 이름 자동” chip next to the title fields */
+  function syncTitleState() {
+    const typed = String(st.title.main || '').trim().length > 0;
+    const label = typed ? '직접 쓴 제목' : '곡 이름 자동';
+    const a = document.getElementById('title-main-state');
+    if (a) a.textContent = label;
+    const b = document.getElementById('q-title-state');
+    if (b) b.textContent = label;
+    const autoBtn = document.getElementById('title-use-auto');
+    if (autoBtn) autoBtn.disabled = !typed;
+    const autoBtn2 = document.getElementById('q-title-auto');
+    if (autoBtn2) autoBtn2.disabled = !typed;
+  }
+
+  function firstTrackName() {
+    const tr = st.tracks[0];
+    return tr ? (tr.displayTitle || tr.title || '') : '';
+  }
+
+  function openTitleEditor() {
+    const m = document.getElementById('title-modal');
+    if (!m) return;
+    const b = document.getElementById('q-title-main');
+    if (b) b.value = st.title.main || '';
+    const s = document.getElementById('q-title-sub');
+    if (s) s.value = st.title.sub || '';
+    syncTitleState();
+    m.classList.add('is-open');
+    m.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { if (b) b.focus(); }, 40);
+  }
+
+  function closeTitleEditor() {
+    const m = document.getElementById('title-modal');
+    if (!m) return;
+    m.classList.remove('is-open');
+    m.setAttribute('aria-hidden', 'true');
+  }
+
+  function bindTitleEditor() {
+    const m = document.getElementById('title-modal');
+    if (!m) return;
+    document.getElementById('stage-title-edit').addEventListener('click', openTitleEditor);
+    document.getElementById('title-modal-x').addEventListener('click', closeTitleEditor);
+    document.getElementById('title-modal-close').addEventListener('click', closeTitleEditor);
+    m.addEventListener('click', (e) => { if (e.target === m) closeTitleEditor(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && m.classList.contains('is-open')) { closeTitleEditor(); }
+    });
+
+    const qMain = document.getElementById('q-title-main');
+    qMain.addEventListener('input', () => {
+      st.title.main = qMain.value;
+      const a = document.getElementById('title-main');
+      if (a) a.value = qMain.value;
+      syncTitleState(); draw(); S.saveLookSoon();
+    });
+    const qSub = document.getElementById('q-title-sub');
+    qSub.addEventListener('input', () => {
+      st.title.sub = qSub.value;
+      const a = document.getElementById('title-sub');
+      if (a) a.value = qSub.value;
+      draw(); S.saveLookSoon();
+    });
+    // ⏎ in the one-line subtitle field closes the sheet instead of doing nothing
+    qSub.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeTitleEditor(); } });
+
+    const useFirst = (e) => {
+      e.preventDefault();
+      const name = firstTrackName();
+      if (!name) return S.toast('먼저 음악을 추가해 주세요', 'err');
+      setTitleMain(name);
+      S.toast(`제목을 "${name}"(으)로 넣었어요. 고쳐 써도 돼요`, 'ok');
+    };
+    const useAuto = (e) => {
+      e.preventDefault();
+      setTitleMain('');
+      S.toast('제목을 비웠어요 — 곡 이름이 자동으로 나옵니다', 'ok');
+    };
+    document.getElementById('q-title-first').addEventListener('click', useFirst);
+    document.getElementById('title-use-first').addEventListener('click', useFirst);
+    document.getElementById('q-title-auto').addEventListener('click', useAuto);
+    document.getElementById('title-use-auto').addEventListener('click', useAuto);
+  }
+
   function bindTitle() {
     const main = document.getElementById('title-main');
-    main.addEventListener('input', () => { st.title.main = main.value; draw(); S.saveLookSoon(); });
+    main.addEventListener('input', () => { st.title.main = main.value; syncTitleState(); draw(); S.saveLookSoon(); });
     const sub = document.getElementById('title-sub');
     sub.addEventListener('input', () => { st.title.sub = sub.value; draw(); S.saveLookSoon(); });
     const np = document.getElementById('now-playing-toggle');
@@ -1656,7 +1797,12 @@
   }
 
   function applyTitlePreset(p) {
+    // presets carry the look (font, colour, size, position, credits) — the
+    // text the user typed for THIS video stays as it is
+    const keepMain = st.title.main, keepSub = st.title.sub;
     st.title = Object.assign({}, st.title, JSON.parse(JSON.stringify(p.title)));
+    st.title.main = keepMain;
+    st.title.sub = keepSub;
     if (!Array.isArray(st.title.credits)) st.title.credits = ['', '', '', ''];
     syncControls(); draw(); S.saveLookSoon();
     S.toast(`"${p.name}" 스타일을 불러왔어요`, 'ok');
@@ -1718,8 +1864,15 @@
     }
     syncKaraokeField();
     // title
-    document.getElementById('title-main').value = st.title.main;
-    document.getElementById('title-sub').value = st.title.sub || '';
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && el !== document.activeElement) el.value = v == null ? '' : v;
+    };
+    setVal('title-main', st.title.main);
+    setVal('q-title-main', st.title.main);
+    setVal('title-sub', st.title.sub);
+    setVal('q-title-sub', st.title.sub);
+    syncTitleState();
     document.getElementById('now-playing-toggle').checked = !!st.title.nowPlaying;
     S.$$('.credit-input').forEach((inp) => { inp.value = st.title.credits[+inp.dataset.credit] || ''; });
     document.getElementById('title-font').value = st.title.font;
@@ -1822,8 +1975,13 @@
       st.eq.style = 'center'; st.eq.color = '#ffffff'; st.eq.opacity = 0.9; st.eq.y = 0.5;
       st.lyrics.anim = 'scroll'; st.lyrics.koColor = '#ffffff'; st.lyrics.enColor = '#ffd76a';
       st.lyrics.size = 46; st.lyrics.y = 0.74;
-      st.title.main = 'AUTUMN\nPLAYLIST';
-      st.title.sub = '가을 저녁, 호숫가 플레이리스트';
+      // never throw away a title the user wrote themselves
+      const typed = String(st.title.main || '').trim();
+      const untouched = !typed || /^AUTUMN\s+PLAYLIST$/i.test(typed.replace(/\s+/g, ' ').trim());
+      if (untouched) {
+        st.title.main = 'AUTUMN\nPLAYLIST';
+        st.title.sub = '가을 저녁, 호숫가 플레이리스트';
+      }
       st.time = 0;
       refreshAll(); draw();
       S.toast('샘플 플리 준비 완료! 재생을 눌러 보세요 🎧', 'ok');
@@ -1889,6 +2047,16 @@
     window.addEventListener('beforeunload', (e) => {
       if (exporting) { e.preventDefault(); e.returnValue = ''; }
     });
+  }
+
+  /** file name piece made from the title the user typed (falls back to song name) */
+  function titleSlug() {
+    const ti = st.title || {};
+    const line = String(ti.main || '').split('\n').map((s) => s.trim()).find(Boolean);
+    const tr = st.tracks[0];
+    const base = line || (tr ? (tr.displayTitle || tr.title) : '') || '';
+    const s = base.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return s ? '-' + s : '';
   }
 
   function exportRange() {
@@ -2288,7 +2456,7 @@
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
     if (!blob || blob.size < 1024) throw new Error('빈 MP4 파일이 만들어졌어요');
     const slug = exportScope === 'track' ? '-' + String((S.activeTrack() || {}).title || 'track').replace(/[^\w가-힣]+/g, '-').slice(0, 24) : '';
-    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${slug}.mp4`;
+    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${titleSlug()}${slug}.mp4`;
     return { blob, filename };
   }
 
@@ -2388,7 +2556,7 @@
     }
 
     const slug = exportScope === 'track' ? '-' + (S.activeTrack()?.title || 'track').replace(/[^\w가-힣]+/g, '-').slice(0, 24) : '';
-    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${slug}.${chosen.ext}`;
+    const filename = `suno-playlist-${st.aspect === '9:16' ? '9x16' : '16x9'}${titleSlug()}${slug}.${chosen.ext}`;
 
     exporting = {
       mode: 'rec',

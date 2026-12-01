@@ -516,13 +516,26 @@
   /* ------------------------------------------------------------
      title & credits
      ------------------------------------------------------------ */
+  /** what the video shows as its title: the text the user typed, or the song
+      name when that field is left blank (blank = "곡 이름 자동"). */
+  R.titleText = function (act) {
+    const ti = S.state.title || {};
+    const raw = String(ti.main == null ? '' : ti.main);
+    if (raw.trim()) return { text: raw, auto: false };
+    const tr = (act && act.track) ? act.track : (S.activeTrack ? S.activeTrack() : null);
+    const name = tr ? String(tr.displayTitle || tr.title || '').trim() : '';
+    return { text: name || 'PLAYLIST', auto: true };
+  };
+
   function drawTitle(t, act) {
     const st = S.state, ti = st.title;
     const k = K();
     const size = ti.size * k;
     const color = ti.color || '#ffffff';
     const font = S.FONTS[ti.font] || S.FONTS.montserrat;
-    const lines = String(ti.main || '').split('\n').map((s) => s.trim()).filter((s) => s.length);
+    const tt = R.titleText(act);
+    const lines = tt.text.split('\n').map((s) => s.trim()).filter((s) => s.length);
+    if (!lines.length) lines.push('PLAYLIST');
     const sub = String(ti.sub || '').trim();
 
     let y;
@@ -531,6 +544,14 @@
     else y = H * (lines.length > 1 ? 0.145 : 0.175);
 
     const lh = size * 1.14;
+    // bounds of everything the title block paints (logical px) — the preview
+    // uses it so a tap on the title opens the title editor
+    let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+    const grow = (x, w, top, bot) => {
+      bx0 = Math.min(bx0, x - w / 2); bx1 = Math.max(bx1, x + w / 2);
+      by0 = Math.min(by0, top); by1 = Math.max(by1, bot);
+    };
+
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -539,18 +560,26 @@
 
     lines.forEach((line, i) => {
       let fs = size;
-      setFont(fs, ti.font, font.weight);
-      // shrink to fit width
+      // letter spacing shrinks with the font, so measure with the spacing the
+      // line will actually use — otherwise a long title overflows the frame
+      const applyFont = (f) => {
+        setFont(f, ti.font, font.weight);
+        try { ctx.letterSpacing = `${Math.round(f * 0.17)}px`; } catch (e) { /* older browsers */ }
+      };
       const maxW = W * 0.86;
+      applyFont(fs);
       let m = ctx.measureText(line).width;
-      if (m > maxW) {
-        fs = Math.floor(fs * (maxW / m));
-        setFont(fs, ti.font, font.weight);
+      for (let pass = 0; m > maxW && pass < 2; pass++) {
+        fs = Math.max(8, Math.floor(fs * (maxW / m) * 0.995));
+        applyFont(fs);
+        m = ctx.measureText(line).width;
       }
+      const ly = y + i * lh;
+      grow(W / 2, m, ly - fs * 0.62, ly + fs * 0.62);
       ctx.shadowColor = 'rgba(0,0,0,.34)';
       ctx.shadowBlur = fs * 0.22;
       ctx.shadowOffsetY = fs * 0.03;
-      ctx.fillText(line, W / 2, y + i * lh);
+      ctx.fillText(line, W / 2, ly);
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
     });
@@ -561,6 +590,8 @@
     if (sub) {
       const ss = size * 0.26;
       setFont(ss, ti.font, 400);
+      const sm = ctx.measureText(sub).width;
+      grow(W / 2, sm, afterY - ss * 0.7, afterY + ss * 0.7);
       ctx.globalAlpha = 0.86;
       ctx.fillText(sub, W / 2, afterY);
       ctx.globalAlpha = 1;
@@ -569,22 +600,28 @@
 
     if (ti.nowPlaying && act && act.track && S.tl.total > 0) {
       const name = act.track.displayTitle || act.track.title;
-      const ss = size * (st.aspect === '9:16' ? 0.32 : 0.28);
-      setFont(ss, ti.font, 400);
-      ctx.globalAlpha = 0.9;
-      try { ctx.letterSpacing = `${Math.round(ss * 0.12)}px`; } catch (e) { /* ignore */ }
-      // little dot + title
-      const txt = name;
-      const tw = ctx.measureText(txt).width;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(W / 2 - tw / 2 - ss * 0.75, afterY, ss * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillText(txt, W / 2, afterY);
-      try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
-      ctx.globalAlpha = 1;
+      // don't print the song name twice when the title already is that name
+      const dup = String(name).trim() === tt.text.trim();
+      if (!dup) {
+        const ss = size * (st.aspect === '9:16' ? 0.32 : 0.28);
+        setFont(ss, ti.font, 400);
+        ctx.globalAlpha = 0.9;
+        try { ctx.letterSpacing = `${Math.round(ss * 0.12)}px`; } catch (e) { /* ignore */ }
+        // little dot + title
+        const txt = name;
+        const tw = ctx.measureText(txt).width;
+        grow(W / 2, tw + ss * 1.7, afterY - ss * 0.75, afterY + ss * 0.75);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(W / 2 - tw / 2 - ss * 0.75, afterY, ss * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(txt, W / 2, afterY);
+        try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+        ctx.globalAlpha = 1;
+      }
     }
     ctx.restore();
+    R.titleRect = (bx0 < bx1) ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
   }
 
   function drawCredits() {
