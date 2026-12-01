@@ -12,6 +12,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="styles.css?v=20261201a" />
+<style>
+  /* 👵 시니어용 바로가기 — 어르신이 큰 버튼만 눌러 쓰는 쉬운 화면으로 */
+  .top-actions .btn.senior-entry{background:linear-gradient(145deg,#b06408,#8a4c06);border:1px solid rgba(255,214,140,.55);color:#fff;font-weight:700}
+  .top-actions .btn.senior-entry:hover{background:linear-gradient(145deg,#c4710f,#9c5707);color:#fff}
+  .top-actions .btn.senior-entry em{display:inline}
+  .top-actions .btn.senior-entry .senior-ico{font-size:15px;line-height:1}
+  @media (max-width:520px){.top-actions .btn.senior-entry{padding:7px 9px}}
+</style>
 </head>
 <body>
 
@@ -34,6 +42,9 @@
   </div>
 
   <div class="top-actions">
+    <a class="btn senior-entry" href="senior.html" title="어르신도 큰 버튼만 누르면 되는 쉬운 화면으로 이동" aria-label="시니어용 쉬운 화면으로 이동">
+      <span class="senior-ico">👵</span><em>시니어용</em>
+    </a>
     <button class="btn ghost theme-btn" id="btn-theme" title="라이트 / 다크 테마 바꾸기" aria-label="테마 바꾸기" aria-pressed="false">
       <span class="ico">☀️</span><em>라이트</em>
     </button>

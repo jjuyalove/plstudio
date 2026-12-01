@@ -1,0 +1,409 @@
+/* ============================================================
+   senior.css — 👵 쉬운 플리 만들기 (시니어용 큰 버튼 화면)
+   한 화면: 위 미리보기 + 아래 1~4단계 탭/조작부 + 늘 보이는 실행 줄
+   ============================================================ */
+
+:root{
+  --bg:#f7f5ef;
+  --panel:#ffffff;
+  --ink:#14130e;
+  --muted:#57534a;
+  --line:#dcd7c8;
+  --line-2:#c3bcaa;
+  --primary:#1652b8;
+  --primary-dark:#12439a;
+  --primary-text:#0e3a86;
+  --primary-soft:#e9effb;
+  --warn:#b3261e;
+  --ok:#0f7a3d;
+  --stage:#0b0d12;
+  --shadow:0 2px 8px rgba(20,19,14,.08);
+}
+[data-theme="dark"]{
+  --bg:#111318;
+  --panel:#181b21;
+  --ink:#f2f3f5;
+  --muted:#b7bcc6;
+  --line:#343a45;
+  --line-2:#4a5260;
+  --primary:#5b9bff;
+  --primary-dark:#3f83ef;
+  --primary-text:#cfe0ff;
+  --primary-soft:#1b2840;
+  --warn:#ff8b80;
+  --ok:#5ed79a;
+  --stage:#05060a;
+  --shadow:0 2px 10px rgba(0,0,0,.4);
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+  font-size:17px;
+  line-height:1.45;
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+button{font-family:inherit}
+a{color:inherit;text-decoration:none}
+
+.sr-app{
+  height:100vh;
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+  max-width:520px;
+  margin:0 auto;
+  background:var(--bg);
+}
+
+/* ---------------- 머리 ---------------- */
+.sr-head{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:8px 12px;
+  min-height:50px;
+}
+.sr-brand{display:flex;align-items:center;gap:7px;min-width:0}
+.sr-logo{font-size:21px;line-height:1}
+.sr-brand-text{min-width:0}
+.sr-brand-text h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.3px;white-space:nowrap}
+.sr-brand-text p{margin:0;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.sr-tag{
+  flex:0 0 auto;
+  font-size:11px;font-weight:800;color:#fff;background:#a85f00;
+  border-radius:999px;padding:3px 8px;letter-spacing:.2px;
+}
+.sr-head-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sr-icon-btn{
+  width:44px;height:44px;border-radius:12px;border:2px solid var(--line);
+  background:var(--panel);color:var(--ink);font-size:18px;cursor:pointer;
+  display:grid;place-items:center;padding:0;
+}
+.sr-home{
+  display:inline-flex;align-items:center;gap:4px;
+  min-height:44px;padding:0 10px;border-radius:12px;
+  border:2px solid var(--line);background:var(--panel);
+  font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer;
+}
+.sr-home:active,.sr-icon-btn:active{transform:scale(.97)}
+
+/* ---------------- 몸통 ---------------- */
+.sr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+
+/* ---------------- 미리보기 ---------------- */
+.sr-preview-pane{flex:0 0 auto;padding:2px 10px 6px}
+.sr-stage{
+  position:relative;
+  height:clamp(150px, 25dvh, 290px);
+  display:flex;align-items:center;justify-content:center;
+  background:var(--stage);
+  border-radius:14px;
+  overflow:hidden;
+}
+.sr-shell{
+  position:relative;line-height:0;
+  box-shadow:0 6px 18px rgba(0,0,0,.35);
+  background:#000;
+}
+#sr-canvas{display:block;width:100%;height:100%}
+.sr-time{
+  position:absolute;left:8px;bottom:7px;
+  display:flex;align-items:center;gap:3px;
+  background:rgba(0,0,0,.62);color:#fff;
+  font-size:12px;font-weight:700;
+  padding:2px 8px;border-radius:999px;
+  font-variant-numeric:tabular-nums;
+}
+.sr-time i{font-style:normal;opacity:.6}
+.sr-hint{
+  position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
+  background:rgba(0,0,0,.62);color:#fff;
+  font-size:12.5px;font-weight:700;white-space:nowrap;
+  padding:4px 10px;border-radius:999px;
+}
+.sr-hint b{color:#ffd76a}
+
+/* ---------------- 일하는 곳 ---------------- */
+.sr-work{
+  flex:1 1 auto;min-height:0;
+  display:flex;flex-direction:column;
+  background:var(--panel);
+  border-radius:18px 18px 0 0;
+  box-shadow:0 -2px 14px rgba(20,19,14,.07);
+}
+
+/* 단계 탭 */
+.sr-steps{
+  flex:0 0 auto;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+  padding:8px 8px 4px;
+}
+.sr-stepbtn{
+  min-height:54px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  border-radius:14px;border:2px solid var(--line);background:var(--bg);
+  color:var(--ink);font-size:16px;font-weight:800;cursor:pointer;padding:2px;
+}
+.sr-stepbtn b{font-size:12px;font-weight:900;color:var(--muted);line-height:1}
+.sr-stepbtn.is-on{background:var(--primary);border-color:var(--primary);color:#fff}
+.sr-stepbtn.is-on b{color:#fff;opacity:.85}
+.sr-stepbtn:active{transform:scale(.97)}
+
+/* 조작부 */
+.sr-panel{
+  flex:1 1 auto;min-height:0;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:4px 10px 10px;
+}
+.sr-step{display:flex;flex-direction:column;gap:8px}
+.sr-step.is-off{display:none}
+.sr-field{display:flex;flex-direction:column;gap:5px}
+.sr-label{margin:0;font-size:15.5px;font-weight:800}
+/* 라벨과 버튼을 한 줄에 (세로 길이를 줄여 한 화면에 담기) */
+.sr-inline{flex-direction:row;align-items:center;gap:10px}
+.sr-inline>.sr-label{flex:0 0 auto;white-space:nowrap;font-size:14.5px}
+.sr-inline>.sr-grid2,.sr-inline>.sr-swatches{flex:1 1 auto;min-width:0}
+.sr-inline .sr-big{min-height:50px}
+.sr-inline .sr-pick-t{font-size:15px}
+.sr-inline .sr-pick-s{font-size:11px}
+.sr-help{margin:0;font-size:13.5px;color:var(--muted);line-height:1.4}
+.sr-help b{color:var(--primary-text)}
+
+/* ---------------- 큰 버튼 ---------------- */
+.sr-big{
+  width:100%;min-height:52px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:8px 10px;
+  border-radius:15px;border:2px solid var(--line);background:var(--bg);
+  color:var(--ink);font-size:18px;font-weight:800;line-height:1.2;
+  text-align:center;cursor:pointer;
+  transition:transform .07s ease,background .12s,border-color .12s;
+}
+.sr-big:active{transform:scale(.98)}
+.sr-big-main{
+  min-height:56px;font-size:19px;
+  background:var(--primary-soft);border-color:var(--primary);color:var(--primary-text);
+}
+.sr-emo{font-size:19px;line-height:1}
+.sr-pick-t{font-size:16.5px;font-weight:800}
+.sr-pick-s{font-size:12px;font-weight:700;color:var(--muted)}
+.sr-pick.is-on{background:var(--primary);border-color:var(--primary);color:#fff}
+.sr-pick.is-on .sr-pick-s{color:rgba(255,255,255,.88)}
+.sr-glyph{font-size:16px;letter-spacing:1px;line-height:1.1}
+.sr-ghost{background:transparent;border-style:dashed;border-color:var(--line-2);color:var(--muted);font-size:16px}
+.sr-sample{min-height:50px}
+
+.sr-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sr-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sr-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sr-grid3 .sr-big,.sr-grid4 .sr-big{font-size:16px;padding:6px 4px;min-height:52px}
+.sr-grid4 .sr-big{font-size:15px}
+
+/* 색 동그라미 */
+.sr-swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sr-sw{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  background:transparent;border:0;padding:2px;cursor:pointer;font:inherit;
+}
+.sr-sw-dot{
+  width:42px;height:42px;border-radius:50%;
+  background:var(--c);border:3px solid var(--panel);
+  box-shadow:0 0 0 2px var(--line-2);
+}
+.sr-sw em{font-style:normal;font-size:13px;font-weight:700;color:var(--muted)}
+.sr-sw.is-on .sr-sw-dot{box-shadow:0 0 0 3px var(--primary)}
+.sr-sw.is-on em{color:var(--primary-text)}
+
+/* 입력 */
+.sr-input{
+  width:100%;min-height:54px;
+  padding:12px 14px;
+  border-radius:14px;border:2px solid var(--line);
+  background:var(--bg);color:var(--ink);
+  font-family:inherit;font-size:19px;font-weight:700;
+}
+.sr-input::placeholder{color:var(--muted);font-weight:600;opacity:.8}
+.sr-input:focus{outline:3px solid var(--primary);outline-offset:1px;border-color:var(--primary)}
+.sr-ta{min-height:84px;font-size:17px;font-weight:600;line-height:1.45;resize:vertical}
+
+/* 사진 */
+.sr-photo{
+  display:flex;align-items:center;gap:9px;
+  padding:6px;border-radius:14px;border:2px solid var(--line);background:var(--bg);
+}
+.sr-photo img{width:66px;height:46px;object-fit:cover;border-radius:9px;flex:0 0 auto}
+.sr-photo b{flex:1 1 auto;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 사진을 넣으면 큰 「고르기」 버튼 대신 지금 사진 카드만 보여 줘요 (한 화면에 다 들어오게) */
+#sr-photo-field.has-photo #btn-photo{display:none}
+#sr-photo-field.has-photo #sr-photo-help{display:none}
+#sr-photo-field.has-photo .sr-photo{min-height:60px}
+.sr-small-btn{
+  flex:0 0 auto;min-height:44px;padding:6px 10px;border-radius:11px;
+  border:2px solid var(--line-2);background:var(--panel);color:var(--ink);
+  font-size:13px;font-weight:800;cursor:pointer;
+}
+
+/* 노래 목록 */
+.sr-songs{
+  list-style:none;margin:0;padding:0;
+  display:flex;flex-direction:column;gap:6px;
+  max-height:min(42dvh,320px);overflow-y:auto;overscroll-behavior:contain;
+}
+.sr-songs:empty{display:none}
+.sr-song{
+  display:flex;align-items:center;gap:8px;
+  min-height:54px;padding:5px 7px;
+  border-radius:14px;border:2px solid var(--line);background:var(--bg);
+}
+.sr-song .n{
+  flex:0 0 auto;width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;background:var(--primary);color:#fff;
+  font-size:13px;font-weight:900;
+}
+.sr-song .t{flex:1 1 auto;min-width:0}
+.sr-song .t b{display:block;font-size:16px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-song .t em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.sr-song .del{
+  flex:0 0 auto;min-width:54px;min-height:44px;border-radius:11px;
+  border:2px solid var(--line-2);background:var(--panel);color:var(--warn);
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+.sr-empty-note{margin:0;font-size:14.5px;color:var(--muted);text-align:center;padding:10px 0}
+.sr-sum{margin:0;font-size:15px;font-weight:800;color:var(--primary-text)}
+
+/* 가사: 노래 고르기 칩 */
+.sr-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sr-chip{
+  min-height:44px;padding:8px 12px;border-radius:12px;
+  border:2px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:14.5px;font-weight:800;cursor:pointer;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.sr-chip.is-on{background:var(--primary);border-color:var(--primary);color:#fff}
+
+/* 저장 완료 */
+.sr-done{
+  border:2px solid var(--ok);border-radius:14px;
+  background:rgba(15,122,61,.08);
+  padding:10px 12px;
+}
+[data-theme="dark"] .sr-done{background:rgba(94,215,154,.12)}
+.sr-done-t{margin:0;font-size:19px;font-weight:900;color:var(--ok)}
+.sr-done-f{margin:2px 0 0;font-size:14px;font-weight:700;color:var(--ink);word-break:break-all}
+.sr-done-n{margin:4px 0 0;font-size:13.5px;color:var(--muted)}
+.sr-savehint{text-align:center;padding:2px 0 4px}
+
+/* ---------------- 늘 보이는 실행 줄 ---------------- */
+.sr-actions{
+  flex:0 0 auto;
+  display:grid;grid-template-columns:66px 66px 1fr;gap:8px;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  background:var(--panel);
+  border-top:1px solid var(--line);
+}
+.sr-act{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-height:56px;padding:2px;
+  border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:13px;font-weight:800;cursor:pointer;
+}
+.sr-act-ico{font-size:20px;line-height:1}
+.sr-act.is-on{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-text)}
+.sr-act-main{
+  background:linear-gradient(180deg,#2368d8,#1652b8);
+  border-color:#0f3f8f;color:#fff;font-size:17px;
+  box-shadow:0 4px 12px rgba(22,82,184,.32);
+}
+.sr-act-main .sr-act-ico{font-size:22px}
+.sr-act:active{transform:scale(.98)}
+.sr-actions.is-busy{grid-template-columns:1fr}
+.sr-actions.is-busy .sr-act{display:none}
+
+.sr-progbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:58px}
+.sr-bar{
+  flex:1 1 auto;height:16px;border-radius:999px;background:var(--line);
+  overflow:hidden;
+}
+.sr-bar i{display:block;height:100%;width:0%;border-radius:999px;background:var(--primary);transition:width .18s ease}
+.sr-progtext{display:flex;flex-direction:column;min-width:96px}
+.sr-progtext b{font-size:20px;font-weight:900;color:var(--primary-text);font-variant-numeric:tabular-nums}
+.sr-progtext span{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.sr-cancel{
+  flex:0 0 auto;min-height:48px;padding:0 12px;border-radius:12px;
+  border:2px solid var(--line-2);background:var(--bg);color:var(--warn);
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+
+/* ---------------- 알림 ---------------- */
+.sr-toasts{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(84px + env(safe-area-inset-bottom));
+  width:calc(100% - 24px);max-width:460px;
+  display:flex;flex-direction:column;gap:8px;
+  z-index:90;pointer-events:none;
+}
+.toast{
+  background:#20242c;color:#fff;
+  font-size:15px;font-weight:700;line-height:1.35;
+  padding:11px 15px;border-radius:14px;
+  box-shadow:0 10px 26px rgba(0,0,0,.32);
+}
+.toast.err{background:#8c1f18}
+.toast.ok{background:#0d6b37}
+
+/* ---------------- 데스크톱: 좌우 분할 ---------------- */
+@media (min-width:900px){
+  body{background:#e9e6dc}
+  [data-theme="dark"] body{background:#0a0c10}
+  .sr-app{
+    max-width:1440px;
+    box-shadow:0 12px 40px rgba(0,0,0,.12);
+  }
+  .sr-head{padding:12px 24px;border-bottom:1px solid var(--line)}
+  .sr-brand-text h1{font-size:23px}
+  .sr-brand-text p{font-size:13px}
+  .sr-body{flex-direction:row;gap:0}
+  .sr-preview-pane{
+    flex:1 1 auto;min-width:0;
+    display:flex;align-items:stretch;
+    padding:20px 24px 24px;
+    background:var(--stage);
+  }
+  .sr-stage{flex:1 1 auto;width:100%;height:auto;border-radius:16px}
+  .sr-work{
+    flex:0 0 520px;width:520px;min-width:0;
+    border-radius:0;border-left:1px solid var(--line);
+    box-shadow:none;
+  }
+  .sr-steps{padding:14px 14px 6px}
+  .sr-panel{padding:6px 14px 12px}
+  .sr-actions{padding:10px 14px 14px}
+  .sr-toasts{left:auto;right:24px;transform:none;bottom:96px;width:400px}
+}
+
+@media (max-width:359px){
+  .sr-brand-text p{display:none}
+  .sr-brand-text h1{font-size:18px}
+  .sr-home span{display:none}
+  .sr-stepbtn{font-size:14px}
+}
+
+/* 아주 작은 휴대폰(360×740 등)은 미리보기·머리를 조금 더 줄여 한 화면 유지 */
+@media (max-height:780px) and (max-width:899px){
+  .sr-stage{height:clamp(140px, 21dvh, 240px)}
+  .sr-head{min-height:44px;padding:6px 12px}
+  .sr-stepbtn{min-height:50px}
+  .sr-actions{padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+  .sr-act{min-height:52px}
+  .sr-panel{padding-top:2px}
+}

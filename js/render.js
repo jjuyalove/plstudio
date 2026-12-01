@@ -46,8 +46,10 @@
 
   R.resize = function () {
     const st = S.state;
-    W = st.aspect === '9:16' ? 1080 : 1920;
-    H = st.aspect === '9:16' ? 1920 : 1080;
+    /* 16:9 유튜브 가로 · 9:16 쇼츠 세로 · 1:1 정사각형 (시니어용 화면) */
+    if (st.aspect === '9:16') { W = 1080; H = 1920; }
+    else if (st.aspect === '1:1') { W = 1080; H = 1080; }
+    else { W = 1920; H = 1080; }
     R.W = W; R.H = H;
     R.clearCaches();
     applySize();
@@ -92,7 +94,7 @@
     return g;
   }
 
-  const K = () => (S.state.aspect === '9:16' ? 1.12 : 1);
+  const K = () => (S.state.aspect === '9:16' ? 1.12 : S.state.aspect === '1:1' ? 1.04 : 1);
 
   function rr(x, y, w, h, r) {
     const rad = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
@@ -343,9 +345,10 @@
     const st = S.state, sens = st.eq.sensitivity;
     const N = 48;
     const bars = getBars(N, t);
-    const areaW = W * (st.aspect === '9:16' ? 0.74 : 0.42);
+    const square = st.aspect === '1:1';
+    const areaW = W * (st.aspect === '9:16' ? 0.74 : square ? 0.52 : 0.42);
     const baseY = st.eq.y * H;
-    const maxH = (st.aspect === '9:16' ? H * 0.085 : H * 0.135);
+    const maxH = (st.aspect === '9:16' ? H * 0.085 : square ? H * 0.1 : H * 0.135);
     const slot = areaW / N;
     const bw = Math.max(2, slot * 0.52);
     const color = eqColor();
@@ -946,6 +949,7 @@
   R.thumbnailBlob = function (cb) {
     const tc = document.createElement('canvas');
     if (S.state.aspect === '9:16') { tc.width = 1080; tc.height = 1920; }
+    else if (S.state.aspect === '1:1') { tc.width = 1080; tc.height = 1080; }
     else { tc.width = 1280; tc.height = 720; }
     const g = tc.getContext('2d');
     g.drawImage(cv, 0, 0, tc.width, tc.height);
