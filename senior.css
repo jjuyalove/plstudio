@@ -49,6 +49,9 @@
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 
+/* 모달이 열린 동안 뒤 배경이 같이 스크롤되지 않게 */
+body.ai-modal-open{overflow:hidden}
+
 html,body{height:100%;margin:0}
 body{
   background:var(--bg);
@@ -527,6 +530,70 @@ a{color:inherit;text-decoration:none}
 }
 .sr-ai-ok:active{background:linear-gradient(145deg,#12439a,#0d2f75)}
 [data-theme="dark"] .sr-ai-ok{background:linear-gradient(145deg,#2b6fd8,#1b4fa0);border-color:#4d8bf0;color:#fff}
+
+/* ---- ✏️ 가사 수정 ---- */
+.sr-edit-open{
+  min-height:60px;font-size:20px;flex-direction:row;gap:8px;
+  background:var(--primary-soft);border-color:var(--primary);color:var(--primary-text);
+}
+.sr-edit-open:active{background:var(--primary);color:#fff}
+.sr-edit-card{max-width:640px}
+.sr-edit-hint{
+  margin:0;padding:10px 14px 0;font-size:14.5px;line-height:1.4;
+  color:var(--muted);flex:0 0 auto;
+}
+.sr-edit-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  padding:10px 14px 12px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.sr-cue-row{
+  border:2px solid var(--line);border-radius:14px;background:var(--panel);
+  padding:9px 10px 10px;display:flex;flex-direction:column;gap:6px;
+}
+.sr-cue-row.is-bad{border-color:var(--warn)}
+.sr-cue-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sr-cue-n{
+  flex:0 0 auto;min-width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;font-size:14px;font-weight:900;
+  background:var(--primary-soft);color:var(--primary-text);
+}
+.sr-cue-times{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:800;color:var(--muted)}
+.sr-cue-t{
+  width:74px;min-height:38px;padding:4px 6px;text-align:center;
+  font-family:inherit;font-size:16px;font-weight:800;color:var(--ink);
+  background:var(--bg);border:2px solid var(--line-2);border-radius:9px;
+  font-variant-numeric:tabular-nums;
+}
+.sr-cue-t:focus{outline:none;border-color:var(--primary)}
+.sr-cue-ta{
+  width:100%;min-height:52px;resize:none;overflow:hidden;
+  padding:9px 11px;font-family:inherit;font-size:18px;line-height:1.35;font-weight:600;
+  color:var(--ink);background:var(--bg);border:2px solid var(--line-2);border-radius:11px;
+}
+.sr-cue-ta:focus{outline:none;border-color:var(--primary);background:var(--panel)}
+.sr-cue-en{
+  width:100%;padding:7px 10px;
+  font-family:inherit;font-size:15px;line-height:1.3;font-weight:500;color:var(--muted);
+  background:var(--bg);border:2px solid var(--line);border-radius:10px;
+}
+.sr-cue-en:focus{outline:none;border-color:var(--primary);color:var(--ink)}
+.sr-edit-foot{
+  flex:0 0 auto;display:flex;gap:8px;align-items:stretch;
+  padding:10px 14px calc(12px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);background:var(--panel);
+}
+.sr-edit-foot .sr-big{flex:1 1 0;min-height:56px;font-size:18px}
+.sr-edit-save{
+  background:linear-gradient(145deg,#1b64d6,#12439a);border-color:#0e3a86;color:#fff;
+}
+.sr-edit-save:active{background:linear-gradient(145deg,#12439a,#0d2f75)}
+[data-theme="dark"] .sr-edit-save{background:linear-gradient(145deg,#2b6fd8,#1b4fa0);border-color:#4d8bf0;color:#fff}
+
+@media (min-width:520px){
+  .sr-cue-ta{font-size:17px}
+}
 
 @media (min-width:900px){
   .sr-ai-modal{align-items:center;padding:20px}

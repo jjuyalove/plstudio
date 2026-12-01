@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- 단디체(가사·제목 기본 글꼴) — 프레임스튜디오와 같은 웹폰트 -->
 <link rel="preload" as="font" type="font/woff" crossorigin href="https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2108@1.1/GowunBatang-Bold.woff">
-<link rel="stylesheet" href="senior.css?v=20261201h" />
+<link rel="stylesheet" href="senior.css?v=20261201i" />
 </head>
 <body>
 
@@ -156,6 +156,13 @@
             <input type="file" id="file-srt" accept=".srt,.txt,text/plain" hidden>
             <p class="sr-help">AI가 만들어 준 <b>.srt</b> 파일을 고르면, 적힌 시간에 맞춰 가사가 나와요.</p>
             <p class="sr-ai-status" id="sr-ai-status" hidden></p>
+          </div>
+
+          <div class="sr-field" id="sr-lyr-edit-field" hidden>
+            <button class="sr-big sr-edit-open" id="btn-edit-lyrics" type="button">
+              <span class="sr-emo" aria-hidden="true">✏️</span> 가사 수정
+            </button>
+            <p class="sr-help">올린 가사의 오타나 시간을 줄마다 고칠 수 있어요.</p>
           </div>
 
           <div class="sr-field">
@@ -318,12 +325,28 @@
   </div>
 </div>
 
+<!-- ================= ✏️ 가사 수정 (시간별 가사 고치기) ================= -->
+<div class="sr-ai-modal" id="lyr-edit-modal" aria-hidden="true" role="dialog" aria-label="✏️ 가사 수정">
+  <div class="sr-ai-card sr-edit-card">
+    <div class="sr-ai-head">
+      <h3>✏️ 가사 수정</h3>
+      <button class="sr-ai-x" id="ledit-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <p class="sr-edit-hint" id="ledit-hint">줄마다 가사와 시간을 고친 뒤 <b>저장하기</b>를 누르세요.</p>
+    <div class="sr-edit-body" id="ledit-list"></div>
+    <div class="sr-edit-foot">
+      <button class="sr-big" id="ledit-cancel" type="button">닫기</button>
+      <button class="sr-big sr-edit-save" id="ledit-save" type="button">💾 저장하기</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261201h"></script>
-<script src="js/lyrics.js?v=20261201h"></script>
-<script src="js/audio.js?v=20261201h"></script>
-<script src="js/render.js?v=20261201h"></script>
-<script src="js/ai-srt.js?v=20261201h"></script>
-<script src="js/senior-app.js?v=20261201h"></script>
+<script src="js/core.js?v=20261201i"></script>
+<script src="js/lyrics.js?v=20261201i"></script>
+<script src="js/audio.js?v=20261201i"></script>
+<script src="js/render.js?v=20261201i"></script>
+<script src="js/ai-srt.js?v=20261201i"></script>
+<script src="js/senior-app.js?v=20261201i"></script>
 </body>
 </html>

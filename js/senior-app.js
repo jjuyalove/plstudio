@@ -584,6 +584,9 @@
      3 · 가사
      ============================================================ */
   function bindLyrics() {
+    bindSrtFile();
+    bindLyricEditor();
+
     $$('[data-lmode]').forEach((b) => {
       b.addEventListener('click', () => {
         const want = b.dataset.lmode;
@@ -602,8 +605,6 @@
         savePrefs();
       });
     });
-
-    bindSrtFile();
 
     $('#ta-lyrics').addEventListener('input', (e) => {
       lyr.text = e.target.value;
@@ -669,6 +670,192 @@
         console.error('[senior] srt file', e);
         toast('파일을 읽지 못했어요. .srt 파일인지 확인해 주세요.', 'err');
       }
+    });
+  }
+
+  /* ============================================================
+     ✏️ 가사 수정 — 올린 자막을 줄마다(시간·글) 바로 고친다
+     ============================================================ */
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  /** 5.3초 → '0:05.3' (선생님이 읽기 쉬운 모양) */
+  function fmtCueTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const r = s - m * 60;
+    return `${m}:${pad2(Math.floor(r))}.${Math.floor((r % 1) * 10)}`;
+  }
+
+  /** '0:05.3' · '0:05' · '5.3' · '00:00:05,300' → 초 (못 읽으면 null) */
+  function parseCueTime(str) {
+    const t = String(str == null ? '' : str).trim().replace(',', '.');
+    if (!t) return null;
+    let m = t.match(/^\d{1,3}:\d{1,2}:\d{1,2}(?:\.\d{1,3})?$/);
+    if (m) {
+      const p = t.split(':');
+      return Number(p[0]) * 3600 + Number(p[1]) * 60 + Number(p[2]);
+    }
+    m = t.match(/^(\d{1,3}):(\d{1,2}(?:\.\d{1,2})?)$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    m = t.match(/^(\d{1,5}(?:\.\d{1,3})?)$/);
+    if (m) return Number(m[1]);
+    return null;
+  }
+
+  function bindLyricEditor() {
+    const modal = $('#lyr-edit-modal');
+    const list = $('#ledit-list');
+    const openBtn = $('#btn-edit-lyrics');
+    if (!modal || !list || !openBtn) return;
+
+    const autoGrow = (el) => {
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(46, el.scrollHeight)}px`;
+    };
+
+    function timeInput(sec, label, aria) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'sr-cue-t';
+      inp.value = fmtCueTime(sec);
+      inp.setAttribute('aria-label', aria);
+      inp.dataset.k = label;
+      return inp;
+    }
+
+    function buildRows(cues) {
+      list.innerHTML = '';
+      cues.forEach((c, i) => {
+        const row = document.createElement('div');
+        row.className = 'sr-cue-row';
+
+        const top = document.createElement('div');
+        top.className = 'sr-cue-top';
+        const num = document.createElement('span');
+        num.className = 'sr-cue-n';
+        num.textContent = String(i + 1);
+        const times = document.createElement('div');
+        times.className = 'sr-cue-times';
+        const tilde = document.createElement('span');
+        tilde.textContent = '~';
+        times.appendChild(timeInput(c.start, 'start', `${i + 1}번 줄 시작 시간`));
+        times.appendChild(tilde);
+        times.appendChild(timeInput(c.end, 'end', `${i + 1}번 줄 끝 시간`));
+        top.appendChild(num);
+        top.appendChild(times);
+        row.appendChild(top);
+
+        const ta = document.createElement('textarea');
+        ta.className = 'sr-cue-ta';
+        ta.rows = 1;
+        ta.value = c.ko || '';
+        ta.setAttribute('aria-label', `${i + 1}번 줄 가사`);
+        ta.addEventListener('input', () => autoGrow(ta));
+        row.appendChild(ta);
+
+        if (String(c.en || '').trim()) {
+          const en = document.createElement('input');
+          en.type = 'text';
+          en.className = 'sr-cue-en';
+          en.value = c.en;
+          en.setAttribute('aria-label', `${i + 1}번 줄 번역`);
+          row.appendChild(en);
+        }
+
+        list.appendChild(row);
+        autoGrow(ta);
+      });
+      const hint = $('#ledit-hint');
+      if (hint) {
+        hint.innerHTML = `모두 <b>${cues.length}줄</b>이에요. 시간은 <b>0:05.0</b> 처럼 적으면 돼요.`;
+      }
+    }
+
+    function open() {
+      const t = targetTrack();
+      const cues = (t && t.cues) || [];
+      if (!cues.length) {
+        toast('먼저 SRT 파일을 올리거나 가사를 써 주세요.', 'err');
+        return;
+      }
+      buildRows(cues);
+      list.scrollTop = 0;
+      modal.classList.add('is-open');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('ai-modal-open');
+    }
+
+    function close() {
+      modal.classList.remove('is-open');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('ai-modal-open');
+    }
+
+    function save() {
+      const t = targetTrack();
+      if (!t) { close(); return; }
+      const rows = Array.from(list.children);
+      const out = [];
+      let bad = 0;
+
+      rows.forEach((row, i) => {
+        const old = t.cues[i] || { start: 0, end: 1, ko: '', en: '' };
+        const sIn = row.querySelector('.sr-cue-t[data-k="start"]');
+        const eIn = row.querySelector('.sr-cue-t[data-k="end"]');
+        const ta = row.querySelector('.sr-cue-ta');
+        const enI = row.querySelector('.sr-cue-en');
+
+        let start = parseCueTime(sIn.value);
+        let end = parseCueTime(eIn.value);
+        sIn.classList.remove('is-bad');
+        eIn.classList.remove('is-bad');
+        row.classList.remove('is-bad');
+
+        if (start == null) { start = old.start; sIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
+        if (end == null) { end = old.end; eIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
+        if (end <= start + 0.15) {
+          end = start + Math.max(0.6, (old.end - old.start) || 1);
+          eIn.value = fmtCueTime(end);
+        } else {
+          eIn.value = fmtCueTime(end);
+        }
+        sIn.value = fmtCueTime(start);
+
+        out.push({
+          start,
+          end,
+          ko: String(ta.value || '').replace(/\s*\n+\s*/g, ' ').trim(),
+          en: enI ? String(enI.value || '').trim() : String(old.en || '')
+        });
+      });
+
+      out.sort((a, b) => a.start - b.start);
+      t.cues = out;
+
+      // 지금 쓰는 방식에도 고친 내용을 기억시켜 둔다
+      if (lyr.mode === 'srt') {
+        lyr.srtCues = out.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
+      } else if (lyr.mode === 'text') {
+        lyr.text = out.map((c) => c.ko).filter((s) => s).join('\n');
+        const ta = $('#ta-lyrics');
+        if (ta) ta.value = lyr.text;
+      }
+
+      syncLyricsUI();
+      draw();
+      savePrefs();
+      close();
+      if (bad) toast('시간을 못 읽은 줄은 원래대로 뒀어요. 0:05.0 처럼 적어 주세요.', 'err');
+      else toast(`${out.length}줄 가사를 고쳤어요 ✏️`, 'ok');
+    }
+
+    openBtn.addEventListener('click', open);
+    $('#ledit-save').addEventListener('click', save);
+    $('#ledit-cancel').addEventListener('click', close);
+    $('#ledit-close').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
     });
   }
 
@@ -755,6 +942,12 @@
   function syncLyricsUI() {
     const srtBtn = $('#btn-lmode-srt');
     if (srtBtn) srtBtn.hidden = !lyr.srtCues.length;     // 올린 SRT가 있을 때만 보임
+    // 가사가 들어간 곡이면 「✏️ 가사 수정」 버튼을 보여 준다
+    const editField = $('#sr-lyr-edit-field');
+    if (editField) {
+      const tr = targetTrack();
+      editField.hidden = !(lyr.mode !== 'none' && tr && tr.cues && tr.cues.length);
+    }
     $$('[data-lmode]').forEach((b) => b.classList.toggle('is-on', b.dataset.lmode === lyr.mode));
     $$('[data-lead]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.lead) === lyr.lead));
     $$('[data-lstyle]').forEach((b) => {
