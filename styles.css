@@ -1,6 +1,15 @@
 /* ============================================================
    Suno Playlist Studio — studio dark theme
    ============================================================ */
+
+/* 단디체 — 프레임스튜디오와 같은 웹폰트(Gowun Batang Bold). 썸네일·제목 글꼴로 씁니다. */
+@font-face{
+  font-family:'Dandi';
+  src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2108@1.1/GowunBatang-Bold.woff') format('woff');
+  font-weight:400 900;
+  font-style:normal;
+  font-display:swap;
+}
 :root{
   /* ---- surfaces (dark is the default theme) ---- */
   --bg:#080a0f;

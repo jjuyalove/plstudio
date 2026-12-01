@@ -226,7 +226,11 @@
   function bindHeader() {
     document.getElementById('btn-copy-ts').addEventListener('click', copyTimestamps);
     document.getElementById('btn-copy-ts2').addEventListener('click', copyTimestamps);
-    document.getElementById('btn-thumb').addEventListener('click', saveThumbnail);
+    document.getElementById('btn-thumb').addEventListener('click', () => {
+      // 📸 썸네일 만들기 모달 (없으면 예전처럼 바로 저장)
+      if (S.Thumb) S.Thumb.open();
+      else saveThumbnail();
+    });
     document.getElementById('btn-export').addEventListener('click', openExportModal);
   }
 

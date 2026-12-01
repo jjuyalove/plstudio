@@ -867,10 +867,11 @@
     const cy = ly.y * H;
     const bilingual = cues.some((c) => c.ko && c.en);
 
-    /* 시니어용(ly.strict): 지금 부르는 줄만 보여 준다.
-       - 전주·간주처람 지금 시간에 해당하는 가사가 없으면 아무것도 그리지 않음
-       - 노래방 모드에서도 다음 줄을 미리 띄우지 않음 */
-    if (ly.strict) {
+    /* 시니어용(ly.strict): 노래방·페이드는 지금 부르는 줄만 보여 준다.
+       - 전주·간주처럼 지금 시간에 해당하는 가사가 없으면 아무것도 그리지 않음
+       - 다음 줄을 미리 띄우지 않음
+       위로 스크롤은 예전처럼 이전 가사가 함께 위로 올라가게 그린다(그래서 여기서 빼 둔다). */
+    if (ly.strict && ly.anim !== 'scroll') {
       const ai = L.activeIndex(cues, lt);
       if (ai < 0) return;
       const c = cues[ai];

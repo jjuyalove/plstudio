@@ -1250,7 +1250,11 @@
      사진(썸네일) 저장
      ============================================================ */
   function bindSave() {
-    $('#btn-thumb').addEventListener('click', saveThumbnail);
+    $('#btn-thumb').addEventListener('click', () => {
+      // 📸 사진 버튼 → 썸네일 만들기 (글씨·색·크기를 고르고 PNG로 저장)
+      if (S.Thumb) S.Thumb.open();
+      else saveThumbnail();
+    });
     $('#btn-export').addEventListener('click', exportVideo);
     $('#btn-cancel').addEventListener('click', () => {
       if (!exporting) return;
