@@ -85,7 +85,11 @@
         document.fonts.ready.then(() => { draw(); updateTitleStyleUI(); }).catch(() => {});
       }
       if (document.fonts.addEventListener) {
-        document.fonts.addEventListener('loadingdone', () => { if (!exporting) draw(); });
+        document.fonts.addEventListener('loadingdone', () => {
+          if (exporting) return;
+          draw();
+          updateTitleStyleUI();   // 늦게 도착한 글꼴로 미리보기 폭 다시 맞추기
+        });
       }
     }
 
@@ -259,6 +263,26 @@
     return name || '가을 저녁 플레이리스트';
   }
 
+  /** 제목 미리보기 줄을 상자 폭에 맞춰 줄인다 (글꼴이 늦게 도착해도 다시 맞춤) */
+  function fitTitleSample(sample, baseFs, track) {
+    const apply = (fs) => {
+      sample.style.fontSize = `${fs}px`;
+      sample.style.letterSpacing = `${(fs * track).toFixed(2)}px`;
+    };
+    let fs = baseFs;
+    apply(fs);
+    if (!sample.clientWidth) return;   // 숨은 패널 — 탭을 열 때 다시 맞춘다
+    const cs = getComputedStyle(sample);
+    const avail = sample.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const rng = document.createRange();
+    rng.selectNodeContents(sample);
+    let guard = 0;
+    while (rng.getBoundingClientRect().width > avail && fs > 11 && guard++ < 40) {
+      fs -= 1;
+      apply(fs);
+    }
+  }
+
   /** 제목 카드의 미리보기 줄 + 현재 값 표시 + 칩 선택 상태를 state에 맞춘다 */
   function updateTitleStyleUI() {
     const sel = document.getElementById('title-font');
@@ -279,15 +303,9 @@
       sample.style.fontWeight = String(f.weight || 400);
       sample.style.color = st.title.color || '#ffffff';
       // 영상(1920 기준)보다 작은 상자라 비율로 줄이고, 넘치면 들어갈 때까지 더 줄인다
-      let fs = S.clamp(Math.round(st.title.size * 0.30), 13, 34);
-      sample.style.fontSize = `${fs}px`;
-      let guard = 0;
-      while (sample.scrollWidth > sample.clientWidth + 1 && fs > 11 && guard++ < 30) {
-        fs -= 1;
-        sample.style.fontSize = `${fs}px`;
-      }
       const tr = (f.track == null ? 0.17 : f.track);
-      sample.style.letterSpacing = `${(fs * tr).toFixed(2)}px`;
+      const base = S.clamp(Math.round(st.title.size * 0.30), 13, 34);
+      fitTitleSample(sample, base, tr);
     }
 
     const chips = document.getElementById('title-style-chips');
