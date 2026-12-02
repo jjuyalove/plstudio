@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>👵 쉬운 플리 만들기 — 큰 버튼만 누르면 돼요</title>
+<title>🎵 뮤직공방 — 세상에서 제일 쉬운 플레이리스트 만들기</title>
 <meta name="description" content="어르신도 스마트폰에서 큰 버튼만 누르면 노래와 사진으로 플레이리스트 영상을 만들 수 있는 쉬운 화면입니다." />
 <meta name="theme-color" content="#f7f5ef" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- 단디체(가사·제목 기본 글꼴) — 프레임스튜디오와 같은 웹폰트 -->
 <link rel="preload" as="font" type="font/woff" crossorigin href="https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2108@1.1/GowunBatang-Bold.woff">
-<link rel="stylesheet" href="senior.css?v=20261201o" />
+<link rel="stylesheet" href="senior.css?v=20261202a" />
 </head>
 <body>
 
@@ -23,18 +23,24 @@
     <div class="sr-brand">
       <span class="sr-logo" aria-hidden="true">🎵</span>
       <div class="sr-brand-text">
-        <h1>쉬운 플리</h1>
-        <p>큰 버튼만 누르면 돼요</p>
+        <h1>뮤직공방</h1>
+        <p>세상에서 제일 쉬운 플레이리스트 만들기</p>
       </div>
-      <span class="sr-tag">시니어용</span>
     </div>
     <div class="sr-head-actions">
       <button class="sr-icon-btn" id="btn-theme" type="button" aria-label="화면 밝기 바꾸기" aria-pressed="false" title="화면 밝기 바꾸기">
         <span id="btn-theme-ico">🌙</span>
       </button>
-      <a class="sr-home" href="index.html" title="원래 플리 스튜디오 화면으로 돌아가기">🎛️ <span>기본 화면으로</span></a>
+      <a class="sr-icon-btn sr-home" href="index.html" aria-label="기본 화면으로" title="기본 화면으로">🏠</a>
     </div>
   </header>
+
+  <!-- 화면 비율 · 상단에서 바로 고른다 -->
+  <div class="sr-ratio" id="sr-ratio" role="group" aria-label="화면 비율">
+    <button class="sr-ratio-btn is-on" type="button" data-aspect="16:9" aria-pressed="true"><b>16:9</b><small>가로</small></button>
+    <button class="sr-ratio-btn" type="button" data-aspect="1:1" aria-pressed="false"><b>1:1</b><small>정사각</small></button>
+    <button class="sr-ratio-btn" type="button" data-aspect="9:16" aria-pressed="false"><b>9:16</b><small>세로</small></button>
+  </div>
 
   <div class="sr-body">
 
@@ -45,309 +51,264 @@
           <canvas id="sr-canvas" width="1920" height="1080"></canvas>
         </div>
         <div class="sr-time"><b id="sr-cur">0:00</b><i>/</i><span id="sr-total">0:00</span></div>
-        <div class="sr-hint" id="sr-hint">아래 <b>2. 음악</b>에서 노래를 골라요</div>
       </div>
     </section>
 
-    <!-- ================= 일하는 곳 ================= -->
-    <section class="sr-work">
+    <!-- ================= 한눈에 보는 작업판 ================= -->
+    <main class="sr-panel" id="sr-panel">
 
-      <nav class="sr-steps" id="sr-steps" aria-label="만들기 단계">
-        <button class="sr-stepbtn is-on" type="button" data-goto="1" aria-current="step"><b>1</b><span>배경</span></button>
-        <button class="sr-stepbtn" type="button" data-goto="2"><b>2</b><span>음악</span></button>
-        <button class="sr-stepbtn" type="button" data-goto="3"><b>3</b><span>가사</span></button>
-        <button class="sr-stepbtn" type="button" data-goto="4"><b>4</b><span>디자인</span></button>
-      </nav>
-
-      <main class="sr-panel" id="sr-panel">
-
-        <!-- ---------------- 1. 배경 ---------------- -->
-        <section class="sr-step" data-step="1">
-          <div class="sr-field" id="sr-photo-field">
-            <button class="sr-big sr-big-main" id="btn-photo" type="button">
-              <span class="sr-emo" aria-hidden="true">🖼️</span> 배경 사진 고르기
-            </button>
-            <input type="file" id="file-photo" accept="image/*" hidden>
-            <div class="sr-photo" id="sr-photo" hidden>
-              <img id="sr-photo-img" alt="고른 배경 사진">
-              <b id="sr-photo-name">사진</b>
-              <button class="sr-small-btn" id="btn-photo-change" type="button">바꾸기</button>
-            </div>
-            <p class="sr-help" id="sr-photo-help">영상 뒤에 깔릴 사진이에요. 없으면 검은 바탕이 돼요.</p>
-          </div>
-
-          <div class="sr-field" id="sr-fit" hidden>
-            <p class="sr-label">사진을 어떻게 보여줄까요?</p>
-            <div class="sr-grid2">
-              <button class="sr-big sr-pick is-on" type="button" data-fit="cover">
-                <span class="sr-pick-t">🖼️ 꽉 채우기</span>
-                <span class="sr-pick-s">화면을 가득 채워요</span>
-              </button>
-              <button class="sr-big sr-pick" type="button" data-fit="blur">
-                <span class="sr-pick-t">🌫️ 흐린 여백</span>
-                <span class="sr-pick-s">사진이 다 보여요</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="sr-field" id="sr-photo-edit" hidden>
-            <p class="sr-label">사진 키우기 · 옮기기</p>
-            <p class="sr-help">위 미리보기 사진을 <b>두 손가락으로 벌리면 커지고</b>, <b>끌면 옮겨져요</b>. 아래 버튼으로도 키울 수 있어요.</p>
-            <div class="sr-grid2">
-              <button class="sr-big" id="btn-zoom-out" type="button">🔎 작게</button>
-              <button class="sr-big" id="btn-zoom-in" type="button">🔍 크게</button>
-            </div>
-            <button class="sr-big sr-ghost" id="btn-photo-reset" type="button">↺ 사진 원래대로</button>
-          </div>
-
-          <div class="sr-field">
-            <div class="sr-row">
-              <p class="sr-label">배경 어둡기</p>
-              <output class="sr-out" id="sr-dim-val">25%</output>
-            </div>
-            <input class="sr-range" type="range" id="sr-dim" min="0" max="0.75" step="0.05" value="0.25" aria-label="배경 어둡기">
-            <p class="sr-help">글씨와 가사가 잘 보이게 사진을 어둡게 해요.</p>
-          </div>
-
-          <div class="sr-field">
-            <p class="sr-label">화면 모양</p>
-            <div class="sr-grid3">
-              <button class="sr-big sr-pick is-on" type="button" data-aspect="16:9">
-                <span class="sr-pick-t">📺 가로</span><span class="sr-pick-s">16:9</span>
-              </button>
-              <button class="sr-big sr-pick" type="button" data-aspect="1:1">
-                <span class="sr-pick-t">⬜ 정사각</span><span class="sr-pick-s">1:1</span>
-              </button>
-              <button class="sr-big sr-pick" type="button" data-aspect="9:16">
-                <span class="sr-pick-t">📱 세로</span><span class="sr-pick-s">9:16</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <!-- ---------------- 2. 음악 ---------------- -->
-        <section class="sr-step is-off" data-step="2">
-          <div class="sr-field">
-            <button class="sr-big sr-big-main" id="btn-audio" type="button">
-              <span class="sr-emo" aria-hidden="true">🎵</span> 노래 고르기
-            </button>
-            <input type="file" id="file-audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple hidden>
-            <p class="sr-help">여러 곡을 한꺼번에 골라도 돼요. 고른 순서대로 나와요.</p>
-          </div>
-
-          <ul class="sr-songs" id="sr-songs" aria-live="polite"></ul>
-          <p class="sr-empty-note" id="sr-songs-empty">아직 고른 노래가 없어요.</p>
-          <p class="sr-sum" id="sr-songsum" hidden></p>
-        </section>
-
-        <!-- ---------------- 3. 가사 ---------------- -->
-        <section class="sr-step is-off" data-step="3">
-          <div class="sr-field">
-            <button class="sr-big sr-ai-open" id="btn-ai-srt" type="button" data-ai-srt-open>
-              <span class="sr-emo" aria-hidden="true">✨</span> AI로 SRT 만들기
-            </button>
-            <p class="sr-help">노래만 있으면 AI가 듣고 자막을 만들어 줘요. 누르면 세 번만 누르면 되는 순서를 알려 드려요.</p>
-          </div>
-
-          <div class="sr-field">
-            <button class="sr-big sr-big-main" id="btn-srt-file" type="button">
-              <span class="sr-emo" aria-hidden="true">📂</span> SRT 파일 올리기
-            </button>
-            <input type="file" id="file-srt" accept=".srt,.txt,text/plain" hidden>
-            <p class="sr-help">AI가 만들어 준 <b>.srt</b> 파일을 고르면, 적힌 시간에 맞춰 가사가 나와요.</p>
-            <p class="sr-ai-status" id="sr-ai-status" hidden></p>
-          </div>
-
-          <div class="sr-field" id="sr-lyr-edit-field" hidden>
-            <button class="sr-big sr-edit-open" id="btn-edit-lyrics" type="button">
-              <span class="sr-emo" aria-hidden="true">✏️</span> 가사 수정
-            </button>
-            <p class="sr-help">올린 가사의 오타나 시간을 줄마다 고칠 수 있어요.</p>
-          </div>
-
-          <div class="sr-field">
-            <p class="sr-label">아니면 이렇게도 할 수 있어요</p>
-            <div class="sr-grid3" id="sr-lyrmode">
-              <button class="sr-big sr-pick" type="button" data-lmode="srt" id="btn-lmode-srt" hidden>📄 올린 SRT</button>
-              <button class="sr-big sr-pick" type="button" data-lmode="text">✍️ 직접 쓰기</button>
-              <button class="sr-big sr-pick is-on" type="button" data-lmode="none">가사 없음</button>
-            </div>
-            <p class="sr-help" id="sr-lyr-none">가사가 없으면 노래와 사진만 나와요. 괜찮아요.</p>
-          </div>
-
-          <div class="sr-field" id="sr-lyr-song" hidden>
-            <p class="sr-label">어느 노래 가사인가요?</p>
-            <div class="sr-chips" id="sr-songpick"></div>
-          </div>
-
-          <div class="sr-field" id="sr-lyr-text" hidden>
-            <textarea class="sr-input sr-ta" id="ta-lyrics" rows="3" spellcheck="false"
-                      placeholder="가을 바람 불어오면&#10;네 생각이 나" aria-label="가사"></textarea>
-            <p class="sr-help" id="sr-lyr-count">0줄</p>
-            <p class="sr-label">노래 시작 전, 몇 초를 비울까요?</p>
-            <div class="sr-grid4" id="sr-lead">
-              <button class="sr-big sr-pick" type="button" data-lead="0">바로</button>
-              <button class="sr-big sr-pick is-on" type="button" data-lead="5">5초</button>
-              <button class="sr-big sr-pick" type="button" data-lead="10">10초</button>
-              <button class="sr-big sr-pick" type="button" data-lead="15">15초</button>
-            </div>
-          </div>
-
-          <div class="sr-field" id="sr-lyr-srt" hidden>
-            <p class="sr-help" id="sr-srt-name">자막 파일에 적힌 시간에 맞춰 나와요.</p>
-          </div>
-
-        </section>
-
-        <!-- ---------------- 4. 디자인 ---------------- -->
-        <section class="sr-step is-off" data-step="4">
-          <div class="sr-field">
-            <p class="sr-label">영상 제목</p>
-            <input class="sr-input" id="inp-title" type="text" maxlength="40" autocomplete="off"
-                   placeholder="비우면 첫 곡 이름" aria-label="영상 제목">
-            <p class="sr-label" style="margin-top:7px">가수 이름</p>
-            <input class="sr-input" id="inp-artist" type="text" maxlength="30" autocomplete="off"
-                   placeholder="예: 쭈야" aria-label="가수 이름">
-            <p class="sr-help">가수 이름은 제목 바로 아래에 작게 나와요. 비우면 안 나와요.</p>
-          </div>
-
-          <div class="sr-field sr-inline" id="sr-lyrstyle-wrap">
-            <p class="sr-label">가사 모양</p>
-            <div class="sr-grid2">
-              <button class="sr-big sr-pick is-on" type="button" data-lstyle="karaoke">
-                <span class="sr-pick-t">🎤 노래방</span>
-              </button>
-              <button class="sr-big sr-pick" type="button" data-lstyle="scroll">
-                <span class="sr-pick-t">⬆️ 위로 스크롤</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="sr-field">
-            <div class="sr-row">
-              <p class="sr-label">가사 크기</p>
-              <output class="sr-out" id="sr-size-val">100%</output>
-            </div>
-            <input class="sr-range" type="range" id="sr-size" min="54" max="112" step="1" value="78" aria-label="가사 크기 조절">
-            <p class="sr-help">왼쪽으로 밀면 작게, 오른쪽으로 밀면 크게 — 조금씩 맞춰 보세요.</p>
-          </div>
-
-          <div class="sr-field">
-            <div class="sr-row">
-              <p class="sr-label">가사 위치</p>
-              <output class="sr-out" id="sr-lyrpos-val">72%</output>
-            </div>
-            <input class="sr-range" type="range" id="sr-lyrpos" min="25" max="90" step="1" value="72" aria-label="가사 위치 조절">
-            <p class="sr-help">왼쪽은 화면 위쪽, 오른쪽은 아래쪽 — 조금씩 옮겨 보세요.</p>
-          </div>
-
-          <div class="sr-field">
-            <div class="sr-row">
-              <p class="sr-label">이퀄라이저 위치</p>
-              <output class="sr-out" id="sr-eqpos-val">50%</output>
-            </div>
-            <input class="sr-range" type="range" id="sr-eqpos" min="15" max="85" step="1" value="50" aria-label="이퀄라이저 위치 조절">
-            <p class="sr-help">흰색 막대가 놓이는 높이예요. 가사와 겹치지 않게 맞춰 보세요.</p>
-          </div>
-
-          <p class="sr-help sr-savehint">아래 <b>🎬 영상 저장</b>을 누르면 영상이 만들어져요.</p>
-
-          <div class="sr-done" id="sr-done" hidden>
-            <p class="sr-done-t">✅ 저장 완료!</p>
-            <p class="sr-done-f" id="sr-done-file"></p>
-            <p class="sr-done-n">다운로드 폴더에서 확인해 보세요.</p>
-          </div>
-        </section>
-      </main>
-
-      <!-- ---------------- 늘 보이는 실행 줄 ---------------- -->
-      <div class="sr-actions" id="sr-actions">
-        <button class="sr-act" id="btn-play" type="button" aria-pressed="false">
-          <span class="sr-act-ico" id="btn-play-ico" aria-hidden="true">▶</span>
-          <span class="sr-act-t" id="btn-play-text">재생</span>
+      <!-- ---------- 1. 배경 사진 ---------- -->
+      <section class="sr-card">
+        <h2 class="sr-h">🖼️ 배경 사진</h2>
+        <button class="sr-big sr-big-main" id="btn-photo" type="button">
+          <span class="sr-emo" aria-hidden="true">🖼️</span> 사진 고르기 <span class="sr-big-s">여러 장</span>
         </button>
-        <button class="sr-act" id="btn-thumb" type="button">
-          <span class="sr-act-ico" aria-hidden="true">📸</span>
-          <span class="sr-act-t">사진</span>
-        </button>
-        <button class="sr-act sr-act-main" id="btn-export" type="button">
-          <span class="sr-act-ico" aria-hidden="true">🎬</span>
-          <span class="sr-act-t">영상 저장</span>
-        </button>
-
-        <div class="sr-progbar" id="sr-progbar" hidden>
-          <div class="sr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sr-bar">
-            <i id="sr-bar-fill"></i>
-          </div>
-          <div class="sr-progtext">
-            <b id="sr-prog-pct">0%</b>
-            <span id="sr-prog-note">준비 중…</span>
-          </div>
-          <button class="sr-cancel" id="btn-cancel" type="button">그만두기</button>
+        <input type="file" id="file-photo" accept="image/*" multiple hidden>
+        <div class="sr-frames" id="sr-frames"></div>
+        <p class="sr-empty" id="sr-frames-empty">사진을 넣으면 4초마다 바뀌어요.</p>
+        <div class="sr-opts">
+          <button class="sr-toggle is-on" id="btn-fade" type="button" aria-pressed="true">페이드</button>
+          <button class="sr-toggle is-on" id="btn-ken" type="button" aria-pressed="true">팬앤줌</button>
+          <span class="sr-note">한 장에 4초</span>
+          <button class="sr-mini" id="btn-bg-fitreset" type="button">사진 원래대로</button>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <!-- ---------- 2. 음악 ---------- -->
+      <section class="sr-card">
+        <h2 class="sr-h">🎵 음악</h2>
+        <button class="sr-big sr-big-main" id="btn-audio" type="button">
+          <span class="sr-emo" aria-hidden="true">🎵</span> 노래 고르기 <span class="sr-big-s">여러 곡</span>
+        </button>
+        <input type="file" id="file-audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple hidden>
+        <ul class="sr-songs" id="sr-songs" aria-live="polite"></ul>
+        <p class="sr-empty" id="sr-songs-empty">아직 노래가 없어요.</p>
+        <p class="sr-sum" id="sr-songsum" hidden></p>
+        <div class="sr-ts" id="sr-ts" hidden>
+          <div class="sr-row">
+            <h3 class="sr-sub-h">⏱️ 타임스탬프</h3>
+            <button class="sr-mini" id="btn-ts-copy" type="button">📋 복사</button>
+          </div>
+          <pre class="sr-ts-list" id="sr-ts-list" aria-label="곡별 시작 시간"></pre>
+        </div>
+      </section>
+
+      <!-- ---------- 3. 가사 ---------- -->
+      <section class="sr-card">
+        <h2 class="sr-h">📝 가사</h2>
+
+        <div class="sr-sub">
+          <div class="sr-row">
+            <h3 class="sr-sub-h">✨ AI SRT 프롬프트</h3>
+            <span class="sr-note">고쳐도 돼요</span>
+          </div>
+          <textarea class="sr-input sr-ta sr-prompt" id="ta-ai-prompt" rows="5" spellcheck="false" aria-label="AI에게 줄 프롬프트"></textarea>
+          <div class="sr-grid2">
+            <button class="sr-big sr-ai-copy" id="btn-ai-copy" type="button">📋 복사</button>
+            <a class="sr-big sr-ai-go" id="btn-ai-studio" href="https://aistudio.google.com/prompts/new_chat" target="_blank" rel="noopener">🚀 AI 스튜디오</a>
+          </div>
+        </div>
+
+        <div class="sr-srt-row">
+          <button class="sr-big" id="btn-srt-file" type="button">📂 SRT 파일</button>
+          <button class="sr-big sr-check" id="btn-srt-check" type="button">✔ 확인</button>
+        </div>
+        <input type="file" id="file-srt" accept=".srt,.txt,text/plain" hidden>
+        <p class="sr-status" id="sr-ai-status" hidden></p>
+
+        <div class="sr-lyrmode" id="sr-lyrmode">
+          <button class="sr-pill" type="button" data-lmode="srt" id="btn-lmode-srt" hidden>📄 올린 SRT</button>
+          <button class="sr-pill" type="button" data-lmode="text">✍️ 직접 쓰기</button>
+          <button class="sr-pill is-on" type="button" data-lmode="none">가사 없음</button>
+        </div>
+
+        <div class="sr-sub" id="sr-lyr-song" hidden>
+          <h3 class="sr-sub-h">어느 노래 가사인가요?</h3>
+          <div class="sr-chips" id="sr-songpick"></div>
+        </div>
+
+        <div class="sr-sub" id="sr-lyr-text" hidden>
+          <textarea class="sr-input sr-ta" id="ta-lyrics" rows="3" spellcheck="false"
+                    placeholder="가을 바람 불어오면&#10;네 생각이 나" aria-label="가사"></textarea>
+          <p class="sr-note" id="sr-lyr-count">0줄</p>
+          <div class="sr-row"><h3 class="sr-sub-h">노래 시작 전</h3></div>
+          <div class="sr-lead" id="sr-lead">
+            <button class="sr-pill" type="button" data-lead="0">바로</button>
+            <button class="sr-pill is-on" type="button" data-lead="5">5초</button>
+            <button class="sr-pill" type="button" data-lead="10">10초</button>
+            <button class="sr-pill" type="button" data-lead="15">15초</button>
+          </div>
+        </div>
+
+        <p class="sr-note" id="sr-lyr-srt" hidden></p>
+      </section>
+
+      <!-- ---------- 4. 제목 · 가수 ---------- -->
+      <section class="sr-card">
+        <h2 class="sr-h">🔤 제목 · 가수</h2>
+        <input class="sr-input" id="inp-title" type="text" maxlength="40" autocomplete="off"
+               placeholder="영상 제목 (비우면 첫 곡 이름)" aria-label="영상 제목">
+        <input class="sr-input" id="inp-artist" type="text" maxlength="30" autocomplete="off"
+               placeholder="가수 이름 (비우면 안 나와요)" aria-label="가수 이름">
+
+        <h3 class="sr-sub-h">자리 고르기</h3>
+        <div class="sr-tpl" id="sr-tpl" role="group" aria-label="제목 배치">
+          <button class="sr-tpl-btn is-on" type="button" data-tpl="top">
+            <i class="sr-tpl-box"><b class="t-top">가</b></i><span>제목 상단</span>
+          </button>
+          <button class="sr-tpl-btn" type="button" data-tpl="center">
+            <i class="sr-tpl-box"><b class="t-center">가</b></i><span>제목 중앙</span>
+          </button>
+          <button class="sr-tpl-btn" type="button" data-tpl="bottom">
+            <i class="sr-tpl-box"><b class="t-bottom">가</b></i><span>제목 하단</span>
+          </button>
+        </div>
+
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-tsize">제목 크기</label><output class="sr-out" id="sr-tsize-val">100</output></div>
+          <input class="sr-range" type="range" id="sr-tsize" min="60" max="190" step="1" value="100" aria-label="제목 크기">
+        </div>
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-asize">가수 크기</label><output class="sr-out" id="sr-asize-val">32</output></div>
+          <input class="sr-range" type="range" id="sr-asize" min="14" max="90" step="1" value="32" aria-label="가수 이름 크기">
+        </div>
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-dim">배경 어둡기</label><output class="sr-out" id="sr-dim-val">25%</output></div>
+          <input class="sr-range" type="range" id="sr-dim" min="0" max="0.75" step="0.05" value="0.25" aria-label="배경 어둡기">
+        </div>
+      </section>
+
+      <!-- ---------- 5. 디자인 ---------- -->
+      <section class="sr-card">
+        <h2 class="sr-h">🎨 디자인</h2>
+
+        <h3 class="sr-sub-h">이퀄라이저</h3>
+        <div class="sr-eq" id="sr-eq" role="group" aria-label="이퀄라이저 종류">
+          <button class="sr-eq-btn is-on" type="button" data-eq="center"><i>▮▮▮▮▮</i><span>중앙 막대</span></button>
+          <button class="sr-eq-btn" type="button" data-eq="wave"><i>〰〰〰</i><span>하단 웨이브</span></button>
+          <button class="sr-eq-btn" type="button" data-eq="ring"><i>◎</i><span>원형 링</span></button>
+          <button class="sr-eq-btn" type="button" data-eq="line"><i>———</i><span>미니멀 라인</span></button>
+          <button class="sr-eq-btn" type="button" data-eq="off"><i>∅</i><span>끔</span></button>
+        </div>
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-eqpos">이퀄 위치</label><output class="sr-out" id="sr-eqpos-val">50%</output></div>
+          <input class="sr-range" type="range" id="sr-eqpos" min="15" max="85" step="1" value="50" aria-label="이퀄라이저 위치">
+        </div>
+
+        <h3 class="sr-sub-h">가사 모양</h3>
+        <div class="sr-grid2" id="sr-lstyle">
+          <button class="sr-pick is-on" type="button" data-lstyle="karaoke">🎤 노래방</button>
+          <button class="sr-pick" type="button" data-lstyle="scroll">⬆️ 위로 스크롤</button>
+        </div>
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-size">가사 크기</label><output class="sr-out" id="sr-size-val">100%</output></div>
+          <input class="sr-range" type="range" id="sr-size" min="54" max="112" step="1" value="78" aria-label="가사 크기">
+        </div>
+        <div class="sr-slider">
+          <div class="sr-row"><label for="sr-lyrpos">가사 위치</label><output class="sr-out" id="sr-lyrpos-val">72%</output></div>
+          <input class="sr-range" type="range" id="sr-lyrpos" min="25" max="90" step="1" value="72" aria-label="가사 위치">
+        </div>
+      </section>
+
+      <p class="sr-foot-note">아래 <b>👁 미리보기</b>에서 크게 보며 가사를 고치고 영상으로 저장해요.</p>
+    </main>
+
+    <!-- ================= 늘 보이는 실행 줄 ================= -->
+    <div class="sr-actions" id="sr-actions">
+      <button class="sr-act" id="btn-play" type="button" aria-pressed="false">
+        <span class="sr-act-ico" id="btn-play-ico" aria-hidden="true">▶</span>
+        <span class="sr-act-t" id="btn-play-text">재생</span>
+      </button>
+      <button class="sr-act sr-act-main" id="btn-preview" type="button">
+        <span class="sr-act-ico" aria-hidden="true">👁</span>
+        <span class="sr-act-t">미리보기</span>
+      </button>
+    </div>
   </div>
 </div>
 
 <div class="sr-toasts" id="toast-wrap" aria-live="polite"></div>
 
-<!-- ================= ✨ AI로 SRT 만들기 (시니어용 · 안내만) ================= -->
-<div class="sr-ai-modal" id="ai-srt-modal" aria-hidden="true" role="dialog" aria-label="✨ AI로 SRT 만들기">
-  <div class="sr-ai-card sr-ai-card-simple">
-    <div class="sr-ai-head">
-      <h3>✨ AI로 SRT 만들기</h3>
-      <button class="sr-ai-x" id="ai-close" type="button" aria-label="닫기">✕</button>
+<!-- ============================================================
+     👁 미리보기 전용 페이지 — 크게 보기 · 시크바 · 가사 수정 · 영상 저장
+     ============================================================ -->
+<section class="sr-pv" id="sr-pv" aria-label="미리보기" aria-hidden="true" hidden>
+
+  <header class="sr-pv-head">
+    <button class="sr-icon-btn" id="pv-back" type="button" aria-label="돌아가기" title="돌아가기">←</button>
+    <h2>미리보기</h2>
+    <button class="sr-icon-btn" id="pv-max" type="button" aria-label="크게 보기" title="크게 보기" aria-pressed="false">⛶</button>
+  </header>
+
+  <div class="sr-pv-stage" id="pv-stage">
+    <div class="sr-shell" id="pv-shell">
+      <canvas id="pv-canvas" width="1920" height="1080"></canvas>
+    </div>
+    <button class="sr-pv-tap" id="pv-tap" type="button" aria-label="재생 / 멈춤"><span id="pv-tap-ico">▶</span></button>
+    <button class="sr-pv-unmax" id="pv-unmax" type="button" aria-label="크게 보기 닫기">✕ 닫기</button>
+  </div>
+
+  <div class="sr-pv-seek">
+    <button class="sr-pv-play" id="pv-play" type="button" aria-pressed="false" aria-label="재생"><span id="pv-play-ico">▶</span></button>
+    <input class="sr-pv-range" type="range" id="pv-seek" min="0" max="1000" step="1" value="0" aria-label="재생 위치">
+    <span class="sr-pv-time" id="pv-time">0:00 / 0:00</span>
+  </div>
+
+  <div class="sr-pv-body" id="pv-body">
+
+    <div class="sr-pv-card">
+      <div class="sr-row">
+        <h3 class="sr-sub-h">✏️ 가사 수정</h3>
+        <button class="sr-mini" id="pv-edit-toggle" type="button" aria-expanded="false">열기</button>
+      </div>
+      <p class="sr-note" id="pv-edit-hint">SRT나 직접 쓴 가사를 줄마다 고칠 수 있어요.</p>
+      <div class="sr-cue-list" id="pv-cue-list" hidden></div>
+      <button class="sr-big sr-edit-save" id="pv-edit-save" type="button" hidden>💾 가사 저장</button>
     </div>
 
-    <div class="sr-ai-body">
-      <div class="sr-ai-copied" id="ai-copied">AI 스튜디오에 붙여넣을 프롬프트가 준비됐어요</div>
-
-      <div class="sr-ai-step">
-        <p class="sr-ai-t"><b>1</b> 프롬프트는 이미 복사됐어요</p>
-        <p class="sr-ai-line" id="ai-prompt-line">노래에 맞게 가사를 srt 코드로 구성해줘.</p>
-        <button class="sr-big sr-ai-btn" id="ai-copy" type="button">📋 프롬프트 다시 복사</button>
+    <div class="sr-pv-card">
+      <button class="sr-big sr-big-main sr-pv-save" id="pv-save" type="button">
+        <span class="sr-emo" aria-hidden="true">🎬</span> 영상 저장 (MP4)
+      </button>
+      <div class="sr-progbar" id="pv-prog" hidden>
+        <div class="sr-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pv-bar">
+          <i id="pv-bar-fill"></i>
+        </div>
+        <div class="sr-progtext">
+          <b id="pv-prog-pct">0%</b>
+          <span id="pv-prog-note">준비 중…</span>
+        </div>
+        <button class="sr-cancel" id="pv-cancel" type="button">그만두기</button>
       </div>
-
-      <div class="sr-ai-step">
-        <p class="sr-ai-t"><b>2</b> AI 스튜디오 열기</p>
-        <a class="sr-big sr-ai-btn sr-ai-go" id="ai-studio" href="https://aistudio.google.com/prompts/new_chat" target="_blank" rel="noopener">🚀 Google AI Studio 열기</a>
-        <p class="sr-help">구글 로그인 후 <b>＋</b>로 노래 파일을 올리고, 복사한 글을 붙여넣고 보내면 자막이 나와요.</p>
+      <div class="sr-done" id="pv-done" hidden>
+        <p class="sr-done-t">✅ 저장 완료!</p>
+        <p class="sr-done-f" id="pv-done-file"></p>
+        <p class="sr-done-n">다운로드 폴더에서 확인해 보세요.</p>
       </div>
-
-      <div class="sr-ai-step">
-        <p class="sr-ai-t"><b>3</b> 나온 자막을 <b>.srt</b> 파일로 저장</p>
-        <p class="sr-help">닫고 <b>📂 SRT 파일 올리기</b>로 그 파일을 고르면 끝이에요.</p>
-      </div>
-
-      <button class="sr-big sr-ai-btn sr-ai-ok" id="ai-ok" type="button">✅ 확인</button>
     </div>
   </div>
-</div>
+</section>
 
-<!-- ================= ✏️ 가사 수정 (시간별 가사 고치기) ================= -->
-<div class="sr-ai-modal" id="lyr-edit-modal" aria-hidden="true" role="dialog" aria-label="✏️ 가사 수정">
-  <div class="sr-ai-card sr-edit-card">
+<!-- ================= ✏️ 가사 · 시간 확인 (안내) ================= -->
+<div class="sr-ai-modal" id="lyr-help-modal" aria-hidden="true" role="dialog" aria-label="가사 확인">
+  <div class="sr-ai-card">
     <div class="sr-ai-head">
-      <h3>✏️ 가사 수정</h3>
-      <button class="sr-ai-x" id="ledit-close" type="button" aria-label="닫기">✕</button>
+      <h3>✔ SRT 확인</h3>
+      <button class="sr-ai-x" id="lh-close" type="button" aria-label="닫기">✕</button>
     </div>
-    <p class="sr-edit-hint" id="ledit-hint">줄마다 가사와 시간을 고친 뒤 <b>저장하기</b>를 누르세요.</p>
-    <div class="sr-edit-body" id="ledit-list"></div>
-    <div class="sr-edit-foot">
-      <button class="sr-big" id="ledit-cancel" type="button">닫기</button>
-      <button class="sr-big sr-edit-save" id="ledit-save" type="button">💾 저장하기</button>
+    <div class="sr-ai-body">
+      <p class="sr-ai-line" id="lh-text">아직 올린 자막이 없어요.</p>
+      <button class="sr-big sr-ai-ok" id="lh-ok" type="button">✅ 확인</button>
     </div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261201o"></script>
-<script src="js/lyrics.js?v=20261201o"></script>
-<script src="js/audio.js?v=20261201o"></script>
-<script src="js/render.js?v=20261201o"></script>
-<script src="js/ai-srt.js?v=20261201o"></script>
-<script src="js/thumb.js?v=20261201o"></script>
-<script src="js/senior-app.js?v=20261201o"></script>
+<script src="js/core.js?v=20261202a"></script>
+<script src="js/lyrics.js?v=20261202a"></script>
+<script src="js/audio.js?v=20261202a"></script>
+<script src="js/render.js?v=20261202a"></script>
+<script src="js/ai-srt.js?v=20261202a"></script>
+<script src="js/senior-app.js?v=20261202a"></script>
 </body>
 </html>

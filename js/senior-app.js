@@ -1,6 +1,7 @@
 /* ============================================================
-   senior-app.js — 👵 쉬운 플리 만들기 (시니어용)
-   1. 배경 · 2. 음악 · 3. 가사 · 4. 디자인 → 미리보기/사진/영상 저장
+   senior-app.js — 🎵 뮤직공방 (어르신용 쉬운 화면)
+   한 페이지: 배경 사진 · 음악 · 가사 · 제목/가수 · 디자인
+   아래 실행 줄: 재생 / 👁 미리보기(전용 페이지: 크게보기·시크바·가사 수정·영상 저장)
    기존 plstudio 의 render.js · audio.js · lyrics.js 엔진을 그대로 씁니다.
    ============================================================ */
 (function () {
@@ -11,7 +12,8 @@
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const st = S.state;
 
-  const PREFS_KEY = 'pls.senior.prefs.v1';
+  const PREFS_KEY = 'pls.musicroom.prefs.v1';
+  const PROMPT_KEY = 'pls.musicroom.prompt.v1';
   const THEME_KEY = 'pls.senior.theme';
 
   const ASPECTS = {
@@ -20,15 +22,20 @@
     '9:16': { w: 1080, h: 1920, name: '세로 916' }
   };
 
+  /* 제목 자리 템플릿 — 영상 높이의 어디에 놓을지 */
+  const TPL_Y = { top: 0.17, center: 0.44, bottom: 0.84 };
+  const PHOTO_MAX = 24;
 
   /* 가사 설정: 어느 곡에 어떤 방식으로 넣을지 */
   const lyr = { mode: 'none', targetId: null, text: '', lead: 5, srtName: '', srtCues: [] };
 
-  let step = 1;
   let rafId = null;
   let exporting = null;
   let playBusy = false;
   let tlSec = -1;
+  let pvOpen = false;
+  let seekDrag = false;
+  let seekResume = false;
 
   /* ============================================================
      boot
@@ -42,38 +49,47 @@
     S.Renderer.init($('#sr-canvas'));
 
     bindTheme();
-    bindSteps();
     bindAspect();
     bindPhoto();
     bindStageGestures();
     bindSongs();
     bindLyrics();
-    bindAiSrt();
     bindDesign();
+    bindTitle();
     bindPlay();
-    bindSave();
+    bindPreview();
     bindVisibility();
+    guardKeyboardOnDrag();
 
     restorePrefs();
+    restorePrompt();
     S.recalc();
+    S.Renderer.resize();          // 기억해 둔 화면 비율(9:16 등)로 캔버스도 맞춘다
     refreshAll();
     fitStage();
     draw();
 
-    window.addEventListener('resize', fitStage);
-    window.addEventListener('orientationchange', () => setTimeout(fitStage, 250));
+    window.addEventListener('resize', fitActive);
+    window.addEventListener('orientationchange', () => setTimeout(fitActive, 250));
     if (window.ResizeObserver) {
-      const ro = new ResizeObserver(() => fitStage());
+      const ro = new ResizeObserver(() => fitActive());
       ro.observe($('#sr-stage'));
+      const pv = $('#pv-stage');
+      if (pv) ro.observe(pv);
     }
     window.addEventListener('beforeunload', (e) => {
       if (exporting) { e.preventDefault(); e.returnValue = ''; }
     });
 
+    // 미리보기 주소(#preview)로 들어왔으면 그대로 열어 준다 (자료는 없으니 안내만)
+    if (location.hash === '#preview') {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+    }
+
     drawWhenFontReady();
   }
 
-  /** 시니어 화면의 기본값: 복잡한 기능은 끄고 큰 글씨·굵은 글씨로 */
+  /** 뮤직공방의 기본값 */
   function applySeniorDefaults() {
     S.FONTS.seniorTitle = {
       label: '굵은 고딕',
@@ -84,7 +100,14 @@
     st.tracks = [];
     st.activeId = null;
     st.crossfade = 0;
-    st.bg = { imageId: null, fit: 'cover', dim: 0.22, kenBurns: false, scale: 1, x: 0, y: 0 };
+    st.bg = {
+      imageId: null, fit: 'cover', dim: 0.25,
+      kenBurns: true, scale: 1, x: 0, y: 0,
+      photos: [],            // 여러 장 사진 (4초마다 · 페이드)
+      photoDur: 4,
+      fadeOn: true,
+      fade: 0.7
+    };
     st.eq = { style: 'center', color: '#ffffff', opacity: 0.88, y: 0.5, sensitivity: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
@@ -93,14 +116,14 @@
     };
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
-      font: 'dandi', size: 100, color: '#ffffff', pos: 'top'
+      font: 'dandi', size: 100, artistSize: 32, color: '#ffffff',
+      pos: 'top', tpl: 'top', posY: TPL_Y.top
     };
     st.time = 0;
   }
 
   function drawWhenFontReady() {
     if (!document.fonts || !document.fonts.load) return;
-    // 단디체는 캔버스에서도 먼저 불러 놓아야 글자가 바른 모양으로 그려진다
     Promise.all([
       document.fonts.load('700 48px "Dandi"').catch(() => {}),
       document.fonts.load('700 48px "Pretendard Variable"').catch(() => {}),
@@ -125,10 +148,10 @@
   }
 
   /** 한 그룹 안에서 하나만 켜기 (+ aria-pressed) */
-  function pickOne(btn) {
+  function pickOne(btn, group) {
     if (!btn) return;
-    const group = btn.parentElement;
-    $$('.is-on', group).forEach((b) => {
+    const box = group || btn.parentElement;
+    $$('.is-on', box).forEach((b) => {
       b.classList.remove('is-on');
       b.setAttribute('aria-pressed', 'false');
     });
@@ -139,10 +162,10 @@
   /* ============================================================
      화면 크기 / 테마
      ============================================================ */
-  function fitStage() {
-    const stage = $('#sr-stage');
-    const shell = $('#sr-shell');
-    if (!stage || !shell) return;
+  function sizeShell(stageSel, shellSel) {
+    const stage = $(stageSel);
+    const shell = $(shellSel);
+    if (!stage || !shell) return 0;
     const cs = getComputedStyle(stage);
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
@@ -157,7 +180,12 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const need = (Math.floor(w) * dpr) / (S.Renderer.W || 1920);
     S.Renderer.setDisplayScale(Math.min(1, Math.max(0.3, need)));
+    return w;
   }
+
+  function fitStage() { sizeShell('#sr-stage', '#sr-shell'); }
+  function fitPv() { sizeShell('#pv-stage', '#pv-shell'); }
+  function fitActive() { if (pvOpen) fitPv(); else fitStage(); }
 
   function readTheme() {
     try {
@@ -187,34 +215,8 @@
   }
 
   /* ============================================================
-     1 · 배경 — 화면 모양 / 사진
+     화면 비율 (상단)
      ============================================================ */
-  function bindSteps() {
-    $$('.sr-stepbtn').forEach((b) => {
-      b.addEventListener('click', () => gotoStep(Number(b.dataset.goto)));
-    });
-  }
-
-  function gotoStep(n) {
-    if (n >= 3 && !st.tracks.length) {
-      toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-      n = 2;
-    }
-    step = n;
-    $$('.sr-step').forEach((s) => s.classList.toggle('is-off', Number(s.dataset.step) !== n));
-    $$('.sr-stepbtn').forEach((b) => {
-      const on = Number(b.dataset.goto) === n;
-      b.classList.toggle('is-on', on);
-      if (on) b.setAttribute('aria-current', 'step');
-      else b.removeAttribute('aria-current');
-    });
-    const panel = $('#sr-panel');
-    if (panel) panel.scrollTop = 0;
-    if (n === 3) syncLyricsUI();
-    if (n === 4) syncDesignUI();
-    savePrefs();
-  }
-
   function bindAspect() {
     $$('[data-aspect]').forEach((b) => {
       b.addEventListener('click', () => setAspect(b.dataset.aspect));
@@ -226,91 +228,193 @@
     st.aspect = a;
     S.Renderer.resize();
     st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;   // 새 프레임에 맞춰 사진 위치 초기화
-    fitStage();
+    fitActive();
     draw();
     syncAspectUI();
     savePrefs();
   }
 
   function syncAspectUI() {
-    $$('[data-aspect]').forEach((b) => b.classList.toggle('is-on', b.dataset.aspect === st.aspect));
-    fitStage();
-  }
-
-  function bindPhoto() {
-    const input = $('#file-photo');
-    $('#btn-photo').addEventListener('click', () => input.click());
-    $('#btn-photo-change').addEventListener('click', () => input.click());
-    input.addEventListener('change', async () => {
-      const file = input.files && input.files[0];
-      input.value = '';
-      if (file) await setPhoto(file);
+    $$('[data-aspect]').forEach((b) => {
+      const on = b.dataset.aspect === st.aspect;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    $$('[data-fit]').forEach((b) => {
-      b.addEventListener('click', () => {
-        pickOne(b);
-        st.bg.fit = b.dataset.fit === 'blur' ? 'blur' : 'cover';
-        if (st.bg.fit === 'cover') { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
-        draw();
-        savePrefs();
-      });
-    });
-
-    // 배경 어둡기 (글씨·가사가 잘 보이게)
-    const dim = $('#sr-dim');
-    if (dim) {
-      dim.value = String(st.bg.dim);
-      const val = $('#sr-dim-val');
-      if (val) val.textContent = Math.round(st.bg.dim * 100) + '%';
-      dim.addEventListener('input', () => {
-        st.bg.dim = S.clamp(Number(dim.value) || 0, 0, 0.8);
-        if (val) val.textContent = Math.round(st.bg.dim * 100) + '%';
-        draw();
-        savePrefs();
-      });
-    }
-
-    // 사진 크기 버튼 (핀치줌이 어려울 때)
-    const zi = $('#btn-zoom-in');
-    if (zi) zi.addEventListener('click', () => setBgView({ scale: (st.bg.scale || 1) * 1.12 }));
-    const zo = $('#btn-zoom-out');
-    if (zo) zo.addEventListener('click', () => setBgView({ scale: (st.bg.scale || 1) / 1.12 }));
-    const zr = $('#btn-photo-reset');
-    if (zr) zr.addEventListener('click', () => resetBgView());
+    fitActive();
   }
 
   /* ============================================================
-     배경 사진 확대 · 위치 (핀치줌 · 끌기 · 버튼)
+     1 · 배경 사진 (여러 장 · 4초 · 페이드 · 팬앤줌)
      ============================================================ */
-  function photoRec() {
-    return st.bg.imageId ? S.images.get(st.bg.imageId) : null;
+  function bindPhoto() {
+    const input = $('#file-photo');
+    $('#btn-photo').addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const files = Array.from(input.files || []);
+      input.value = '';
+      if (files.length) await addPhotos(files);
+    });
+
+    $('#btn-fade').addEventListener('click', (e) => {
+      st.bg.fadeOn = !st.bg.fadeOn;
+      e.currentTarget.classList.toggle('is-on', st.bg.fadeOn);
+      e.currentTarget.setAttribute('aria-pressed', st.bg.fadeOn ? 'true' : 'false');
+      draw();
+      savePrefs();
+    });
+    $('#btn-ken').addEventListener('click', (e) => {
+      st.bg.kenBurns = !st.bg.kenBurns;
+      e.currentTarget.classList.toggle('is-on', st.bg.kenBurns);
+      e.currentTarget.setAttribute('aria-pressed', st.bg.kenBurns ? 'true' : 'false');
+      draw();
+      savePrefs();
+    });
+    $('#btn-bg-fitreset').addEventListener('click', () => resetBgView());
+
+    // 배경 어둡기
+    bindSlider('#sr-dim', '#sr-dim-val',
+      (v) => { st.bg.dim = S.clamp(v, 0, 0.8); },
+      (v) => Math.round(v * 100) + '%');
   }
 
-  function hasPhoto() {
-    const rec = photoRec();
-    return !!(rec && rec.img && rec.img.naturalWidth);
+  async function addPhotos(files) {
+    const list = files.filter((f) => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name || ''));
+    if (!list.length) { toast('사진 파일(사진첩)을 골라 주세요.', 'err'); return; }
+    const room = PHOTO_MAX - (st.bg.photos || []).length;
+    if (room <= 0) { toast(`사진은 ${PHOTO_MAX}장까지 넣을 수 있어요.`, 'err'); return; }
+    const use = list.slice(0, room);
+    const wasEmpty = !st.bg.photos.length;
+    let ok = 0;
+    for (const file of use) {
+      const rec = await loadImage(file);
+      if (!rec) continue;
+      S.images.set(rec.id, rec);
+      st.bg.photos.push(rec.id);
+      ok++;
+    }
+    if (!ok) { toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', 'err'); return; }
+    if (st.bg.photos.length) st.bg.imageId = st.bg.photos[0];
+    if (wasEmpty) { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
+    syncPhotoUI();
+    draw();
+    toast(ok === 7 ? '사진 7장을 넣었어요. 4초마다 바뀌어요.' : `${ok}장 사진을 넣었어요. 4초마다 바뀌어요.`, 'ok');
   }
 
-  function bgScaleRange() {
-    return st.bg.fit === 'cover' ? [1, 3] : [0.4, 3];
+  function loadImage(file) {
+    return new Promise((resolve) => {
+      let url = null;
+      try { url = URL.createObjectURL(file); } catch (e) { resolve(null); return; }
+      const im = new Image();
+      im.onload = () => {
+        resolve({ id: S.uid(), name: file.name || '사진', url, img: im, w: im.naturalWidth, h: im.naturalHeight });
+      };
+      im.onerror = () => {
+        try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+        console.warn('[musicroom] photo failed', file && file.name);
+        resolve(null);
+      };
+      im.src = url;
+    });
   }
+
+  function removePhoto(id) {
+    const i = st.bg.photos.indexOf(id);
+    if (i < 0) return;
+    st.bg.photos.splice(i, 1);
+    dropImage(id);
+    st.bg.imageId = st.bg.photos[0] || null;
+    syncPhotoUI();
+    draw();
+    savePrefs();
+  }
+
+  function dropImage(id) {
+    const rec = S.images.get(id);
+    if (!rec) return;
+    S.Renderer.forgetImage(id);
+    S.images.delete(id);
+    try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
+    st.tracks.forEach((t) => { if (t.bgImageId === id) t.bgImageId = null; });
+  }
+
+  function renderFrames() {
+    const wrap = $('#sr-frames');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    (st.bg.photos || []).forEach((id, i) => {
+      const rec = S.images.get(id);
+      if (!rec) return;
+      const box = document.createElement('div');
+      box.className = 'sr-frame';
+      box.innerHTML = `<img alt="" src="${rec.url}"><span class="n">${i + 1}</span>` +
+        `<button class="x" type="button" aria-label="${i + 1}번 사진 빼기">✕</button>`;
+      box.querySelector('.x').addEventListener('click', () => removePhoto(id));
+      wrap.appendChild(box);
+    });
+    // 사진이 있으면 큰 「고르기」 버튼 대신 사진 옆에 작은 ＋ 칸만 (사진만 깔끔하게)
+    if (st.bg.photos && st.bg.photos.length) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'sr-frame sr-frame-add';
+      add.setAttribute('aria-label', '사진 더 넣기');
+      add.innerHTML = '<span>＋</span><small>더 넣기</small>';
+      add.addEventListener('click', () => $('#file-photo').click());
+      wrap.appendChild(add);
+    }
+  }
+
+  function syncPhotoUI() {
+    const n = (st.bg.photos || []).length;
+    renderFrames();
+    const pick = $('#btn-photo');
+    if (pick) pick.hidden = n > 0;          // 사진이 있으면 사진만 보이게
+    const empty = $('#sr-frames-empty');
+    if (empty) {
+      empty.hidden = n > 0;
+      empty.textContent = n > 0 ? '' : '사진을 넣으면 4초마다 바뀌어요.';
+    }
+    const fade = $('#btn-fade');
+    if (fade) {
+      fade.classList.toggle('is-on', !!st.bg.fadeOn);
+      fade.setAttribute('aria-pressed', st.bg.fadeOn ? 'true' : 'false');
+    }
+    const ken = $('#btn-ken');
+    if (ken) {
+      ken.classList.toggle('is-on', !!st.bg.kenBurns);
+      ken.setAttribute('aria-pressed', st.bg.kenBurns ? 'true' : 'false');
+    }
+    const dim = $('#sr-dim');
+    if (dim) {
+      dim.value = String(st.bg.dim);
+      const dv = $('#sr-dim-val');
+      if (dv) dv.textContent = Math.round(st.bg.dim * 100) + '%';
+    }
+  }
+
+  /* ============================================================
+     배경 사진 확대 · 축소 · 위치 (핀치줌 · 끌기 · 휠)
+     ============================================================ */
+  function hasPhoto() { return !!(st.bg.photos && st.bg.photos.length); }
+
+  function bgScaleRange() { return [0.4, 3]; }
 
   /** 사진을 밀었을 때 가장자리가 보이지 않는 한도 */
   function bgOffsetBounds() {
-    const rec = photoRec();
+    const id = (st.bg.photos && st.bg.photos[0]) || st.bg.imageId;
+    const rec = id ? S.images.get(id) : null;
     const W = (S.Renderer && S.Renderer.W) || 1920;
     const H = (S.Renderer && S.Renderer.H) || 1080;
     if (!rec || !rec.img || !rec.img.naturalWidth) return { x: 0.5, y: 0.5 };
     const iw = rec.img.naturalWidth, ih = rec.img.naturalHeight;
-    const us = Math.max(0.4, st.bg.scale || 1);
-    if (st.bg.fit === 'cover') {
-      const sc = Math.max(W / iw, H / ih) * Math.max(1, us);
+    const us = S.clamp(st.bg.scale || 1, 0.4, 3);
+    if (us >= 1 && st.bg.fit !== 'blur') {
+      const sc = Math.max(W / iw, H / ih) * us;
       return { x: Math.max(0, (iw * sc - W) / 2 / W), y: Math.max(0, (ih * sc - H) / 2 / H) };
     }
-    const fit = Math.min((W * 0.94) / iw, (H * 0.94) / ih) * us;
+    const sc = Math.min(W / iw, H / ih) * us;
     return {
-      x: Math.max(0.04, (W - iw * fit) / 2 / W + 0.06),
-      y: Math.max(0.04, (H - ih * fit) / 2 / H + 0.06)
+      x: Math.max(0, (W - iw * sc) / 2 / W),
+      y: Math.max(0, (H - ih * sc) / 2 / H)
     };
   }
 
@@ -338,7 +442,13 @@
     toast('사진을 처음 크기·위치로 돌렸어요.');
   }
 
-  /** 미리보기에서 두 손가락으로 벌리면 커지고, 끌면 옮겨진다 */
+  /** 입력칸에 포커스가 남아 있을 때 생기는 키패드를 확실히 내린다 */
+  function blurFields() {
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.blur) a.blur();
+  }
+
+  /** 미리보기를 두 손가락으로 벌리면 커지고, 끌면 옮겨진다 (줄이기도 된다) */
   function bindStageGestures() {
     const stage = $('#sr-stage');
     if (!stage) return;
@@ -373,6 +483,7 @@
       if (!hasPhoto()) return;
       if (ev.pointerType === 'mouse' && ev.button > 0) return;
       if (ev.target.closest('button, a, input, textarea, select')) return;
+      blurFields();                       // 드래그 뒤에 키패드가 올라오지 않게
       const p = local(ev);
       pts.set(ev.pointerId, p);
       try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
@@ -397,7 +508,7 @@
         setBgView({
           x: base.x + (p.x - base.px) / Math.max(1, base.w),
           y: base.y + (p.y - base.py) / Math.max(1, base.h)
-        }, { draw: true });
+        });
       } else if (mode === 'pinch' && pts.size >= 2) {
         const s = stats();
         const want = S.clamp(base.scale * (s.dist / Math.max(1, base.dist)), bgScaleRange()[0], bgScaleRange()[1]);
@@ -406,7 +517,7 @@
           scale: want,
           x: k * base.x + (1 - k) * (base.cx - 0.5) + (s.cx - base.cx),
           y: k * base.y + (1 - k) * (base.cy - 0.5) + (s.cy - base.cy)
-        }, { draw: true });
+        });
       }
     });
 
@@ -414,7 +525,7 @@
       if (!pts.has(ev.pointerId)) return;
       pts.delete(ev.pointerId);
       try { stage.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      if (!pts.size) { end(); return; }
+      if (!pts.size) { end(); blurFields(); return; }
       const [only] = Array.from(pts.values());
       mode = 'pan';
       base = Object.assign({ px: only.x, py: only.y, w: stage.clientWidth || 1, h: stage.clientHeight || 1 }, snap());
@@ -438,66 +549,8 @@
         scale: want,
         x: k * (st.bg.x || 0) + (1 - k) * fx,
         y: k * (st.bg.y || 0) + (1 - k) * fy
-      }, { draw: true });
-    }, { passive: false });
-  }
-
-  async function setPhoto(file) {
-    const okType = /^image\//.test(file.type || '') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name || '');
-    if (!okType) { toast('사진 파일(사진첩)을 골라 주세요.', 'err'); return; }
-    let url = null;
-    try {
-      url = URL.createObjectURL(file);
-      const img = await new Promise((resolve, reject) => {
-        const im = new Image();
-        im.onload = () => resolve(im);
-        im.onerror = () => reject(new Error('image'));
-        im.src = url;
       });
-      const rec = { id: S.uid(), name: file.name || '사진', url, img, w: img.naturalWidth, h: img.naturalHeight };
-      S.images.set(rec.id, rec);
-      const old = st.bg.imageId;
-      st.bg.imageId = rec.id;
-      st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;
-      if (old && old !== rec.id) dropImage(old);
-      syncPhotoUI();
-      draw();
-      toast('배경 사진을 넣었어요.', 'ok');
-    } catch (e) {
-      console.warn('[senior] photo failed', e);
-      if (url) URL.revokeObjectURL(url);
-      toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', 'err');
-    }
-  }
-
-  function dropImage(id) {
-    const rec = S.images.get(id);
-    if (!rec) return;
-    S.Renderer.forgetImage(id);
-    S.images.delete(id);
-    try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
-    st.tracks.forEach((t) => { if (t.bgImageId === id) t.bgImageId = null; });
-  }
-
-  function syncPhotoUI() {
-    const rec = st.bg.imageId ? S.images.get(st.bg.imageId) : null;
-    const box = $('#sr-photo');
-    const fit = $('#sr-fit');
-    const field = $('#sr-photo-field');
-    field.classList.toggle('has-photo', !!rec);
-    const edit = $('#sr-photo-edit');
-    if (edit) edit.hidden = !rec;
-    const dim = $('#sr-dim');
-    if (dim) {
-      dim.value = String(st.bg.dim);
-      const dv = $('#sr-dim-val');
-      if (dv) dv.textContent = Math.round(st.bg.dim * 100) + '%';
-    }
-    if (!rec) { box.hidden = true; fit.hidden = true; return; }
-    box.hidden = false;
-    fit.hidden = false;
-    $('#sr-photo-img').src = rec.url;
-    $('#sr-photo-name').textContent = rec.name;
+    }, { passive: false });
   }
 
   /* ============================================================
@@ -511,6 +564,15 @@
       input.value = '';
       if (files.length) await addSongs(files);
     });
+    const copy = $('#btn-ts-copy');
+    if (copy) {
+      copy.addEventListener('click', async () => {
+        const text = timeStampText();
+        if (!text) { toast('먼저 노래를 골라 주세요.', 'err'); return; }
+        const ok = await S.copyText(text);
+        toast(ok ? '타임스탬프를 복사했어요. 유튜브 설명란에 붙여넣으세요.' : '복사가 막혔어요. 목록을 길게 눌러 직접 복사해 주세요.', ok ? 'ok' : 'err');
+      });
+    }
   }
 
   async function addSongs(files) {
@@ -530,7 +592,7 @@
         });
         ok++;
       } catch (e) {
-        console.error('[senior] decode failed', f && f.name, e);
+        console.error('[musicroom] decode failed', f && f.name, e);
         fail++;
       }
     }
@@ -566,7 +628,7 @@
       li.innerHTML =
         `<span class="n">${i + 1}</span>` +
         `<div class="t"><b>${escapeHtml(tr.displayTitle || tr.title)}</b><em>${S.fmtClock(tr.duration)}</em></div>` +
-        `<button class="del" type="button" aria-label="${i + 1}번 노래 지우기">✕ 지우기</button>`;
+        `<button class="del" type="button" aria-label="${i + 1}번 노래 지우기">✕</button>`;
       li.querySelector('.del').addEventListener('click', () => removeSong(tr.id));
       wrap.appendChild(li);
     });
@@ -578,38 +640,64 @@
     } else {
       sum.hidden = true;
     }
+    renderTimeStamps();
+  }
+
+  /** 곡별 시작 시간 — 유튜브 설명란에 그대로 붙일 수 있게 */
+  function timeStampText() {
+    if (!st.tracks.length) return '';
+    return st.tracks.map((tr, i) => {
+      const s = Math.max(0, Math.round(S.tl.starts[i] || 0));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+      const p = (n) => String(n).padStart(2, '0');
+      const clock = h > 0 ? `${h}:${p(m)}:${p(ss)}` : `${m}:${p(ss)}`;
+      return `${clock} ${tr.displayTitle || tr.title}`;
+    }).join('\n');
+  }
+
+  function renderTimeStamps() {
+    const box = $('#sr-ts');
+    const pre = $('#sr-ts-list');
+    if (!box || !pre) return;
+    const text = timeStampText();
+    box.hidden = !text;
+    pre.textContent = text;
   }
 
   /* ============================================================
-     3 · 가사
+     3 · 가사 (프롬프트 · SRT · 직접 쓰기)
      ============================================================ */
   function bindLyrics() {
+    restorePrompt();
+    bindPrompt();
     bindSrtFile();
-    bindLyricEditor();
+    bindLyricCheck();
 
     $$('[data-lmode]').forEach((b) => {
       b.addEventListener('click', () => {
         const want = b.dataset.lmode;
         if (want === 'srt' && !lyr.srtCues.length) {
-          toast('먼저 「📂 SRT 파일 올리기」로 자막 파일을 골라 주세요.', 'err');
+          toast('먼저 「📂 SRT 파일」로 자막 파일을 골라 주세요.', 'err');
+          return;
+        }
+        if (want !== 'none' && !st.tracks.length) {
+          toast('먼저 「🎵 음악」에서 노래를 골라 주세요.', 'err');
           return;
         }
         lyr.mode = want;
-        if (lyr.mode !== 'none' && !st.tracks.length) {
-          toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-          lyr.mode = 'none';
-          gotoStep(2);
-        }
         syncLyricsUI();
         applyLyrics();
         savePrefs();
       });
     });
 
-    $('#ta-lyrics').addEventListener('input', (e) => {
-      lyr.text = e.target.value;
-      applyLyrics();
-    });
+    const ta = $('#ta-lyrics');
+    if (ta) {
+      ta.addEventListener('input', () => {
+        lyr.text = ta.value;
+        applyLyrics();
+      });
+    }
 
     $$('[data-lead]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -619,31 +707,40 @@
         savePrefs();
       });
     });
-
-    $$('[data-lstyle]').forEach((b) => {
-      b.addEventListener('click', () => {
-        pickOne(b);
-        st.lyrics.anim = b.dataset.lstyle === 'scroll' ? 'scroll' : 'karaoke';
-        draw();
-        savePrefs();
-      });
-    });
   }
 
-  /** 📂 SRT 파일 올리기 — AI가 만든 .srt(또는 시간 줄이 있는 .txt)를 바로 넣는다 */
+  function restorePrompt() {
+    const ta = $('#ta-ai-prompt');
+    if (!ta) return;
+    let saved = '';
+    try { saved = localStorage.getItem(PROMPT_KEY) || ''; } catch (e) { /* ignore */ }
+    ta.value = saved || (S.AISrt && S.AISrt.PROMPT_SENIOR) || '';
+  }
+
+  function bindPrompt() {
+    const ta = $('#ta-ai-prompt');
+    if (!ta) return;
+    ta.addEventListener('input', () => {
+      try { localStorage.setItem(PROMPT_KEY, ta.value); } catch (e) { /* ignore */ }
+    });
+    const copy = $('#btn-ai-copy');
+    if (copy) {
+      copy.addEventListener('click', async () => {
+        const text = ta.value.trim();
+        if (!text) { toast('프롬프트가 비어 있어요.', 'err'); return; }
+        const ok = await S.copyText(text);
+        toast(ok ? '프롬프트를 복사했어요. AI 스튜디오에 붙여넣으세요.' : '복사가 막혔어요. 프롬프트를 길게 눌러 직접 복사해 주세요.', ok ? 'ok' : 'err');
+      });
+    }
+  }
+
+  /** 📂 SRT 파일 올리기 */
   function bindSrtFile() {
     const btn = $('#btn-srt-file');
     const input = $('#file-srt');
     if (!btn || !input) return;
 
-    btn.addEventListener('click', () => {
-      if (!st.tracks.length) {
-        toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-        gotoStep(2);
-        return;
-      }
-      input.click();
-    });
+    btn.addEventListener('click', () => input.click());
 
     input.addEventListener('change', async () => {
       const f = input.files && input.files[0];
@@ -651,7 +748,6 @@
       if (!f) return;
       try {
         const text = await f.text();
-        // AI 답을 그대로 저장한 파일도 알아보게 (코드블록·인사말 정리)
         const res = (S.AISrt && S.AISrt.cuesFromAI)
           ? S.AISrt.cuesFromAI(text)
           : { cues: L.cuesFromSRT(text) };
@@ -664,233 +760,51 @@
         lyr.srtName = f.name;
         lyr.mode = 'srt';
         applyLyrics();
+        syncLyricsUI();
         savePrefs();
-        toast(`${cues.length}줄 자막을 넣었어요 ✨`, 'ok');
+        toast(`${cues.length}줄 자막을 넣었어요. ✔ 확인을 눌러 보세요.`, 'ok');
       } catch (e) {
-        console.error('[senior] srt file', e);
+        console.error('[musicroom] srt file', e);
         toast('파일을 읽지 못했어요. .srt 파일인지 확인해 주세요.', 'err');
       }
     });
   }
 
-  /* ============================================================
-     ✏️ 가사 수정 — 올린 자막을 줄마다(시간·글) 바로 고친다
-     ============================================================ */
-  const pad2 = (n) => String(n).padStart(2, '0');
-
-  /** 5.3초 → '0:05.3' (선생님이 읽기 쉬운 모양, 0.1초 단위) */
-  function fmtCueTime(sec) {
-    const tot = Math.round((Number(sec) || 0) * 10);   // 0.1초 단위 정수로 계산해 반올림 오차를 막는다
-    const m = Math.floor(tot / 600);
-    const rem = tot - m * 600;
-    return `${m}:${pad2(Math.floor(rem / 10))}.${rem % 10}`;
-  }
-
-  /** '0:05.3' · '0:05' · '5.3' · '00:00:05,300' → 초 (못 읽으면 null) */
-  function parseCueTime(str) {
-    const t = String(str == null ? '' : str).trim().replace(',', '.');
-    if (!t) return null;
-    let m = t.match(/^\d{1,3}:\d{1,2}:\d{1,2}(?:\.\d{1,3})?$/);
-    if (m) {
-      const p = t.split(':');
-      return Number(p[0]) * 3600 + Number(p[1]) * 60 + Number(p[2]);
-    }
-    m = t.match(/^(\d{1,3}):(\d{1,2}(?:\.\d{1,2})?)$/);
-    if (m) return Number(m[1]) * 60 + Number(m[2]);
-    m = t.match(/^(\d{1,5}(?:\.\d{1,3})?)$/);
-    if (m) return Number(m[1]);
-    return null;
-  }
-
-  function bindLyricEditor() {
-    const modal = $('#lyr-edit-modal');
-    const list = $('#ledit-list');
-    const openBtn = $('#btn-edit-lyrics');
-    if (!modal || !list || !openBtn) return;
-
-    const autoGrow = (el) => {
-      el.style.height = 'auto';
-      el.style.height = `${Math.max(46, el.scrollHeight)}px`;
-    };
-
-    function timeInput(sec, label, aria) {
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'sr-cue-t';
-      inp.value = fmtCueTime(sec);
-      inp.setAttribute('aria-label', aria);
-      inp.dataset.k = label;
-      return inp;
-    }
-
-    function buildRows(cues) {
-      list.innerHTML = '';
-      cues.forEach((c, i) => {
-        const row = document.createElement('div');
-        row.className = 'sr-cue-row';
-
-        const top = document.createElement('div');
-        top.className = 'sr-cue-top';
-        const num = document.createElement('span');
-        num.className = 'sr-cue-n';
-        num.textContent = String(i + 1);
-        const times = document.createElement('div');
-        times.className = 'sr-cue-times';
-        const tilde = document.createElement('span');
-        tilde.textContent = '~';
-        times.appendChild(timeInput(c.start, 'start', `${i + 1}번 줄 시작 시간`));
-        times.appendChild(tilde);
-        times.appendChild(timeInput(c.end, 'end', `${i + 1}번 줄 끝 시간`));
-        top.appendChild(num);
-        top.appendChild(times);
-        row.appendChild(top);
-
-        const ta = document.createElement('textarea');
-        ta.className = 'sr-cue-ta';
-        ta.rows = 1;
-        ta.value = c.ko || '';
-        ta.setAttribute('aria-label', `${i + 1}번 줄 가사`);
-        ta.addEventListener('input', () => autoGrow(ta));
-        row.appendChild(ta);
-
-        if (String(c.en || '').trim()) {
-          const en = document.createElement('input');
-          en.type = 'text';
-          en.className = 'sr-cue-en';
-          en.value = c.en;
-          en.setAttribute('aria-label', `${i + 1}번 줄 번역`);
-          row.appendChild(en);
-        }
-
-        list.appendChild(row);
-        autoGrow(ta);
-      });
-      const hint = $('#ledit-hint');
-      if (hint) {
-        hint.innerHTML = `모두 <b>${cues.length}줄</b>이에요. 시간은 <b>0:05.0</b> 처럼 적으면 돼요.`;
-      }
-    }
-
-    function open() {
-      const t = targetTrack();
-      const cues = (t && t.cues) || [];
-      if (!cues.length) {
-        toast('먼저 SRT 파일을 올리거나 가사를 써 주세요.', 'err');
-        return;
-      }
-      buildRows(cues);
-      list.scrollTop = 0;
-      modal.classList.add('is-open');
-      modal.setAttribute('aria-hidden', 'false');
-      document.body.classList.add('ai-modal-open');
-    }
-
-    function close() {
+  /** ✔ 확인 — 올린 자막이 몇 줄인지, 어디서 시작해 어디서 끝나는지 보여 준다 */
+  function bindLyricCheck() {
+    const btn = $('#btn-srt-check');
+    const modal = $('#lyr-help-modal');
+    if (!btn || !modal) return;
+    const textEl = $('#lh-text');
+    const close = () => {
       modal.classList.remove('is-open');
       modal.setAttribute('aria-hidden', 'true');
       document.body.classList.remove('ai-modal-open');
-    }
-
-    function save() {
-      const t = targetTrack();
-      if (!t) { close(); return; }
-      const rows = Array.from(list.children);
-      const out = [];
-      let bad = 0;
-
-      rows.forEach((row, i) => {
-        const old = t.cues[i] || { start: 0, end: 1, ko: '', en: '' };
-        const sIn = row.querySelector('.sr-cue-t[data-k="start"]');
-        const eIn = row.querySelector('.sr-cue-t[data-k="end"]');
-        const ta = row.querySelector('.sr-cue-ta');
-        const enI = row.querySelector('.sr-cue-en');
-
-        let start = parseCueTime(sIn.value);
-        let end = parseCueTime(eIn.value);
-        sIn.classList.remove('is-bad');
-        eIn.classList.remove('is-bad');
-        row.classList.remove('is-bad');
-
-        if (start == null) { start = old.start; sIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
-        if (end == null) { end = old.end; eIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
-        // 건드리지 않은 시간은 0.1초로 반올림하지 않고 원래 값을 그대로 둔다
-        if (Math.abs(start - old.start) < 0.05) start = old.start;
-        if (Math.abs(end - old.end) < 0.05) end = old.end;
-        if (end <= start + 0.15) {
-          end = start + Math.max(0.6, (old.end - old.start) || 1);
-          eIn.value = fmtCueTime(end);
-        } else {
-          eIn.value = fmtCueTime(end);
+    };
+    btn.addEventListener('click', () => {
+      if (!lyr.srtCues.length) {
+        if (textEl) textEl.textContent = '아직 올린 자막이 없어요.\n「📂 SRT 파일」로 AI가 만든 .srt 파일을 골라 주세요.';
+      } else {
+        const first = lyr.srtCues[0];
+        const last = lyr.srtCues[lyr.srtCues.length - 1];
+        const t = targetTrack();
+        const name = t ? t.displayTitle || t.title : '노래';
+        if (textEl) {
+          textEl.textContent =
+            `「${name}」에 자막 ${lyr.srtCues.length}줄이 들어 있어요.\n` +
+            `${S.fmtClock(first.start)}부터 ${S.fmtClock(last.end)}까지 나와요.\n` +
+            (lyr.mode === 'srt' ? '지금 이 자막으로 영상이 만들어져요.' : '「📄 올린 SRT」를 누르면 이 자막을 다시 써요.');
         }
-        sIn.value = fmtCueTime(start);
-
-        out.push({
-          start,
-          end,
-          ko: String(ta.value || '').replace(/\s*\n+\s*/g, ' ').trim(),
-          en: enI ? String(enI.value || '').trim() : String(old.en || '')
-        });
-      });
-
-      out.sort((a, b) => a.start - b.start);
-      t.cues = out;
-
-      // 지금 쓰는 방식에도 고친 내용을 기억시켜 둔다
-      if (lyr.mode === 'srt') {
-        lyr.srtCues = out.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
-      } else if (lyr.mode === 'text') {
-        lyr.text = out.map((c) => c.ko).filter((s) => s).join('\n');
-        const ta = $('#ta-lyrics');
-        if (ta) ta.value = lyr.text;
       }
-
-      syncLyricsUI();
-      draw();
-      savePrefs();
-      close();
-      if (bad) toast('시간을 못 읽은 줄은 원래대로 뒀어요. 0:05.0 처럼 적어 주세요.', 'err');
-      else toast(`${out.length}줄 가사를 고쳤어요 ✏️`, 'ok');
-    }
-
-    openBtn.addEventListener('click', open);
-    $('#ledit-save').addEventListener('click', save);
-    $('#ledit-cancel').addEventListener('click', close);
-    $('#ledit-close').addEventListener('click', close);
+      modal.classList.add('is-open');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('ai-modal-open');
+    });
+    $('#lh-close').addEventListener('click', close);
+    $('#lh-ok').addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
-    });
-  }
-
-  /* ============================================================
-     ✨ AI로 SRT 만들기 (Gemini / Google AI Studio)
-     ============================================================ */
-  function bindAiSrt() {
-    if (!S.AISrt) return;
-    S.AISrt.bind({
-      // 시니어용은 프롬프트를 길게 쓰지 않고 딱 한 줄만 (붙여넣기 칸 없이 안내만)
-      simple: true,
-      prompt: S.AISrt.PROMPT_SIMPLE,
-      targetLabel() {
-        if (!st.tracks.length) return '먼저 「2. 음악」에서 노래를 골라 주세요.';
-        const t = targetTrack();
-        const i = st.tracks.indexOf(t) + 1;
-        return `「${i}. ${(t && (t.displayTitle || t.title)) || '노래'}」에 자막을 넣어요.`;
-      },
-      onCues(cues, name) {
-        if (!st.tracks.length) {
-          toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-          gotoStep(2);
-          return false;
-        }
-        lyr.srtCues = cues;
-        lyr.srtName = name || 'AI 자막';
-        lyr.mode = 'srt';
-        syncLyricsUI();
-        applyLyrics();
-        savePrefs();
-        return true;
-      }
     });
   }
 
@@ -944,75 +858,78 @@
 
   function syncLyricsUI() {
     const srtBtn = $('#btn-lmode-srt');
-    if (srtBtn) srtBtn.hidden = !lyr.srtCues.length;     // 올린 SRT가 있을 때만 보임
-    // 가사가 들어간 곡이면 「✏️ 가사 수정」 버튼을 보여 준다
-    const editField = $('#sr-lyr-edit-field');
-    if (editField) {
-      const tr = targetTrack();
-      editField.hidden = !(lyr.mode !== 'none' && tr && tr.cues && tr.cues.length);
-    }
+    if (srtBtn) srtBtn.hidden = !lyr.srtCues.length;
     $$('[data-lmode]').forEach((b) => b.classList.toggle('is-on', b.dataset.lmode === lyr.mode));
     $$('[data-lead]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.lead) === lyr.lead));
     $$('[data-lstyle]').forEach((b) => {
       const want = b.dataset.lstyle === 'scroll' ? 'scroll' : 'karaoke';
       b.classList.toggle('is-on', st.lyrics.anim === want);
     });
-    $('#sr-lyr-text').hidden = lyr.mode !== 'text';
-    const none = $('#sr-lyr-none');
-    if (none) none.hidden = lyr.mode !== 'none';
-    $('#sr-lyr-srt').hidden = lyr.mode !== 'srt';
+    const textBox = $('#sr-lyr-text');
+    if (textBox) textBox.hidden = lyr.mode !== 'text';
+    const srtNote = $('#sr-lyr-srt');
+    if (srtNote) srtNote.hidden = lyr.mode !== 'srt';
     const songBox = $('#sr-lyr-song');
-    songBox.hidden = !(st.tracks.length > 1 && lyr.mode !== 'none');
+    if (songBox) songBox.hidden = !(st.tracks.length > 1 && lyr.mode !== 'none');
 
     const ta = $('#ta-lyrics');
-    if (ta.value !== lyr.text) ta.value = lyr.text;
+    if (ta && ta.value !== lyr.text) ta.value = lyr.text;
 
     // 어느 노래 가사인지 고르는 칩 (2곡 이상일 때만)
     const chips = $('#sr-songpick');
-    chips.innerHTML = '';
-    if (st.tracks.length > 1) {
-      const target = targetTrack();
-      st.tracks.forEach((tr, i) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'sr-chip' + (target && target.id === tr.id ? ' is-on' : '');
-        b.textContent = `${i + 1}. ${tr.displayTitle || tr.title}`;
-        b.addEventListener('click', () => {
-          lyr.targetId = tr.id;
-          applyLyrics();
+    if (chips) {
+      chips.innerHTML = '';
+      if (st.tracks.length > 1) {
+        const target = targetTrack();
+        st.tracks.forEach((tr, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sr-pill' + (target && target.id === tr.id ? ' is-on' : '');
+          b.textContent = `${i + 1}. ${tr.displayTitle || tr.title}`;
+          b.addEventListener('click', () => {
+            lyr.targetId = tr.id;
+            applyLyrics();
+          });
+          chips.appendChild(b);
         });
-        chips.appendChild(b);
-      });
+      }
     }
 
     // 줄 수 · 안내
     const lines = L.splitLines(lyr.text);
     const info = $('#sr-lyr-count');
     const target = targetTrack();
-    if (lyr.mode === 'text') {
-      if (!lines.length) {
-        info.textContent = '가사를 한 줄에 한 줄씩 써 보세요.';
-      } else if (!target) {
-        info.textContent = `${lines.length}줄 (노래를 먼저 골라 주세요)`;
+    if (info) {
+      if (lyr.mode === 'text') {
+        if (!lines.length) {
+          info.textContent = '가사를 한 줄에 한 줄씩 써 보세요.';
+        } else if (!target) {
+          info.textContent = `${lines.length}줄 (노래를 먼저 골라 주세요)`;
+        } else {
+          const start0 = Math.min(lyr.lead, Math.max(0, target.duration - 2));
+          const per = Math.max(0, (target.duration - start0 - Math.min(2, target.duration * 0.04)) / lines.length);
+          info.textContent = `${lines.length}줄 · ${S.fmtClock(start0)}부터 ${per > 0 ? per.toFixed(1) + '초마다' : ''} 한 줄씩 나와요`
+            + (per > 0 && per < 1.1 ? ' (가사가 많아 조금 빨라요)' : '');
+        }
+      } else if (lyr.mode === 'srt') {
+        info.textContent = '';
       } else {
-        const start0 = Math.min(lyr.lead, Math.max(0, target.duration - 2));
-        const per = Math.max(0, (target.duration - start0 - Math.min(2, target.duration * 0.04)) / lines.length);
-        info.textContent = `${lines.length}줄 · ${S.fmtClock(start0)}부터 ${per > 0 ? per.toFixed(1) + '초마다' : ''} 한 줄씩 나와요`
-          + (per > 0 && per < 1.1 ? ' (가사가 많아 조금 빨라요)' : '');
+        info.textContent = '';
       }
     }
-    if (lyr.mode === 'srt') {
-      $('#sr-srt-name').textContent = lyr.srtCues.length
+    if (srtNote) {
+      srtNote.textContent = lyr.srtCues.length
         ? `${lyr.srtName} · ${lyr.srtCues.length}줄`
         : 'AI가 만든 자막이 적힌 시간에 맞춰 나와요.';
     }
+
     const aiStat = $('#sr-ai-status');
     if (aiStat) {
       if (lyr.srtCues.length) {
+        const first = lyr.srtCues[0], last = lyr.srtCues[lyr.srtCues.length - 1];
         aiStat.hidden = false;
-        aiStat.textContent = lyr.mode === 'srt'
-          ? `✅ 지금 이 노래 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄`
-          : `✅ 올린 자막: ${lyr.srtName} · ${lyr.srtCues.length}줄 (「📄 올린 SRT」를 누르면 다시 써요)`;
+        aiStat.textContent = `✅ ${lyr.srtName} · ${lyr.srtCues.length}줄 (${S.fmtClock(first.start)} ~ ${S.fmtClock(last.end)})`
+          + (lyr.mode === 'srt' ? '' : ' — 「📄 올린 SRT」를 누르면 다시 써요');
       } else {
         aiStat.hidden = true;
         aiStat.textContent = '';
@@ -1021,43 +938,95 @@
   }
 
   /* ============================================================
-     4 · 디자인 (제목 · 막대 · 색)
+     4 · 제목 · 가수 (템플릿 · 크기)
+     ============================================================ */
+  function bindTitle() {
+    const ti = $('#inp-title');
+    if (ti) {
+      ti.addEventListener('input', () => {
+        st.title.main = ti.value;
+        draw();
+      });
+      ti.addEventListener('change', savePrefs);
+    }
+    const ar = $('#inp-artist');
+    if (ar) {
+      ar.addEventListener('input', () => {
+        st.title.artist = ar.value;
+        draw();
+      });
+      ar.addEventListener('change', savePrefs);
+    }
+
+    $$('[data-tpl]').forEach((b) => {
+      b.addEventListener('click', () => setTemplate(b.dataset.tpl));
+    });
+
+    bindSlider('#sr-tsize', '#sr-tsize-val',
+      (v) => { st.title.size = S.clamp(v, 60, 200); },
+      (v) => String(Math.round(v)));
+    bindSlider('#sr-asize', '#sr-asize-val',
+      (v) => { st.title.artistSize = S.clamp(v, 12, 100); },
+      (v) => String(Math.round(v)));
+  }
+
+  function setTemplate(tpl) {
+    if (!TPL_Y[tpl]) return;
+    st.title.tpl = tpl;
+    st.title.pos = tpl;
+    st.title.posY = TPL_Y[tpl];
+    $$('[data-tpl]').forEach((b) => b.classList.toggle('is-on', b.dataset.tpl === tpl));
+    draw();
+    savePrefs();
+  }
+
+  function syncTitleUI() {
+    const ti = $('#inp-title');
+    if (ti && ti.value !== (st.title.main || '')) ti.value = st.title.main || '';
+    const ar = $('#inp-artist');
+    if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
+    $$('[data-tpl]').forEach((b) => b.classList.toggle('is-on', b.dataset.tpl === (st.title.tpl || 'top')));
+    syncSlider('#sr-tsize', '#sr-tsize-val', st.title.size, (v) => String(Math.round(v)));
+    syncSlider('#sr-asize', '#sr-asize-val', st.title.artistSize, (v) => String(Math.round(v)));
+  }
+
+  /* ============================================================
+     5 · 디자인 (이퀄라이저 · 가사 모양 · 크기 · 위치)
      ============================================================ */
   function bindDesign() {
-    $('#inp-title').addEventListener('input', (e) => {
-      st.title.main = e.target.value;
-      draw();
-    });
-    const artist = $('#inp-artist');
-    if (artist) {
-      artist.addEventListener('input', () => {
-        st.title.artist = artist.value;
+    $$('[data-eq]').forEach((b) => {
+      b.addEventListener('click', () => {
+        st.eq.style = b.dataset.eq;
+        $$('[data-eq]').forEach((x) => x.classList.toggle('is-on', x === b));
         draw();
         savePrefs();
       });
-    }
-    bindFineSliders();
-  }
+    });
 
-  /* 미세 조정 슬라이더 — 가사 크기 · 가사 위치 · 이퀄라이저 위치 */
-  const SIZE_MIN = 54, SIZE_MAX = 112, SIZE_BASE = 78;   // 78 = 100%
+    $$('[data-lstyle]').forEach((b) => {
+      b.addEventListener('click', () => {
+        pickOne(b);
+        st.lyrics.anim = b.dataset.lstyle === 'scroll' ? 'scroll' : 'karaoke';
+        draw();
+        savePrefs();
+      });
+    });
 
-  function bindFineSliders() {
-    bindFineSlider('#sr-size', '#sr-size-val',
-      (v) => { st.lyrics.size = S.clamp(v, SIZE_MIN, SIZE_MAX); },
-      (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
-
-    bindFineSlider('#sr-lyrpos', '#sr-lyrpos-val',
-      (v) => { st.lyrics.y = S.clamp(v / 100, 0.25, 0.90); },
-      (v) => `${Math.round(v)}%`);
-
-    bindFineSlider('#sr-eqpos', '#sr-eqpos-val',
+    bindSlider('#sr-eqpos', '#sr-eqpos-val',
       (v) => { st.eq.y = S.clamp(v / 100, 0.15, 0.85); },
       (v) => `${Math.round(v)}%`);
+    bindSlider('#sr-size', '#sr-size-val',
+      (v) => { st.lyrics.size = S.clamp(v, 50, 130); },
+      (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
+    bindSlider('#sr-lyrpos', '#sr-lyrpos-val',
+      (v) => { st.lyrics.y = S.clamp(v / 100, 0.2, 0.95); },
+      (v) => `${Math.round(v)}%`);
   }
 
-  /** 슬라이더 하나: 값 반영 + 숫자 표시 + 다시 그리기 (손을 떼면 기억) */
-  function bindFineSlider(inputSel, outSel, apply, fmt) {
+  /* 미세 조정 슬라이더 — 값 반영 + 숫자 표시 + 다시 그리기 (손을 떼면 기억) */
+  const SIZE_MIN = 54, SIZE_MAX = 112, SIZE_BASE = 78;   // 78 = 100%
+
+  function bindSlider(inputSel, outSel, apply, fmt) {
     const input = $(inputSel);
     const out = $(outSel);
     if (!input) return;
@@ -1070,46 +1039,42 @@
     input.addEventListener('change', () => { put(); draw(); savePrefs(); });
   }
 
-  function syncDesignUI() {
-    const ti = $('#inp-title');
-    if (ti && ti.value !== (st.title.main || '')) ti.value = st.title.main || '';
-    const ar = $('#inp-artist');
-    if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
+  function syncSlider(inputSel, outSel, value, fmt) {
+    const input = $(inputSel);
+    if (!input || typeof value !== 'number') return;
+    const v = S.clamp(Math.round(value), Number(input.min), Number(input.max));
+    if (String(v) !== input.value) input.value = String(v);
+    const out = $(outSel);
+    if (out) out.textContent = fmt(v);
+  }
 
-    const size = $('#sr-size');
-    if (size) {
-      const v = Math.round(S.clamp(st.lyrics.size, SIZE_MIN, SIZE_MAX));
-      size.value = String(v);
-      const out = $('#sr-size-val');
-      if (out) out.textContent = `${Math.round(v / SIZE_BASE * 100)}%`;
-    }
-    const lp = $('#sr-lyrpos');
-    if (lp) {
-      const v = Math.round(st.lyrics.y * 100);
-      lp.value = String(v);
-      const out = $('#sr-lyrpos-val');
-      if (out) out.textContent = `${v}%`;
-    }
-    const ep = $('#sr-eqpos');
-    if (ep) {
-      const v = Math.round(st.eq.y * 100);
-      ep.value = String(v);
-      const out = $('#sr-eqpos-val');
-      if (out) out.textContent = `${v}%`;
-    }
+  function syncDesignUI() {
+    $$('[data-eq]').forEach((b) => b.classList.toggle('is-on', b.dataset.eq === (st.eq.style || 'center')));
+    $$('[data-lstyle]').forEach((b) => {
+      const want = b.dataset.lstyle === 'scroll' ? 'scroll' : 'karaoke';
+      b.classList.toggle('is-on', st.lyrics.anim === want);
+    });
+    syncSlider('#sr-eqpos', '#sr-eqpos-val', st.eq.y * 100, (v) => `${Math.round(v)}%`);
+    syncSlider('#sr-size', '#sr-size-val', st.lyrics.size, (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
+    syncSlider('#sr-lyrpos', '#sr-lyrpos-val', st.lyrics.y * 100, (v) => `${Math.round(v)}%`);
+    syncSlider('#sr-dim', '#sr-dim-val', st.bg.dim * 100, (v) => `${Math.round(v)}%`);
   }
 
   /* ============================================================
-     미리보기 재생
+     재생
      ============================================================ */
   function bindPlay() {
     $('#btn-play').addEventListener('click', togglePlay);
+    const pvPlay = $('#pv-play');
+    if (pvPlay) pvPlay.addEventListener('click', togglePlay);
+    const tap = $('#pv-tap');
+    if (tap) tap.addEventListener('click', togglePlay);
   }
 
   async function togglePlay() {
+    if (exporting) return;                 // 저장하는 동안에는 재생을 건드리지 않는다
     if (!st.tracks.length) {
-      toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-      gotoStep(2);
+      toast('먼저 「🎵 음악」에서 노래를 골라 주세요.', 'err');
       return;
     }
     if (S.engine.playing) { pauseAll(); return; }
@@ -1138,8 +1103,6 @@
     syncPlayUI();
   }
 
-  function toggleStepPlay() { togglePlay(); }
-
   function startLoop() {
     if (rafId) return;
     const stepFn = () => {
@@ -1163,25 +1126,70 @@
     S.engine.pause();
     st.time = 0;
     stopLoop();
-    S.Renderer.draw(0);
+    draw();
     syncPlayUI();
     tickTime(0, true);
   }
 
   function tickTime(t, force) {
-    const s = Math.floor(t);
-    if (!force && s === tlSec) return;
-    tlSec = s;
-    $('#sr-cur').textContent = S.fmtClock(t);
+    const q = Math.floor(t * 4);          // 0.25초마다 시크바를 움직인다
+    if (!force && q === tlSec) return;
+    tlSec = q;
+    const cur = $('#sr-cur');
+    if (cur) cur.textContent = S.fmtClock(t);
+    syncSeekBar(t);
   }
 
   function syncPlayUI() {
     const playing = !!(S.engine && S.engine.playing);
     const btn = $('#btn-play');
-    btn.classList.toggle('is-on', playing);
-    btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
-    $('#btn-play-ico').textContent = playing ? '⏸' : '▶';
-    $('#btn-play-text').textContent = playing ? '멈춤' : '재생';
+    if (btn) {
+      btn.classList.toggle('is-on', playing);
+      btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    }
+    const ico = $('#btn-play-ico');
+    if (ico) ico.textContent = playing ? '⏸' : '▶';
+    const txt = $('#btn-play-text');
+    if (txt) txt.textContent = playing ? '멈춤' : '재생';
+
+    const pvPlay = $('#pv-play');
+    if (pvPlay) {
+      pvPlay.classList.toggle('is-on', playing);
+      pvPlay.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    }
+    const pvIco = $('#pv-play-ico');
+    if (pvIco) pvIco.textContent = playing ? '⏸' : '▶';
+    const tap = $('#pv-tap');
+    if (tap) tap.classList.toggle('is-playing', playing);
+    const tapIco = $('#pv-tap-ico');
+    if (tapIco) tapIco.textContent = playing ? '⏸' : '▶';
+  }
+
+  function syncSeekBar(t) {
+    const range = $('#pv-seek');
+    if (range && !seekDrag) {
+      const total = Math.max(0.01, S.tl.total || 0);
+      range.value = String(Math.round(S.clamp((t || 0) / total, 0, 1) * 1000));
+    }
+    const label = $('#pv-time');
+    if (label) label.textContent = `${S.fmtClock(t || 0)} / ${S.fmtClock(S.tl.total || 0)}`;
+  }
+
+  function seekTo(t, keepPlaying) {
+    const total = S.tl.total || 0;
+    t = S.clamp(t, 0, Math.max(0, total - 0.02));
+    st.time = t;
+    if (S.engine.playing) {
+      if (keepPlaying) { S.engine.play(t); startLoop(); }
+      else { S.engine.pause(); S.engine.seek(t); stopLoop(); }
+    } else if (keepPlaying) {
+      S.engine.resume().then(() => { S.engine.play(t); startLoop(); syncPlayUI(); }).catch(() => {});
+    } else {
+      S.engine.seek(t);
+    }
+    draw();
+    syncPlayUI();
+    tickTime(t, true);
   }
 
   function bindVisibility() {
@@ -1196,6 +1204,302 @@
   }
 
   /* ============================================================
+     👁 미리보기 전용 페이지
+     ============================================================ */
+  function bindPreview() {
+    $('#btn-preview').addEventListener('click', openPreview);
+    $('#pv-back').addEventListener('click', () => closePreview(false));
+    $('#pv-max').addEventListener('click', () => setMax(true));
+    $('#pv-unmax').addEventListener('click', () => setMax(false));
+    $('#pv-save').addEventListener('click', exportVideo);
+    $('#pv-cancel').addEventListener('click', () => {
+      if (!exporting) return;
+      exporting.cancelled = true;
+      setProg(100, '그만두는 중…');
+      if (exporting.mode === 'rec' && exporting.rec) {
+        try { exporting.rec.stop(); } catch (e) { /* ignore */ }
+      }
+    });
+
+    // 시크바 — 끌어서 원하는 곳부터 듣기
+    const range = $('#pv-seek');
+    if (range) {
+      const tFromRange = () => (Number(range.value) / 1000) * (S.tl.total || 0);
+      range.addEventListener('pointerdown', () => {
+        seekDrag = true;
+        seekResume = !!(S.engine && S.engine.playing);
+        if (seekResume) { S.engine.pause(); stopLoop(); }
+        blurFields();
+      });
+      range.addEventListener('input', () => {
+        st.time = S.clamp(tFromRange(), 0, S.tl.total || 0);
+        draw();
+        const label = $('#pv-time');
+        if (label) label.textContent = `${S.fmtClock(st.time)} / ${S.fmtClock(S.tl.total || 0)}`;
+      });
+      const done = () => {
+        if (!seekDrag) return;
+        seekDrag = false;
+        seekTo(tFromRange(), seekResume);
+        seekResume = false;
+        blurFields();
+      };
+      range.addEventListener('change', done);
+      range.addEventListener('pointerup', done);
+      range.addEventListener('touchend', done);
+    }
+
+    // 가사 수정 (미리보기 안에서)
+    $('#pv-edit-toggle').addEventListener('click', () => {
+      const list = $('#pv-cue-list');
+      const save = $('#pv-edit-save');
+      const open = list.hidden;
+      if (open) {
+        const t = targetTrack();
+        const cues = (t && t.cues) || [];
+        if (!cues.length) {
+          toast('먼저 가사를 넣어 주세요. (SRT 또는 직접 쓰기)', 'err');
+          return;
+        }
+        buildCueRows(cues);
+        list.hidden = false;
+        save.hidden = false;
+        $('#pv-edit-toggle').textContent = '닫기';
+        $('#pv-edit-toggle').setAttribute('aria-expanded', 'true');
+        list.scrollTop = 0;
+        const hint = $('#pv-edit-hint');
+        if (hint) hint.textContent = `모두 ${cues.length}줄이에요. 시간은 0:05.0 처럼 적으면 돼요.`;
+      } else {
+        list.hidden = true;
+        save.hidden = true;
+        $('#pv-edit-toggle').textContent = '열기';
+        $('#pv-edit-toggle').setAttribute('aria-expanded', 'false');
+      }
+    });
+    $('#pv-edit-save').addEventListener('click', saveCueRows);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && pvOpen) {
+        if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+        setMax(false);
+      }
+    });
+    window.addEventListener('popstate', () => { if (pvOpen) closePreview(true); });
+    // 화면 채우기(크게 보기)를 켜고 끌 때도 화면 크기에 맞춰 다시 그린다
+    document.addEventListener('fullscreenchange', () => {
+      setTimeout(() => { fitActive(); draw(); syncSeekBar(st.time || 0); }, 90);
+    });
+    window.addEventListener('orientationchange', () => setTimeout(() => { fitActive(); draw(); }, 300));
+  }
+
+  function openPreview() {
+    if (!st.tracks.length) {
+      toast('먼저 「🎵 음악」에서 노래를 골라 주세요.', 'err');
+      return;
+    }
+    if (pvOpen) return;
+    pvOpen = true;
+    const el = $('#sr-pv');
+    el.hidden = false;
+    el.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('sr-pv-open');
+    S.Renderer.init($('#pv-canvas'));
+    fitPv();
+    draw();
+    syncSeekBar(st.time || 0);
+    syncPlayUI();
+    $('#pv-edit-hint').textContent = 'SRT나 직접 쓴 가사를 줄마다 고칠 수 있어요.';
+    if (location.hash !== '#preview') {
+      try { history.pushState({ pv: 1 }, '', '#preview'); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function closePreview(fromPop) {
+    if (!pvOpen) return;
+    pvOpen = false;
+    setMax(false);
+    const el = $('#sr-pv');
+    el.hidden = true;
+    el.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('sr-pv-open');
+    S.Renderer.init($('#sr-canvas'));
+    fitStage();
+    draw();
+    if (!fromPop && location.hash === '#preview') {
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  /** ⛶ 크게 보기 */
+  function setMax(on) {
+    const el = $('#sr-pv');
+    if (!el) return;
+    const want = !!on;
+    if (!want) {
+      el.classList.remove('is-max');
+      $('#pv-max').setAttribute('aria-pressed', 'false');
+      if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+      setTimeout(fitActive, 60);
+      return;
+    }
+    el.classList.add('is-max');
+    $('#pv-max').setAttribute('aria-pressed', 'true');
+    const stage = $('#pv-stage');
+    try {
+      const p = stage.requestFullscreen && stage.requestFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* 화면 채우기만 쓴다 */ }
+    setTimeout(fitActive, 120);
+  }
+
+  /* ---------- 가사 줄 편집 ---------- */
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  /** 5.3초 → '0:05.3' */
+  function fmtCueTime(sec) {
+    const tot = Math.round((Number(sec) || 0) * 10);
+    const m = Math.floor(tot / 600);
+    const rem = tot - m * 600;
+    return `${m}:${pad2(Math.floor(rem / 10))}.${rem % 10}`;
+  }
+
+  /** '0:05.3' · '0:05' · '5.3' · '00:00:05,300' → 초 */
+  function parseCueTime(str) {
+    const t = String(str == null ? '' : str).trim().replace(',', '.');
+    if (!t) return null;
+    let m = t.match(/^\d{1,3}:\d{1,2}:\d{1,2}(?:\.\d{1,3})?$/);
+    if (m) {
+      const p = t.split(':');
+      return Number(p[0]) * 3600 + Number(p[1]) * 60 + Number(p[2]);
+    }
+    m = t.match(/^(\d{1,3}):(\d{1,2}(?:\.\d{1,2})?)$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    m = t.match(/^(\d{1,5}(?:\.\d{1,3})?)$/);
+    if (m) return Number(m[1]);
+    return null;
+  }
+
+  function buildCueRows(cues) {
+    const list = $('#pv-cue-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const autoGrow = (el) => {
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(44, el.scrollHeight)}px`;
+    };
+    const timeInput = (sec, k, aria) => {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'sr-cue-t';
+      inp.value = fmtCueTime(sec);
+      inp.setAttribute('aria-label', aria);
+      inp.setAttribute('inputmode', 'decimal');
+      inp.dataset.k = k;
+      return inp;
+    };
+    cues.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = 'sr-cue-row';
+
+      const top = document.createElement('div');
+      top.className = 'sr-cue-top';
+      const num = document.createElement('span');
+      num.className = 'sr-cue-n';
+      num.textContent = String(i + 1);
+      const times = document.createElement('div');
+      times.className = 'sr-cue-times';
+      times.appendChild(timeInput(c.start, 'start', `${i + 1}번 줄 시작 시간`));
+      const tilde = document.createElement('span');
+      tilde.textContent = '~';
+      times.appendChild(tilde);
+      times.appendChild(timeInput(c.end, 'end', `${i + 1}번 줄 끝 시간`));
+      top.appendChild(num);
+      top.appendChild(times);
+      row.appendChild(top);
+
+      const ta = document.createElement('textarea');
+      ta.className = 'sr-cue-ta';
+      ta.rows = 1;
+      ta.value = c.ko || '';
+      ta.setAttribute('aria-label', `${i + 1}번 줄 가사`);
+      ta.addEventListener('input', () => autoGrow(ta));
+      row.appendChild(ta);
+
+      if (String(c.en || '').trim()) {
+        const en = document.createElement('input');
+        en.type = 'text';
+        en.className = 'sr-cue-en';
+        en.value = c.en;
+        en.setAttribute('aria-label', `${i + 1}번 줄 번역`);
+        row.appendChild(en);
+      }
+
+      list.appendChild(row);
+      autoGrow(ta);
+    });
+  }
+
+  function saveCueRows() {
+    const list = $('#pv-cue-list');
+    const t = targetTrack();
+    if (!list || !t) return;
+    const rows = Array.from(list.children);
+    const out = [];
+    let bad = 0;
+
+    rows.forEach((row, i) => {
+      const old = t.cues[i] || { start: 0, end: 1, ko: '', en: '' };
+      const sIn = row.querySelector('.sr-cue-t[data-k="start"]');
+      const eIn = row.querySelector('.sr-cue-t[data-k="end"]');
+      const ta = row.querySelector('.sr-cue-ta');
+      const enI = row.querySelector('.sr-cue-en');
+
+      let start = parseCueTime(sIn.value);
+      let end = parseCueTime(eIn.value);
+      sIn.classList.remove('is-bad');
+      eIn.classList.remove('is-bad');
+      row.classList.remove('is-bad');
+
+      if (start == null) { start = old.start; sIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
+      if (end == null) { end = old.end; eIn.classList.add('is-bad'); row.classList.add('is-bad'); bad++; }
+      if (Math.abs(start - old.start) < 0.05) start = old.start;
+      if (Math.abs(end - old.end) < 0.05) end = old.end;
+      if (end <= start + 0.15) {
+        end = start + Math.max(0.6, (old.end - old.start) || 1);
+        eIn.value = fmtCueTime(end);
+      } else {
+        eIn.value = fmtCueTime(end);
+      }
+      sIn.value = fmtCueTime(start);
+
+      out.push({
+        start,
+        end,
+        ko: String(ta.value || '').replace(/\s*\n+\s*/g, ' ').trim(),
+        en: enI ? String(enI.value || '').trim() : String(old.en || '')
+      });
+    });
+
+    out.sort((a, b) => a.start - b.start);
+    t.cues = out;
+
+    if (lyr.mode === 'srt') {
+      lyr.srtCues = out.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
+    } else if (lyr.mode === 'text') {
+      lyr.text = out.map((c) => c.ko).filter((s) => s).join('\n');
+      const ta = $('#ta-lyrics');
+      if (ta) ta.value = lyr.text;
+    }
+
+    syncLyricsUI();
+    draw();
+    savePrefs();
+    blurFields();
+    if (bad) toast('시간을 못 읽은 줄은 원래대로 뒀어요. 0:05.0 처럼 적어 주세요.', 'err');
+    else toast(`${out.length}줄 가사를 고쳤어요 ✏️`, 'ok');
+  }
+
+  /* ============================================================
      전체 새로 그리기
      ============================================================ */
   function refreshAll() {
@@ -1204,30 +1508,36 @@
     renderSongs();
     syncAspectUI();
     syncPhotoUI();
+    syncTitleUI();
     syncDesignUI();
     syncLyricsUI();
     syncPlayUI();
-    $('#sr-total').textContent = S.fmtClock(S.tl.total);
+    const total = $('#sr-total');
+    if (total) total.textContent = S.fmtClock(S.tl.total);
     tickTime(st.time || 0, true);
-    $('#sr-hint').hidden = st.tracks.length > 0;
     draw();
   }
 
   /* ============================================================
-     저장 설정 (다음에 또 쓸 때 기억)
+     설정 기억 (다음에 또 쓸 때)
      ============================================================ */
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
-        v: 2,
+        v: 3,
         aspect: st.aspect,
-        fit: st.bg.fit,
         dim: st.bg.dim,
+        fadeOn: st.bg.fadeOn,
+        kenBurns: st.bg.kenBurns,
         anim: st.lyrics.anim,
         lead: lyr.lead,
         size: st.lyrics.size,
         lyrY: st.lyrics.y,
-        eqY: st.eq.y
+        eqY: st.eq.y,
+        eqStyle: st.eq.style,
+        tsize: st.title.size,
+        asize: st.title.artistSize,
+        tpl: st.title.tpl
       }));
     } catch (e) { /* ignore */ }
   }
@@ -1237,69 +1547,21 @@
     try { d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!d) return;
     if (ASPECTS[d.aspect]) st.aspect = d.aspect;
-    if (d.fit === 'blur' || d.fit === 'cover') st.bg.fit = d.fit;
     if (typeof d.dim === 'number') st.bg.dim = S.clamp(d.dim, 0, 0.8);
+    if (typeof d.fadeOn === 'boolean') st.bg.fadeOn = d.fadeOn;
+    if (typeof d.kenBurns === 'boolean') st.bg.kenBurns = d.kenBurns;
     if (d.anim === 'scroll' || d.anim === 'karaoke') st.lyrics.anim = d.anim;
     if ([0, 5, 10, 15].includes(Number(d.lead))) lyr.lead = Number(d.lead);
-    if (typeof d.size === 'number') st.lyrics.size = S.clamp(d.size, SIZE_MIN, SIZE_MAX);
-    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.25, 0.9);
+    if (typeof d.size === 'number') st.lyrics.size = S.clamp(d.size, 50, 130);
+    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.2, 0.95);
     if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.15, 0.85);
-  }
-
-  /* ============================================================
-     사진(썸네일) 저장
-     ============================================================ */
-  function bindSave() {
-    $('#btn-thumb').addEventListener('click', () => {
-      // 📸 사진 버튼 → 썸네일 만들기 (글씨·색·크기를 고르고 PNG로 저장)
-      if (S.Thumb) S.Thumb.open();
-      else saveThumbnail();
-    });
-    $('#btn-export').addEventListener('click', exportVideo);
-    $('#btn-cancel').addEventListener('click', () => {
-      if (!exporting) return;
-      exporting.cancelled = true;
-      setProg(100, '그만두는 중…');
-      if (exporting.mode === 'rec' && exporting.rec) {
-        try { exporting.rec.stop(); } catch (e) { /* ignore */ }
-      }
-    });
-  }
-
-  /** 썸네일에 쓸 장면: 첫 가사가 반쯤 채워진 순간 (가사가 없으면 3초 부근) */
-  function thumbTime() {
-    const tr = st.tracks[0];
-    const c = tr && tr.cues && tr.cues.length ? tr.cues[0] : null;
-    if (c && c.end > c.start) return (c.start + c.end) / 2;
-    return Math.min(3, (S.tl.total || 0) * 0.15);
-  }
-
-  function saveThumbnail() {
-    if (!st.tracks.length) {
-      toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-      gotoStep(2);
-      return;
-    }
-    try {
-      S.Renderer.setFullRes(true);
-      S.Renderer.draw(thumbTime());
-      S.Renderer.thumbnailBlob((blob) => {
-        if (blob) {
-          S.download(blob, `플리-사진-${st.aspect.replace(':', 'x')}.png`);
-          toast('사진(썸네일)을 저장했어요. 다운로드 폴더를 확인하세요.', 'ok');
-        } else {
-          toast('사진을 만들지 못했어요. 다시 한 번 눌러 주세요.', 'err');
-        }
-        S.Renderer.setFullRes(false);
-        fitStage();
-        draw();
-      });
-    } catch (e) {
-      console.error(e);
-      S.Renderer.setFullRes(false);
-      fitStage();
-      draw();
-      toast('사진을 만들지 못했어요.', 'err');
+    if (['center', 'wave', 'ring', 'line', 'off'].includes(d.eqStyle)) st.eq.style = d.eqStyle;
+    if (typeof d.tsize === 'number') st.title.size = S.clamp(d.tsize, 60, 200);
+    if (typeof d.asize === 'number') st.title.artistSize = S.clamp(d.asize, 12, 100);
+    if (TPL_Y[d.tpl]) {
+      st.title.tpl = d.tpl;
+      st.title.pos = d.tpl;
+      st.title.posY = TPL_Y[d.tpl];
     }
   }
 
@@ -1332,22 +1594,29 @@
   }
 
   function setProgressUI(on) {
-    const bar = $('#sr-actions');
-    bar.classList.toggle('is-busy', !!on);
-    $('#sr-progbar').hidden = !on;
-    if (on) setProg(0, '준비 중…');
+    const bar = $('#pv-prog');
+    if (bar) bar.hidden = !on;
+    const save = $('#pv-save');
+    if (save) save.hidden = !!on;
+    const pv = $('#sr-pv');
+    if (pv) pv.classList.toggle('is-exporting', !!on);
+    if (on) {
+      const done = $('#pv-done');
+      if (done) done.hidden = true;
+      setProg(0, '준비 중…');
+    }
   }
 
   function setProg(pct, note) {
     const p = S.clamp(pct, 0, 100);
-    const fill = $('#sr-bar-fill');
+    const fill = $('#pv-bar-fill');
     if (fill) fill.style.width = p.toFixed(1) + '%';
-    const bar = $('#sr-bar');
+    const bar = $('#pv-bar');
     if (bar) bar.setAttribute('aria-valuenow', String(Math.round(p)));
-    const pctEl = $('#sr-prog-pct');
+    const pctEl = $('#pv-prog-pct');
     if (pctEl) pctEl.textContent = Math.round(p) + '%';
     if (note) {
-      const n = $('#sr-prog-note');
+      const n = $('#pv-prog-note');
       if (n) n.textContent = note;
     }
   }
@@ -1535,7 +1804,7 @@
     setProg(2, '음악을 담을 준비 중…');
     let mix = null;
     try { mix = await renderMixOffline(range); }
-    catch (e) { console.warn('[senior export] offline mix failed', e); mix = null; }
+    catch (e) { console.warn('[musicroom export] offline mix failed', e); mix = null; }
     if (!exporting || exporting.cancelled) return null;
 
     const needAudio = st.tracks.some((t) => t.buffer);
@@ -1603,7 +1872,7 @@
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
       S.Renderer.setFullRes(false);
-      fitStage();
+      fitActive();
       draw();
     }
 
@@ -1680,7 +1949,7 @@
       let canvasStream;
       try { canvasStream = cv.captureStream(30); }
       catch (e) {
-        S.Renderer.setFullRes(false); fitStage(); draw();
+        S.Renderer.setFullRes(false); fitActive(); draw();
         toast('화면 녹화를 시작할 수 없어요.', 'err'); resolve(null); return;
       }
       const audioStream = S.engine.getRecordStream();
@@ -1700,7 +1969,7 @@
         try { rec = new MediaRecorder(stream); }
         catch (e2) {
           stream.getTracks().forEach((t) => t.stop());
-          S.Renderer.setFullRes(false); fitStage(); draw();
+          S.Renderer.setFullRes(false); fitActive(); draw();
           toast('녹화를 시작할 수 없어요.', 'err'); resolve(null); return;
         }
       }
@@ -1714,7 +1983,7 @@
         try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
         S.engine.pause();
         S.Renderer.setFullRes(false);
-        fitStage(); draw(); syncPlayUI();
+        fitActive(); draw(); syncPlayUI();
         const cancelled = !exporting || exporting.cancelled;
         exporting = null;
         stopLoop();
@@ -1741,14 +2010,12 @@
   async function exportVideo() {
     if (exporting) return;
     if (!st.tracks.length) {
-      toast('먼저 「2. 음악」에서 노래를 골라 주세요.', 'err');
-      gotoStep(2);
+      toast('먼저 「🎵 음악」에서 노래를 골라 주세요.', 'err');
       return;
     }
     S.recalc();
     if (S.tl.total < 1) { toast('노래가 너무 짧아요. 다른 노래를 골라 주세요.', 'err'); return; }
     if (S.engine.playing) pauseAll();
-    $('#sr-done').hidden = true;
 
     setProgressUI(true);
     exporting = { mode: 'fast', cancelled: false };
@@ -1760,7 +2027,7 @@
         const blob = await runFastExport();
         if (blob) out = { blob, filename: exportFileName('mp4') };
       } catch (e) {
-        console.warn('[senior export] fast path failed → 예비 저장', e);
+        console.warn('[musicroom export] fast path failed → 예비 저장', e);
         lastErr = e;
         out = null;
       }
@@ -1768,7 +2035,6 @@
     if (out && out.blob) { finishExport(out); return; }
     if (exporting && exporting.cancelled) { finishCancel(); return; }
     if (!hasFastCodecs() || lastErr) {
-      // 고속 저장을 못 쓰면 실시간 녹화로 저장한다
       toast('이 브라우저는 빠른 저장을 못 써서 녹화로 저장해요.', 'err');
     }
     const rec = await startRecExport();
@@ -1784,11 +2050,10 @@
     setProgressUI(false);
     S.download(out.blob, out.filename);
     const mb = (out.blob.size / 1048576).toFixed(1);
-    $('#sr-done-file').textContent = `${out.filename} (${mb}MB)`;
-    $('#sr-done').hidden = false;
-    gotoStep(4);
-    const panel = $('#sr-panel');
-    if (panel) panel.scrollTop = panel.scrollHeight;   // 저장 완료 안내가 보이게
+    const file = $('#pv-done-file');
+    if (file) file.textContent = `${out.filename} (${mb}MB)`;
+    const done = $('#pv-done');
+    if (done) done.hidden = false;
     toast(`영상 저장 완료! (${mb}MB) 다운로드 폴더를 확인하세요.`, 'ok');
   }
 
@@ -1800,12 +2065,29 @@
   }
 
   /* ============================================================
-     그 밖
+     그 밖 — 드래그 뒤 키패드가 올라오지 않게 막는 장치
      ============================================================ */
+  function guardKeyboardOnDrag() {
+    let downWasField = false;
+    document.addEventListener('pointerdown', (e) => {
+      const t = e.target;
+      downWasField = !!(t && t.closest && t.closest('input,textarea,select'));
+    }, true);
+    const release = () => {
+      if (downWasField) return;           // 입력칸을 눌러 쓸 때는 그대로 둔다
+      const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.blur) a.blur();
+    };
+    document.addEventListener('pointerup', release, true);
+    document.addEventListener('touchend', release, true);
+    document.addEventListener('pointercancel', release, true);
+  }
+
+  /* 스페이스 = 재생/멈춤 (입력칸에서는 그대로) */
   window.addEventListener('keydown', (e) => {
     const el = e.target;
     const tag = (el.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || el.isContentEditable) return;
-    if (e.code === 'Space') { e.preventDefault(); toggleStepPlay(); }
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   });
 })();

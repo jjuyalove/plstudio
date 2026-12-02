@@ -240,8 +240,18 @@
   S.toast = function (msg, kind) {
     const wrap = document.getElementById('toast-wrap');
     if (!wrap) return;
-    while (wrap.children.length >= 3) wrap.firstElementChild.remove();
-    const t = S.el('div', 'toast' + (kind ? ' ' + kind : ''), msg);
+    const text = String(msg == null ? '' : msg);
+    /* 알림은 한 번에 하나만 — 새 알림이 오면 앞의 알림은 바로 지운다.
+       (같은 말이 짧은 사이에 여러 번 오면 하나만 남겨 겹쳐 뜨는 버그를 막는다) */
+    const lastAt = Number(wrap.dataset.at || 0);
+    if (wrap.dataset.msg === text && Date.now() - lastAt < 1400 && wrap.firstElementChild) {
+      wrap.dataset.at = String(Date.now());
+      return;
+    }
+    while (wrap.firstElementChild) wrap.firstElementChild.remove();
+    wrap.dataset.msg = text;
+    wrap.dataset.at = String(Date.now());
+    const t = S.el('div', 'toast' + (kind ? ' ' + kind : ''), text);
     wrap.appendChild(t);
     setTimeout(() => {
       t.style.transition = 'opacity .3s, transform .3s';

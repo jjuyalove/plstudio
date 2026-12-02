@@ -214,15 +214,21 @@
     };
   }
 
-  function drawBgImage(rec, t, total) {
+  /** prog: 0~1 (이 사진이 보이는 동안의 진행) · alpha: 페이드용 투명도 */
+  function drawBgImage(rec, prog, alpha) {
     const st = S.state;
     const img = rec.img;
     if (!img || !img.complete || !img.naturalWidth) return false;
-    const prog = S.clamp(t / Math.max(1, total), 0, 1);
-    const zoom = st.bg.kenBurns ? 1 + 0.075 * prog : 1;
-    const drift = st.bg.kenBurns ? (prog - 0.5) * 0.035 : 0;
+    const a = alpha == null ? 1 : S.clamp(alpha, 0, 1);
+    if (a <= 0.003) return true;
+    const p = st.bg.kenBurns ? S.clamp(prog || 0, 0, 1) : 0.5;
+    const zoom = st.bg.kenBurns ? 1 + 0.075 * p : 1;
+    const drift = st.bg.kenBurns ? (p - 0.5) * 0.035 : 0;
     const v = bgView();
     const ox = v.x * W, oy = v.y * H;
+
+    ctx.save();
+    ctx.globalAlpha = a;
 
     if (st.bg.fit === 'blur') {
       ctx.drawImage(plateFor(rec), 0, 0, W, H);          // one blit, no filter
@@ -234,6 +240,14 @@
       const grow = iw / sh.iw;
       ctx.drawImage(sh.c, px - sh.pad * grow, py - sh.pad * grow,
         (sh.iw + sh.pad * 2) * grow, (sh.ih + sh.pad * 2) * grow);
+      ctx.drawImage(img, px, py, iw, ih);
+    } else if (v.s < 0.995) {
+      /* 손가락으로 줄인 사진 — '꽉 채우기'라도 축소를 허용한다.
+         뒤는 흐린 사진으로 채우고 사진은 온전히 보이게 가운데 놓는다. */
+      ctx.drawImage(plateFor(rec), 0, 0, W, H);
+      const fit = Math.min(W / img.width, H / img.height) * zoom * v.s;
+      const iw = img.width * fit, ih = img.height * fit;
+      const px = (W - iw) / 2 + ox + drift * W * 0.2, py = (H - ih) / 2 + oy;
       ctx.drawImage(img, px, py, iw, ih);
     } else {
       const us = Math.max(1, v.s);                       // "꽉 채우기" never shows gaps
@@ -251,15 +265,51 @@
       const py = S.clamp((H - ih) / 2 + oy - drift * 1.2 * slackY, minY, 0);
       ctx.drawImage(img, px, py, iw, ih);
     }
+    ctx.restore();
     return true;
+  }
+
+  /* ---------- 여러 장 사진 넘기기 (뮤직공방) ----------
+     st.bg.photos = [이미지 id, …] 가 있으면 한 장에 photoDur(기본 4초)씩
+     사진이 바뀌고, 끝에서 fade 초 동안 다음 사진이 겹쳐 올라온다.
+     팬앤줌은 '사진마다' 그 사진이 보이는 시간을 기준으로 움직인다. */
+  function photoList() {
+    const bg = S.state.bg;
+    if (!Array.isArray(bg.photos) || !bg.photos.length) return null;
+    const list = bg.photos.map((id) => S.images.get(id)).filter((r) => r && r.img && r.img.naturalWidth);
+    return list.length ? list : null;
+  }
+
+  function drawPhotoSlides(t, list) {
+    const bg = S.state.bg;
+    const dur = Math.max(1.5, Number(bg.photoDur) || 4);
+    const n = list.length;
+    const tt = Math.max(0, t);
+    const round = Math.floor(tt / dur);
+    const i = round % n;
+    const local = tt - round * dur;
+    const fade = (bg.fadeOn === false || n < 2)
+      ? 0
+      : Math.min(dur * 0.45, Number(bg.fade) > 0 ? Number(bg.fade) : 0.7);
+    let ok = drawBgImage(list[i], local / dur, 1);
+    if (fade > 0 && local > dur - fade) {
+      const k = (local - (dur - fade)) / fade;
+      drawBgImage(list[(i + 1) % n], 0, k);
+    }
+    return ok;
   }
 
   function drawBackground(t, act) {
     const st = S.state;
-    let imgId = (act && act.track.bgImageId) || st.bg.imageId;
-    const rec = imgId ? S.images.get(imgId) : null;
+    const slides = photoList();
     let ok = false;
-    if (rec) ok = drawBgImage(rec, t, S.tl.total || 1);
+    if (slides) {
+      ok = drawPhotoSlides(t, slides);
+    } else {
+      let imgId = (act && act.track.bgImageId) || st.bg.imageId;
+      const rec = imgId ? S.images.get(imgId) : null;
+      if (rec) ok = drawBgImage(rec, S.clamp(t / Math.max(1, S.tl.total), 0, 1), 1);
+    }
     if (!ok) fallbackGradient();
 
     if (st.bg.dim > 0) {
@@ -556,7 +606,8 @@
     const sub = String(ti.sub || '').trim();
 
     let y;
-    if (ti.pos === 'center') y = H * 0.40;
+    if (typeof ti.posY === 'number') y = H * S.clamp(ti.posY, 0.02, 0.98);   // 템플릿이 정한 자리
+    else if (ti.pos === 'center') y = H * 0.40;
     else if (ti.pos === 'bottom') y = H * 0.70;
     else y = H * (lines.length > 1 ? 0.145 : 0.175);
 
@@ -610,7 +661,8 @@
     // 지금보다 2pt 정도 크게: 0.30 → 0.32 (제목 100px 기준 30px → 32px)
     const artist = String(ti.artist || '').trim();
     if (artist) {
-      const as = size * 0.32;
+      // 가수 이름 크기를 따로 정할 수 있게 (ti.artistSize, 캔버스 기준 px)
+      const as = ti.artistSize > 0 ? ti.artistSize * k : size * 0.32;
       setFont(as, ti.font, font.weight);
       try { ctx.letterSpacing = `${Math.round(as * 0.12)}px`; } catch (e) { /* ignore */ }
       let am = ctx.measureText(artist).width;
