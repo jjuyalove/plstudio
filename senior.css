@@ -65,6 +65,8 @@ button{font-family:inherit}
 a{color:inherit;text-decoration:none}
 
 .sr-app{
+  position:relative;
+  overflow:hidden;
   height:100vh;
   height:100dvh;
   display:flex;
@@ -72,6 +74,55 @@ a{color:inherit;text-decoration:none}
   max-width:520px;
   margin:0 auto;
   background:var(--bg);
+}
+
+/* ---------------- 홈 (한 화면에 딱) ---------------- */
+.sr-home{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.sr-home .sr-preview-pane{flex:0 0 auto;padding:0 10px 8px}
+.sr-home .sr-stage{flex:0 0 auto;height:auto;aspect-ratio:16/9;max-height:46dvh;min-height:0;margin:0 auto}
+.sr-home-cards{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:0 10px 8px}
+.sr-home-card{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:0;padding:8px 6px;border-radius:18px;
+  border:2px solid var(--line);background:var(--panel);color:var(--ink);
+  cursor:pointer;box-shadow:var(--shadow);
+}
+.sr-home-card:active{transform:scale(.98);border-color:var(--primary)}
+.sr-home-emo{font-size:30px;line-height:1.05}
+.sr-home-t{font-size:20px;font-weight:900;letter-spacing:-.3px;white-space:nowrap}
+.sr-badge{
+  max-width:100%;font-size:11.5px;font-weight:800;line-height:1.3;
+  color:var(--primary-text);background:var(--primary-soft);
+  border-radius:999px;padding:2px 9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* ---------------- 하위 화면 (버튼식 전환) ---------------- */
+.sr-view{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--bg);isolation:isolate}
+.sr-view-head{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 10px;min-height:54px;
+  background:var(--panel);border-bottom:1px solid var(--line);
+  position:relative;z-index:2;
+}
+.sr-back{
+  flex:0 0 auto;min-height:42px;padding:0 12px;border-radius:12px;
+  border:2px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:15px;font-weight:800;cursor:pointer;white-space:nowrap;
+}
+.sr-back:active{transform:scale(.97)}
+.sr-ok{background:var(--primary);border-color:var(--primary);color:#fff}
+.sr-view-t{
+  flex:1 1 auto;min-width:0;margin:0;font-size:18px;font-weight:900;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.sr-view-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  padding:10px 12px calc(16px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:12px;
+  background:var(--panel);
+  position:relative;z-index:1;
 }
 
 /* ---------------- 머리 ---------------- */
@@ -588,20 +639,17 @@ a{color:inherit;text-decoration:none}
   min-height:54px;font-size:18px;font-weight:900;
 }
 
-/* ---------------- 데스크톱: 좌우 분할 ---------------- */
+/* ---------------- 데스크톱: 폰과 같은 한 줄 화면을 가운데에 ---------------- */
 @media (min-width:900px){
   body{background:#e9e6dc}
   [data-theme="dark"] body{background:#0a0c10}
-  .sr-app{max-width:1440px;box-shadow:0 12px 40px rgba(0,0,0,.12)}
-  .sr-head{padding:12px 24px 6px}
+  .sr-app{max-width:600px;box-shadow:0 12px 40px rgba(0,0,0,.12)}
+  .sr-head{padding:10px 16px 4px}
   .sr-brand-text h1{font-size:24px}
   .sr-brand-text p{font-size:13px}
-  .sr-ratio{padding:0 24px 8px;max-width:520px}
-  .sr-body{flex-direction:row;gap:0}
-  .sr-preview-pane{flex:1 1 auto;min-width:0;display:flex;padding:10px 24px 24px;background:var(--stage)}
-  .sr-stage{flex:1 1 auto;width:100%;height:auto;border-radius:16px}
-  .sr-panel{flex:0 0 520px;width:520px;border-radius:0;border-left:1px solid var(--line);box-shadow:none;padding:12px}
-  .sr-actions{display:none}
+  .sr-ratio{padding:0 16px 8px}
+  .sr-home-cards{padding:0 16px 10px}
+  .sr-home-card{min-height:118px}
   .sr-toasts{left:auto;right:24px;transform:none;bottom:20px;width:400px}
   .sr-pv-body{max-height:46dvh}
   .sr-ai-modal{align-items:center;padding:20px}
@@ -615,10 +663,16 @@ a{color:inherit;text-decoration:none}
   .sr-eq{grid-template-columns:repeat(2,1fr)}
 }
 
-/* 아주 작은 휴대폰(360×740 등)은 미리보기·머리를 조금 더 줄인다 */
+/* 아주 작은 휴대폰(360×740 등)은 미리보기·머리·카드를 조금 더 줄인다 */
 @media (max-height:780px) and (max-width:899px){
-  .sr-stage{height:clamp(132px, 21dvh, 230px)}
   .sr-head{min-height:44px;padding:5px 12px 3px}
+  .sr-brand-text h1{font-size:19px}
+  .sr-brand-text p{font-size:10.5px}
+  .sr-ratio-btn{min-height:36px}
+  .sr-home-card{gap:1px;padding:5px 4px}
+  .sr-home-emo{font-size:24px}
+  .sr-home-t{font-size:17px}
+  .sr-badge{font-size:10.5px;padding:1px 8px}
   .sr-act{min-height:50px}
   .sr-pv-body{max-height:38dvh}
 }

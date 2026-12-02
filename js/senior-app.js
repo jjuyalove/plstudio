@@ -1,7 +1,7 @@
 /* ============================================================
    senior-app.js — 🎵 뮤직공방 (어르신용 쉬운 화면)
-   한 페이지: 배경 사진 · 음악 · 가사 · 제목/가수 · 디자인
-   아래 실행 줄: 재생 / 👁 미리보기(전용 페이지: 크게보기·시크바·가사 수정·영상 저장)
+   버튼식 화면 전환: 홈(미리보기 + 큰 버튼 4개) ↔ 배경·제목 / 음악 / 가사 / 디자인
+   + 👁 미리보기 전용 페이지: 크게보기·시크바·가사 수정·영상 저장
    기존 plstudio 의 render.js · audio.js · lyrics.js 엔진을 그대로 씁니다.
    ============================================================ */
 (function () {
@@ -58,6 +58,7 @@
     bindTitle();
     bindPlay();
     bindPreview();
+    bindHome();
     bindVisibility();
     guardKeyboardOnDrag();
 
@@ -137,6 +138,83 @@
   function draw() { S.Renderer.draw(st.time || 0); }
 
   /* ============================================================
+     화면 전환 — 홈 ↔ 배경·제목 · 음악 · 가사 · 디자인 (버튼식)
+     ============================================================ */
+  const VIEWS = ['bg', 'music', 'lyrics', 'design'];
+  let curView = 'home';
+
+  function bindHome() {
+    const open = { bg: '#btn-open-bg', music: '#btn-open-music', lyrics: '#btn-open-lyrics', design: '#btn-open-design' };
+    Object.keys(open).forEach((k) => {
+      const b = $(open[k]);
+      if (b) b.addEventListener('click', () => showView(k));
+    });
+    VIEWS.forEach((k) => {
+      const back = $('#btn-' + k + '-back');
+      const ok = $('#btn-' + k + '-ok');
+      if (back) back.addEventListener('click', () => showView('home'));
+      if (ok) ok.addEventListener('click', () => showView('home'));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || pvOpen || curView === 'home') return;
+      if ($('.sr-ai-modal.is-open')) return;
+      showView('home');
+    });
+  }
+
+  function showView(name) {
+    curView = name === 'home' ? 'home' : name;
+    const home = $('#view-home');
+    if (home) home.hidden = name !== 'home';
+    VIEWS.forEach((k) => {
+      const el = $('#view-' + k);
+      if (el) el.hidden = name !== k;
+    });
+    blurFields();
+    if (name === 'home') {
+      syncHomeBadges();
+      fitStage();
+      draw();
+      syncSeekBar(st.time || 0);
+    } else {
+      refreshAll();
+      const el = $('#view-' + name);
+      const body = el && el.querySelector('.sr-view-body');
+      if (body) body.scrollTop = 0;
+    }
+  }
+
+  /** 홈 큰 버튼 4개의 요약 배지 */
+  function syncHomeBadges() {
+    const bg = $('#badge-bg');
+    if (bg) {
+      const n = (st.bg.photos || []).length;
+      const hasTitle = !!(st.title.main || '').trim();
+      bg.textContent = n
+        ? `사진 ${n}장${hasTitle ? ' · 제목' : ''}`
+        : (hasTitle ? '사진 없음 · 제목' : '사진 없음');
+    }
+    const mu = $('#badge-music');
+    if (mu) {
+      mu.textContent = st.tracks.length
+        ? `${st.tracks.length}곡 · ${S.fmtClock(S.tl.total)}`
+        : '음악 없음';
+    }
+    const ly = $('#badge-lyrics');
+    if (ly) {
+      if (lyr.mode === 'srt' && lyr.srtCues.length) ly.textContent = `SRT ${lyr.srtCues.length}줄`;
+      else if (lyr.mode === 'text') ly.textContent = `${L.splitLines(lyr.text).length}줄`;
+      else ly.textContent = '가사 없음';
+    }
+    const dz = $('#badge-design');
+    if (dz) {
+      const eqName = { center: '중앙 막대', wave: '하단 웨이브', ring: '원형 링', line: '미니멀 라인', off: '이퀄 끔' };
+      const anim = st.lyrics.anim === 'scroll' ? '위로 스크롤' : '노래방';
+      dz.textContent = `${eqName[st.eq.style] || '중앙 막대'} · ${anim}`;
+    }
+  }
+
+  /* ============================================================
      공통 UI 도우미
      ============================================================ */
   function toast(msg, kind) { S.toast(msg, kind); }
@@ -166,12 +244,14 @@
     const stage = $(stageSel);
     const shell = $(shellSel);
     if (!stage || !shell) return 0;
+    const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
+    // 홈의 미리보기 상자는 영상 비율 그대로 (위아래 검은 여백 없이)
+    if (stageSel === '#sr-stage') stage.style.aspectRatio = A.w + ' / ' + A.h;
     const cs = getComputedStyle(stage);
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     const aw = Math.max(120, stage.clientWidth - padX - 2);
     const ah = Math.max(90, stage.clientHeight - padY - 2);
-    const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
     const ar = A.w / A.h;
     let w = aw, h = w / ar;
     if (h > ah) { h = ah; w = h * ar; }
@@ -297,7 +377,7 @@
     if (wasEmpty) { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
     syncPhotoUI();
     draw();
-    toast(ok === 1 ? '사진 1장을 넣었어요.' : `사진 ${ok}장을 넣었어요. 4초마다 바뀌어요.`, 'ok');
+    toast(ok === 1 ? '사진 1장을 넣었어요.' : `사진 ${ok}장을 넣었어요.`, 'ok');
   }
 
   function loadImage(file) {
@@ -368,11 +448,6 @@
     renderFrames();
     const pick = $('#btn-photo');
     if (pick) pick.hidden = n > 0;          // 사진이 있으면 사진만 보이게
-    const empty = $('#sr-frames-empty');
-    if (empty) {
-      empty.hidden = n > 0;
-      empty.textContent = n > 0 ? '' : '사진을 넣으면 4초마다 바뀌어요.';
-    }
     const fade = $('#btn-fade');
     if (fade) {
       fade.classList.toggle('is-on', !!st.bg.fadeOn);
@@ -389,6 +464,7 @@
       const dv = $('#sr-dim-val');
       if (dv) dv.textContent = Math.round(st.bg.dim * 100) + '%';
     }
+    syncHomeBadges();
   }
 
   /* ============================================================
@@ -632,7 +708,8 @@
       li.querySelector('.del').addEventListener('click', () => removeSong(tr.id));
       wrap.appendChild(li);
     });
-    $('#sr-songs-empty').hidden = st.tracks.length > 0;
+    const emptySong = $('#sr-songs-empty');
+    if (emptySong) emptySong.hidden = st.tracks.length > 0;
     const sum = $('#sr-songsum');
     if (st.tracks.length) {
       sum.hidden = false;
@@ -783,7 +860,7 @@
     };
     btn.addEventListener('click', () => {
       if (!lyr.srtCues.length) {
-        if (textEl) textEl.textContent = '아직 올린 자막이 없어요.\n「📂 SRT 파일」로 AI가 만든 .srt 파일을 골라 주세요.';
+        if (textEl) textEl.textContent = '아직 올린 자막이 없어요.';
       } else {
         const first = lyr.srtCues[0];
         const last = lyr.srtCues[lyr.srtCues.length - 1];
@@ -791,9 +868,8 @@
         const name = t ? t.displayTitle || t.title : '노래';
         if (textEl) {
           textEl.textContent =
-            `「${name}」에 자막 ${lyr.srtCues.length}줄이 들어 있어요.\n` +
-            `${S.fmtClock(first.start)}부터 ${S.fmtClock(last.end)}까지 나와요.\n` +
-            (lyr.mode === 'srt' ? '지금 이 자막으로 영상이 만들어져요.' : '「📄 올린 SRT」를 누르면 이 자막을 다시 써요.');
+            `「${name}」에 자막 ${lyr.srtCues.length}줄이 있어요.\n` +
+            `${S.fmtClock(first.start)}부터 ${S.fmtClock(last.end)}까지 나와요.`;
         }
       }
       modal.classList.add('is-open');
@@ -902,14 +978,15 @@
     if (info) {
       if (lyr.mode === 'text') {
         if (!lines.length) {
-          info.textContent = '가사를 한 줄에 한 줄씩 써 보세요.';
+          info.textContent = '0줄';
         } else if (!target) {
-          info.textContent = `${lines.length}줄 (노래를 먼저 골라 주세요)`;
+          info.textContent = `${lines.length}줄`;
         } else {
           const start0 = Math.min(lyr.lead, Math.max(0, target.duration - 2));
           const per = Math.max(0, (target.duration - start0 - Math.min(2, target.duration * 0.04)) / lines.length);
-          info.textContent = `${lines.length}줄 · ${S.fmtClock(start0)}부터 ${per > 0 ? per.toFixed(1) + '초마다' : ''} 한 줄씩 나와요`
-            + (per > 0 && per < 1.1 ? ' (가사가 많아 조금 빨라요)' : '');
+          info.textContent = per > 0
+            ? `${lines.length}줄 · ${S.fmtClock(start0)}부터 ${per.toFixed(1)}초마다`
+            : `${lines.length}줄`;
         }
       } else if (lyr.mode === 'srt') {
         info.textContent = '';
@@ -920,7 +997,7 @@
     if (srtNote) {
       srtNote.textContent = lyr.srtCues.length
         ? `${lyr.srtName} · ${lyr.srtCues.length}줄`
-        : 'AI가 만든 자막이 적힌 시간에 맞춰 나와요.';
+        : '';
     }
 
     const aiStat = $('#sr-ai-status');
@@ -928,13 +1005,13 @@
       if (lyr.srtCues.length) {
         const first = lyr.srtCues[0], last = lyr.srtCues[lyr.srtCues.length - 1];
         aiStat.hidden = false;
-        aiStat.textContent = `✅ ${lyr.srtName} · ${lyr.srtCues.length}줄 (${S.fmtClock(first.start)} ~ ${S.fmtClock(last.end)})`
-          + (lyr.mode === 'srt' ? '' : ' — 「📄 올린 SRT」를 누르면 다시 써요');
+        aiStat.textContent = `✅ ${lyr.srtName} · ${lyr.srtCues.length}줄 (${S.fmtClock(first.start)} ~ ${S.fmtClock(last.end)})`;
       } else {
         aiStat.hidden = true;
         aiStat.textContent = '';
       }
     }
+    syncHomeBadges();
   }
 
   /* ============================================================
@@ -945,6 +1022,7 @@
     if (ti) {
       ti.addEventListener('input', () => {
         st.title.main = ti.value;
+        syncHomeBadges();
         draw();
       });
       ti.addEventListener('change', savePrefs);
@@ -988,6 +1066,7 @@
     $$('[data-tpl]').forEach((b) => b.classList.toggle('is-on', b.dataset.tpl === (st.title.tpl || 'top')));
     syncSlider('#sr-tsize', '#sr-tsize-val', st.title.size, (v) => String(Math.round(v)));
     syncSlider('#sr-asize', '#sr-asize-val', st.title.artistSize, (v) => String(Math.round(v)));
+    syncHomeBadges();
   }
 
   /* ============================================================
@@ -998,6 +1077,7 @@
       b.addEventListener('click', () => {
         st.eq.style = b.dataset.eq;
         $$('[data-eq]').forEach((x) => x.classList.toggle('is-on', x === b));
+        syncHomeBadges();
         draw();
         savePrefs();
       });
@@ -1007,6 +1087,7 @@
       b.addEventListener('click', () => {
         pickOne(b);
         st.lyrics.anim = b.dataset.lstyle === 'scroll' ? 'scroll' : 'karaoke';
+        syncHomeBadges();
         draw();
         savePrefs();
       });
@@ -1062,6 +1143,7 @@
     syncSlider('#sr-size', '#sr-size-val', st.lyrics.size, (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
     syncSlider('#sr-lyrpos', '#sr-lyrpos-val', st.lyrics.y * 100, (v) => `${Math.round(v)}%`);
     // 배경 어둡기는 0~0.75 값을 쓰므로 syncPhotoUI 에서 맞춘다
+    syncHomeBadges();
   }
 
   /* ============================================================
@@ -1271,8 +1353,6 @@
         $('#pv-edit-toggle').textContent = '닫기';
         $('#pv-edit-toggle').setAttribute('aria-expanded', 'true');
         list.scrollTop = 0;
-        const hint = $('#pv-edit-hint');
-        if (hint) hint.textContent = `모두 ${cues.length}줄이에요. 시간은 0:05.0 처럼 적으면 돼요.`;
       } else {
         list.hidden = true;
         save.hidden = true;
@@ -1312,7 +1392,6 @@
     draw();
     syncSeekBar(st.time || 0);
     syncPlayUI();
-    $('#pv-edit-hint').textContent = 'SRT나 직접 쓴 가사를 줄마다 고칠 수 있어요.';
     if (location.hash !== '#preview') {
       try { history.pushState({ pv: 1 }, '', '#preview'); } catch (e) { /* ignore */ }
     }
