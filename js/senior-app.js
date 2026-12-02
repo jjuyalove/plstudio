@@ -63,6 +63,8 @@
   document.addEventListener('DOMContentLoaded', init);
 
   function init() {
+    window.__srInitError = null;
+    try {
     applyDefaults();
     applyTheme(readTheme());
     S.engine = new S.AudioEngine();
@@ -94,6 +96,11 @@
     openStep(1);
     fitStage();
     draw();
+    } catch (e) {
+      window.__srInitError = String((e && e.stack) || e);
+      console.error('[musicroom] init', e);
+      try { openStep(1); fitStage(); draw(); } catch (e2) { console.error('[musicroom] init2', e2); }
+    }
 
     window.addEventListener('resize', fitStage);
     window.addEventListener('orientationchange', () => setTimeout(fitStage, 260));
