@@ -297,7 +297,7 @@
     if (wasEmpty) { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
     syncPhotoUI();
     draw();
-    toast(ok === 7 ? '사진 7장을 넣었어요. 4초마다 바뀌어요.' : `${ok}장 사진을 넣었어요. 4초마다 바뀌어요.`, 'ok');
+    toast(ok === 1 ? '사진 1장을 넣었어요.' : `사진 ${ok}장을 넣었어요. 4초마다 바뀌어요.`, 'ok');
   }
 
   function loadImage(file) {
@@ -1042,7 +1042,11 @@
   function syncSlider(inputSel, outSel, value, fmt) {
     const input = $(inputSel);
     if (!input || typeof value !== 'number') return;
-    const v = S.clamp(Math.round(value), Number(input.min), Number(input.max));
+    const min = Number(input.min), max = Number(input.max);
+    const step = Number(input.step) || 1;            // 0.05 단위 슬라이더(어둡기)도 그대로 맞춘다
+    let v = step < 1 ? Math.round(value / step) * step : Math.round(value);
+    v = S.clamp(v, min, max);
+    if (step < 1) v = Math.round(v * 1000) / 1000;
     if (String(v) !== input.value) input.value = String(v);
     const out = $(outSel);
     if (out) out.textContent = fmt(v);
@@ -1057,7 +1061,7 @@
     syncSlider('#sr-eqpos', '#sr-eqpos-val', st.eq.y * 100, (v) => `${Math.round(v)}%`);
     syncSlider('#sr-size', '#sr-size-val', st.lyrics.size, (v) => `${Math.round(v / SIZE_BASE * 100)}%`);
     syncSlider('#sr-lyrpos', '#sr-lyrpos-val', st.lyrics.y * 100, (v) => `${Math.round(v)}%`);
-    syncSlider('#sr-dim', '#sr-dim-val', st.bg.dim * 100, (v) => `${Math.round(v)}%`);
+    // 배경 어둡기는 0~0.75 값을 쓰므로 syncPhotoUI 에서 맞춘다
   }
 
   /* ============================================================
