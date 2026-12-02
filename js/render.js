@@ -44,10 +44,19 @@
   R.size = () => ({ W, H });
   R.scale = () => curScale();
 
+  /* 뮤직공방처럼 화면마다 다른 해상도로 그려야 할 때 (없으면 아래 기본값) */
+  let RES = null;
+  R.setResolution = function (map) {
+    RES = map || null;
+    if (cv) R.resize();
+  };
+
   R.resize = function () {
     const st = S.state;
     /* 16:9 유튜브 가로 · 9:16 쇼츠 세로 · 1:1 정사각형 (시니어용 화면) */
-    if (st.aspect === '9:16') { W = 1080; H = 1920; }
+    const custom = RES && RES[st.aspect];
+    if (custom) { W = custom[0]; H = custom[1]; }
+    else if (st.aspect === '9:16') { W = 1080; H = 1920; }
     else if (st.aspect === '1:1') { W = 1080; H = 1080; }
     else { W = 1920; H = 1080; }
     R.W = W; R.H = H;
@@ -565,10 +574,77 @@
   function drawEqualizer(t) {
     const st = S.state;
     if (st.eq.style === 'off' || st.eq.opacity <= 0.02) return;
-    if (st.eq.style === 'center') drawEqCenter(t);
-    else if (st.eq.style === 'wave') drawEqWave(t);
-    else if (st.eq.style === 'ring') drawEqRing(t);
-    else if (st.eq.style === 'line') drawEqLine(t);
+    /* 크기(size) · 가로 위치(x) — 뮤직공방 템플릿이 쓰는 값. 없으면 예전 그대로 가운데. */
+    const sc = S.clamp(st.eq.size == null ? 1 : st.eq.size, 0.35, 2);
+    const ex = st.eq.x == null ? 0.5 : st.eq.x;
+    const shifted = (Math.abs(ex - 0.5) > 0.001 || Math.abs(sc - 1) > 0.001);
+    ctx.save();
+    if (shifted) {
+      ctx.translate(W * (ex - 0.5), st.eq.y * H);
+      ctx.scale(sc, sc);
+      ctx.translate(0, -st.eq.y * H);
+    }
+    try {
+      if (st.eq.style === 'center') drawEqCenter(t);
+      else if (st.eq.style === 'wave') drawEqWave(t);
+      else if (st.eq.style === 'ring') drawEqRing(t);
+      else if (st.eq.style === 'line') drawEqLine(t);
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  /* ------------------------------------------------------------
+     효과 — 눈(내리는 눈) · 반짝이(고정형). 프레임공방 방식.
+     t 로만 움직여서 미리보기와 MP4 저장이 똑같이 나온다.
+     ------------------------------------------------------------ */
+  function hash01(n) {
+    let x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function drawFx(t) {
+    const fx = S.state.fx;
+    if (!fx) return;
+    const unit = Math.min(W, H) / 1080;
+    if (fx.snow) {
+      const n = Math.round(56 * (fx.snowAmount == null ? 1 : fx.snowAmount));
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < n; i++) {
+        const h1 = hash01(i * 3 + 1), h2 = hash01(i * 7 + 2), h3 = hash01(i * 11 + 5);
+        const spd = 0.035 + h3 * 0.075;
+        const sway = Math.sin(t * (0.5 + h3 * 0.7) + h1 * 6.28) * W * 0.022;
+        const y = ((h2 * H + t * H * spd) % (H + 60)) - 30;
+        const x = (h1 * W + sway + W) % W;
+        const r = (1.4 + h3 * 3.4) * unit;
+        ctx.globalAlpha = 0.35 + h2 * 0.55;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (fx.sparkle) {
+      const n = Math.round(26 * (fx.sparkleAmount == null ? 1 : fx.sparkleAmount));
+      ctx.save();
+      for (let i = 0; i < n; i++) {
+        const h1 = hash01(i * 13 + 3), h2 = hash01(i * 17 + 7), h3 = hash01(i * 23 + 11);
+        const x = h1 * W, y = h2 * H;
+        const tw = 0.55 + 0.45 * Math.sin(t * (0.8 + h3 * 1.6) + h1 * 6.28);
+        const s = (5 + h3 * 11) * unit * (0.55 + tw * 0.55);
+        ctx.globalAlpha = 0.25 + tw * 0.7;
+        ctx.fillStyle = (i % 3 === 0) ? '#ffe9a8' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(x, y - s);
+        ctx.quadraticCurveTo(x + s * 0.18, y - s * 0.18, x + s, y);
+        ctx.quadraticCurveTo(x + s * 0.18, y + s * 0.18, x, y + s);
+        ctx.quadraticCurveTo(x - s * 0.18, y + s * 0.18, x - s, y);
+        ctx.quadraticCurveTo(x - s * 0.18, y - s * 0.18, x, y - s);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function hexA(hex, a) {
@@ -596,6 +672,11 @@
 
   function drawTitle(t, act) {
     const st = S.state, ti = st.title;
+    /* 뮤직공방의 글자 템플릿 3종 (감성 세리프 · 플리 크레딧 · 투톤 팝) */
+    if (ti.tpl === 'serif' || ti.tpl === 'credits' || ti.tpl === 'pop') {
+      drawTitleTpl(t, act, ti.tpl);
+      return;
+    }
     const k = K();
     const size = ti.size * k;
     const color = ti.color || '#ffffff';
@@ -715,6 +796,176 @@
     }
     ctx.restore();
     R.titleRect = (bx0 < bx1) ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
+  }
+
+  /* ------------------------------------------------------------
+     뮤직공방 글자 템플릿 3종
+     - serif   감성 세리프 : 작은 부제 + 가운데 큰 명조 제목 + 가수 (참고 이미지 5·2)
+     - credits 플리 크레딧 : 위쪽 반투명 바에 「제목 - 가수」 + 왼쪽 아래 크레딧 (이미지 3·4)
+     - pop     투톤 팝     : 굵은 외곽선 흰 제목 + 노란 가수 (이미지 1)
+     ------------------------------------------------------------ */
+  function titleBits(ti) {
+    const raw = String(ti.main == null ? '' : ti.main);
+    return {
+      lines: raw.split('\n').map((s) => s.trim()).filter(Boolean),
+      artist: String(ti.artist || '').trim(),
+      sub: String(ti.sub || '').trim()
+    };
+  }
+
+  /* 글자가 프레임을 넘지 않게 크기를 줄여 가며 재고, 실제 쓸 크기와 폭을 돌려준다 */
+  function fitText(text, fs, fontKey, weight, tracking, maxW) {
+    const apply = (v) => {
+      setFont(v, fontKey, weight);
+      try { ctx.letterSpacing = Math.round(v * tracking) + 'px'; } catch (e) { /* ignore */ }
+    };
+    apply(fs);
+    let f = fs, m = ctx.measureText(text).width;
+    for (let pass = 0; pass < 3 && m > maxW; pass++) {
+      f = Math.max(8, Math.floor(f * (maxW / m) * 0.995));
+      apply(f);
+      m = ctx.measureText(text).width;
+    }
+    return { fs: f, w: m };
+  }
+
+  function drawTitleTpl(t, act) {
+    const st = S.state, ti = st.title;
+    const tpl = ti.tpl;
+    const k = K();
+    const font = S.FONTS[ti.font] || S.FONTS.dandi;
+    const size = Math.max(10, (ti.size || 96) * k);
+    const color = ti.color || '#ffffff';
+    const bits = titleBits(ti);
+    const posY = S.clamp(ti.posY == null ? 0.46 : ti.posY, 0.03, 0.97);
+    let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+    const grow = (cx, w, top, bot) => {
+      bx0 = Math.min(bx0, cx - w / 2); bx1 = Math.max(bx1, cx + w / 2);
+      by0 = Math.min(by0, top); by1 = Math.max(by1, bot);
+    };
+    const empty = !bits.lines.length && !bits.artist && !bits.sub;
+
+    ctx.save();
+    try {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (tpl === 'credits') {
+        /* ---------- 플리 크레딧 ---------- */
+        const name = bits.lines.join(' ');
+        const label = name && bits.artist ? name + '   -   ' + bits.artist
+          : (name || bits.artist);
+        if (label) {
+          const fs0 = size * 0.52;
+          const barW = W * 0.9;
+          const m = fitText(label, fs0, ti.font, font.weight || 400, 0.02, barW * 0.94);
+          const barH = Math.max(fs0 * 1.95, 36);
+          const cy = H * posY;
+          const x0 = W * 0.05;
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,.28)';
+          ctx.shadowBlur = barH * 0.35;
+          ctx.fillStyle = 'rgba(14,26,40,.30)';
+          ctx.beginPath();
+          rr(x0, cy - barH / 2, barW, barH, barH * 0.16);
+          ctx.fill();
+          ctx.restore();
+          setFont(m.fs, ti.font, font.weight || 400);
+          try { ctx.letterSpacing = `${Math.round(m.fs * 0.02)}px`; } catch (e) { /* ignore */ }
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.96;
+          ctx.shadowColor = 'rgba(0,0,0,.5)';
+          ctx.shadowBlur = m.fs * 0.35;
+          ctx.textAlign = 'left';
+          ctx.fillText(label, x0 + W * 0.022, cy);
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1;
+          bx0 = x0; bx1 = x0 + barW;
+          by0 = cy - barH / 2; by1 = cy + barH / 2;
+        }
+      } else if (tpl === 'pop') {
+        /* ---------- 투톤 팝 ---------- */
+        const as = bits.artist ? Math.max(10, ti.artistSize > 0 ? ti.artistSize * k : size * 0.72) : 0;
+        const lineH = size * 1.1;
+        const titleH = bits.lines.length * lineH;
+        const blockH = titleH + (as ? as * 1.42 : 0);
+        let y = H * posY - blockH / 2;
+        const outline = Math.max(3, size * 0.095);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.miterLimit = 2;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.35)';
+        ctx.shadowBlur = size * 0.16;
+        ctx.shadowOffsetY = size * 0.02;
+        ctx.strokeStyle = 'rgba(16,28,42,.95)';
+        ctx.fillStyle = color;
+        bits.lines.forEach((line, i) => {
+          const m = fitText(line, size, ti.font, Math.max(600, font.weight || 700), 0.005, W * 0.88);
+          const cy = y + lineH * (i + 0.5);
+          ctx.lineWidth = outline * (m.fs / size);
+          ctx.strokeText(line, W / 2, cy);
+          ctx.fillText(line, W / 2, cy);
+          grow(W / 2, m.w, cy - m.fs * 0.7, cy + m.fs * 0.7);
+        });
+        if (as) {
+          const m = fitText(bits.artist, as, ti.font, Math.max(600, font.weight || 700), 0.005, W * 0.86);
+          const cy = y + titleH + as * 0.72;
+          ctx.lineWidth = Math.max(2.6, outline * 0.82 * (m.fs / Math.max(1, as)));
+          ctx.strokeText(bits.artist, W / 2, cy);
+          ctx.fillStyle = '#FFD451';
+          ctx.fillText(bits.artist, W / 2, cy);
+          grow(W / 2, m.w, cy - m.fs * 0.7, cy + m.fs * 0.7);
+        }
+        ctx.restore();
+      } else {
+        /* ---------- 감성 세리프 ---------- */
+        const as = bits.artist ? Math.max(10, ti.artistSize > 0 ? ti.artistSize * k : size * 0.72) : 0;
+        const lh = size * 1.16;
+        const subH = bits.sub ? size * 0.72 : 0;
+        const titleH = bits.lines.length * lh;
+        const blockH = subH + titleH + (as ? as * 1.5 : 0);
+        const top = H * posY - blockH / 2;
+
+        ctx.fillStyle = color;
+        if (bits.sub) {
+          const m = fitText(bits.sub, size * 0.3, ti.font, 400, 0.26, W * 0.6);
+          setFont(m.fs, ti.font, 400);
+          try { ctx.letterSpacing = `${Math.round(m.fs * 0.26)}px`; } catch (e) { /* ignore */ }
+          ctx.globalAlpha = 0.92;
+          ctx.fillText(bits.sub, W / 2, top + subH * 0.52);
+          ctx.globalAlpha = 1;
+          grow(W / 2, m.w, top, top + subH);
+        }
+        ctx.shadowColor = 'rgba(0,0,0,.3)';
+        ctx.shadowBlur = size * 0.16;
+        bits.lines.forEach((line, i) => {
+          const m = fitText(line, size, ti.font, font.weight || 400, 0.01, W * 0.88);
+          setFont(m.fs, ti.font, font.weight || 400);
+          try { ctx.letterSpacing = `${Math.round(m.fs * 0.01)}px`; } catch (e) { /* ignore */ }
+          const cy = top + subH + lh * (i + 0.5);
+          ctx.fillText(line, W / 2, cy);
+          grow(W / 2, m.w, cy - m.fs * 0.62, cy + m.fs * 0.62);
+        });
+        ctx.shadowBlur = 0;
+        if (as) {
+          const m = fitText(bits.artist, as, ti.font, 300, 0.16, W * 0.84);
+          setFont(m.fs, ti.font, 300);
+          try { ctx.letterSpacing = `${Math.round(m.fs * 0.16)}px`; } catch (e) { /* ignore */ }
+          const cy = top + subH + titleH + as * 0.72;
+          ctx.globalAlpha = 0.94;
+          ctx.fillText(bits.artist, W / 2, cy);
+          ctx.globalAlpha = 1;
+          grow(W / 2, m.w, cy - m.fs * 0.7, cy + m.fs * 0.7);
+        }
+      }
+    } catch (e) {
+      console.error('[render] title template failed', e);
+    } finally {
+      try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+      ctx.restore();
+    }
+    R.titleRect = (!empty && bx0 < bx1) ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
   }
 
   function drawCredits() {
@@ -1036,6 +1287,7 @@
     try {
       ctx.clearRect(0, 0, W, H);
       layer('background', () => drawBackground(t, act));
+      if (st.fx && (st.fx.snow || st.fx.sparkle)) layer('fx', () => drawFx(t));
       if (st.eq.style !== 'off') layer('equalizer', () => drawEqualizer(t));
       layer('title', () => drawTitle(t, act));
       layer('credits', () => drawCredits());
