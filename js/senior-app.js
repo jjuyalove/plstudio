@@ -2053,7 +2053,10 @@
     const file = $('#pv-done-file');
     if (file) file.textContent = `${out.filename} (${mb}MB)`;
     const done = $('#pv-done');
-    if (done) done.hidden = false;
+    if (done) {
+      done.hidden = false;
+      try { done.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+    }
     toast(`영상 저장 완료! (${mb}MB) 다운로드 폴더를 확인하세요.`, 'ok');
   }
 
