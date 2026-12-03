@@ -65,6 +65,7 @@
   function init() {
     try {
     applyDefaults();
+    try { document.documentElement.dataset.db = localStorage.getItem('sr.db') || ''; } catch (e) { /* ignore */ }
     applyTheme(readTheme());
     S.engine = new S.AudioEngine();
     S.Renderer.init($('#sr-canvas'));
@@ -155,6 +156,8 @@
   }
 
   function draw() { S.Renderer.draw(st.time || 0); }
+
+  function dbg(x) { try { localStorage.setItem('sr.db', String(x)); } catch (e) { /* ignore */ } }
 
   function toast(msg, kind) { S.toast(msg, kind); }
 
@@ -1412,18 +1415,21 @@
     const duration = Math.max(0.1, range.to - range.from);
     const bitrate = st.aspect === '9:16' ? 9000000 : st.aspect === '1:1' ? 7000000 : 8000000;
 
-    setProg(2, '음악을 담을 준비 중…');
+    setProg(2, '음악을 담을 준비 중…'); dbg('begin');
     let mix = null;
     try { mix = await renderMixOffline(range); }
     catch (e) { console.warn('[musicroom export] offline mix failed', e); mix = null; }
+    dbg('mix ' + (mix ? mix.buffer.length : 'none'));
     if (!exporting || exporting.cancelled) return null;
 
     const needAudio = st.tracks.some((t) => t.buffer);
     let acodec = null;
     if (mix) acodec = await pickAudioCodec(mix.sampleRate, mix.buffer.numberOfChannels);
+    dbg('acodec ' + (acodec ? acodec.mux : 'none'));
     if (needAudio && (!mix || !acodec)) throw new Error('오디오 인코더를 쓸 수 없어요');
 
     const codec = await pickVideoCodec(W, H, bitrate);
+    dbg('vcodec ' + codec);
     if (!codec) throw new Error('영상 인코더를 쓸 수 없어요');
     if (!exporting || exporting.cancelled) return null;
 
@@ -1445,11 +1451,14 @@
     });
     videoEncoder.configure({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
 
+    dbg('muxer');
     const spec = mix ? buildSpectrum(mix.mono, mix.sampleRate) : null;
+    dbg('spectrum');
     let frameTime = 0;
     S.engine.levelOverride = () => (spec ? spec.at(frameTime) : null);
 
     S.Renderer.setFullRes(true);
+    dbg('fullres');
     const cv = S.Renderer.getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
 
@@ -1463,6 +1472,7 @@
         if (!exporting || exporting.cancelled || encErr) break;
 
         frameTime = i / FPS;
+        if (i % 5 === 0) dbg('frame ' + i);
         S.Renderer.draw(range.from + frameTime);
         const frame = new VideoFrame(cv, {
           timestamp: Math.round((i * 1000000) / FPS),
@@ -1478,7 +1488,9 @@
       }
       if (!exporting || exporting.cancelled) return null;
       if (encErr) throw encErr;
+      dbg('vflush');
       await videoEncoder.flush();
+      dbg('vdone');
     } finally {
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
@@ -1488,6 +1500,7 @@
     }
 
     if (acodec && mix) {
+      dbg('audio');
       setProg(88, '음악을 담는 중…');
       let aErr = null;
       const audioEncoder = new AudioEncoder({
