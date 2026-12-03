@@ -181,7 +181,7 @@ input[type=range]{accent-color:var(--primary)}
   position:absolute;right:12px;top:6px;
   width:34px;height:34px;border-radius:10px;
   border:1px solid var(--line);
-  background:rgba(255,255,255,.86);
+  background:var(--panel);
   color:var(--primary-ink);
   font-size:15px;line-height:1;
   display:grid;place-items:center;
