@@ -167,8 +167,8 @@ input[type=range]{accent-color:var(--primary)}
   backdrop-filter:blur(4px);
 }
 .sr-time{
-  position:absolute;right:50px;bottom:8px;
-  height:26px;padding:0 10px;border-radius:13px;
+  position:absolute;right:46px;bottom:8px;
+  height:26px;padding:0 8px;border-radius:13px;
   display:flex;align-items:center;gap:4px;
   background:rgba(12,20,29,.55);
   border:1px solid rgba(255,255,255,.18);
@@ -177,6 +177,8 @@ input[type=range]{accent-color:var(--primary)}
 }
 .sr-time b{font-weight:700}
 .sr-time i{font-style:normal;opacity:.5}
+/* 좁은 미리보기에서 오른쪽 버튼과 겹치지 않게 지금 시간만 보여 준다 */
+.sr-time #sr-total,.sr-time #sr-total-wrap{display:none}
 
 .sr-corner{
   position:absolute;left:8px;bottom:8px;z-index:3;
