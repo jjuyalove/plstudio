@@ -138,7 +138,7 @@
     st.fx = { snow: false, sparkle: false, snowAmount: 1, sparkleAmount: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
-      karaokeSpeed: 1, font: 'dandi', style: 'shadow', size: 70, y: 0.78, strict: true
+      karaokeSpeed: 1, font: 'dandi', style: 'shadow', size: 70, y: 0.75, strict: true
     };
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
@@ -836,7 +836,7 @@
         } else if (mode === 'lyrics') {
           drag = {
             mode: 'lyrics', y0: ev.clientY,
-            ly: st.lyrics.y == null ? 0.78 : st.lyrics.y,
+            ly: st.lyrics.y == null ? 0.75 : st.lyrics.y,
             moved: false
           };
         } else if (mode === 'eq') {
@@ -1326,7 +1326,7 @@
   }
 
   function nudgeLyrics(d) {
-    st.lyrics.y = S.clamp((st.lyrics.y == null ? 0.78 : st.lyrics.y) + d, 0.45, 0.93);
+    st.lyrics.y = S.clamp((st.lyrics.y == null ? 0.75 : st.lyrics.y) + d, 0.45, 0.93);
     syncLyricsUI();
     draw();
     savePrefs();
