@@ -387,7 +387,7 @@
       try { url = URL.createObjectURL(file); } catch (e) { resolve(null); return; }
       const im = new Image();
       im.onload = () => {
-        resolve({ id: S.uid(), name: file.name || '사진', url, img: im, w: im.naturalWidth, h: im.naturalHeight });
+        resolve({ id: S.uid(), name: file.name || '사진', file, url, img: im, w: im.naturalWidth, h: im.naturalHeight });
       };
       im.onerror = () => {
         try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
