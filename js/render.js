@@ -265,12 +265,18 @@
     ctx.globalAlpha = a;
 
     if (contain) {
-      /* 끼움 — 사진 전체가 다 보이게 맞추고 남는 자리는 흐린 같은 사진으로 채운다 */
+      /* 끼움 — 사진 전체가 다 보이게 맞추고 남는 자리는 어둡게 깐 흐린 사진으로 채운다 */
       ctx.drawImage(plateFor(rec), 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,.34)';
+      ctx.fillRect(0, 0, W, H);
       const fit = Math.min(W / img.width, H / img.height) * v.s;
       const iw = img.width * fit, ih = img.height * fit;
       const px = fitInside((W - iw) / 2 + ox, iw, W);
       const py = fitInside((H - ih) / 2 + oy, ih, H);
+      const sh = shadowFor(rec);
+      const grow = iw / sh.iw;
+      ctx.drawImage(sh.c, px - sh.pad * grow, py - sh.pad * grow,
+        (sh.iw + sh.pad * 2) * grow, (sh.ih + sh.pad * 2) * grow);
       ctx.drawImage(img, px, py, iw, ih);
     } else if (st.bg.fit === 'blur') {
       ctx.drawImage(plateFor(rec), 0, 0, W, H);          // one blit, no filter
