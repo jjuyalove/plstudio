@@ -129,11 +129,13 @@
             </button>
           </div>
 
-          <div class="sr-label">글꼴</div>
-          <div class="sr-chips" id="sr-fonts" role="group" aria-label="글꼴">
-            <button class="sr-chip is-on" type="button" data-font="dandi">단디체</button>
-            <button class="sr-chip" type="button" data-font="notoSerif">세리프</button>
-            <button class="sr-chip" type="button" data-font="pretendard">고딕</button>
+          <div class="sr-inline-row">
+            <span class="sr-label-inline">글꼴</span>
+            <div class="sr-chips" id="sr-fonts" role="group" aria-label="글꼴">
+              <button class="sr-chip is-on" type="button" data-font="dandi">단디체</button>
+              <button class="sr-chip" type="button" data-font="notoSerif">세리프</button>
+              <button class="sr-chip" type="button" data-font="pretendard">고딕</button>
+            </div>
           </div>
 
           <div class="sr-slider">
@@ -141,10 +143,12 @@
             <input class="sr-range" type="range" id="sr-tsize" min="56" max="180" step="1" value="100" aria-label="글자 크기">
           </div>
 
-          <div class="sr-label">글자 위치</div>
-          <div class="sr-nudge">
-            <button id="btn-up" type="button">▲ 위로</button>
-            <button id="btn-down" type="button">▼ 아래로</button>
+          <div class="sr-inline-row">
+            <span class="sr-label-inline">위치</span>
+            <div class="sr-nudge">
+              <button id="btn-up" type="button">▲ 위로</button>
+              <button id="btn-down" type="button">▼ 아래로</button>
+            </div>
           </div>
 
           <div class="sr-grid2">
