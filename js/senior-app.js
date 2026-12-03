@@ -642,7 +642,8 @@
     const contain = !!(v && v.fit === 'contain');
     const fitBtn = $('#btn-fit');
     if (fitBtn) {
-      fitBtn.hidden = !v;
+      /* 채움/끼움은 사진 단계에서만 — 다른 단계에서는 글자를 가리지 않게 숨긴다 */
+      fitBtn.hidden = !v || (curStep !== 1 && curStep !== 0);
       fitBtn.classList.toggle('is-contain', contain);
       const ico = $('#btn-fit-ico');
       if (ico) ico.textContent = contain ? '▢' : '▣';

@@ -901,7 +901,7 @@
         const name = bits.lines.join(' ');
         const label = name && bits.artist ? name + '   -   ' + bits.artist
           : (name || bits.artist);
-        const barW = W * 0.9;
+        const barW = W * 0.8;
         const x0 = W * 0.05;
         const cy = H * posY;
         let barH = 0;
