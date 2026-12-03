@@ -1408,6 +1408,35 @@
     return `플리-${st.aspect.replace(':', 'x')}-${slug}.${ext}`;
   }
 
+  /* 저장처럼 무거운 작업 뒤 캔버스가 컨텍스트를 잃으면 미리보기가 하얗게 남는다.
+     캔버스를 새로 만들어 다시 붙이고 한 장 그린다. */
+  function rebuildCanvas() {
+    const old = document.getElementById('sr-canvas');
+    if (!old) return;
+    const nc = document.createElement('canvas');
+    nc.id = 'sr-canvas';
+    nc.width = Math.max(2, old.width);
+    nc.height = Math.max(2, old.height);
+    nc.setAttribute('aria-hidden', 'true');
+    old.replaceWith(nc);
+    attachContextGuard(nc);
+    try { S.Renderer.init(nc); } catch (e) { console.error('[musicroom] canvas reset', e); }
+    fitStage();
+    draw();
+  }
+
+  function attachContextGuard(cv) {
+    if (!cv) return;
+    cv.addEventListener('contextlost', (e) => {
+      e.preventDefault();
+      console.warn('[musicroom] canvas context lost');
+      setTimeout(() => { try { rebuildCanvas(); } catch (err) { /* ignore */ } }, 150);
+    }, false);
+    cv.addEventListener('contextrestored', () => {
+      try { S.Renderer.init(cv); fitStage(); draw(); } catch (e) { console.error(e); }
+    }, false);
+  }
+
   /** 화면을 한 장씩 그려 H.264 + AAC MP4 로 만든다 */
   async function runFastExport() {
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
@@ -1505,8 +1534,7 @@
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
       S.Renderer.setFullRes(false);
-      fitStage();
-      draw();
+      rebuildCanvas();
     }
 
     if (acodec && mix) {
@@ -1615,7 +1643,7 @@
         try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
         S.engine.pause();
         S.Renderer.setFullRes(false);
-        fitStage(); draw(); syncPlayUI();
+        rebuildCanvas(); syncPlayUI();
         const cancelled = !exporting || exporting.cancelled;
         exporting = null;
         if (cancelled) { resolve({ cancelled: true }); return; }
@@ -1675,6 +1703,7 @@
     const file = $('#sv-done-file');
     if (file) file.textContent = `${out.filename} (${mb}MB)`;
     S.download(out.blob, out.filename);
+    try { draw(); } catch (e) { /* ignore */ }
     toast(`영상 저장 완료! (${mb}MB)`, 'ok');
   }
 
@@ -1706,18 +1735,8 @@
     document.addEventListener('pointercancel', release, true);
   }
 
-  /* 캔버스 컨텍스트를 잃어도 스스로 살아난다 */
-  (function guardContext() {
-    const cv = document.getElementById('sr-canvas');
-    if (!cv) return;
-    cv.addEventListener('contextlost', (e) => {
-      e.preventDefault();
-      console.warn('[musicroom] canvas context lost');
-    }, false);
-    cv.addEventListener('contextrestored', () => {
-      try { S.Renderer.init(cv); fitStage(); draw(); } catch (e) { console.error(e); }
-    }, false);
-  })();
+  /* 처음 캔버스에도 복구 장치를 붙인다 */
+  attachContextGuard(document.getElementById('sr-canvas'));
 
   function escapeHtml(s) {
     return String(s == null ? '' : s)
