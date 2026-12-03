@@ -201,7 +201,7 @@ input[type=range]{accent-color:var(--primary)}
 /* ---------------- 아래 단계 패널 ---------------- */
 .sr-panel{
   flex:0 0 auto;
-  max-height:58vh;
+  max-height:62vh;
   display:flex;
   flex-direction:column;
   background:var(--panel);
