@@ -238,6 +238,22 @@
   function bindPanel() {
     const close = $('#sr-panel-close');
     if (close) close.addEventListener('click', () => closePanel());
+    const bar = $('.sr-panel-bar');
+    if (bar) {
+      let startY = 0;
+      let tracking = false;
+      bar.addEventListener('pointerdown', (e) => {
+        if (e.target && e.target.closest('button')) return;
+        startY = e.clientY;
+        tracking = true;
+      });
+      bar.addEventListener('pointerup', (e) => {
+        if (!tracking) return;
+        tracking = false;
+        if (e.clientY - startY > 24 || Math.abs(e.clientY - startY) < 6) closePanel();
+      });
+      bar.addEventListener('pointercancel', () => { tracking = false; });
+    }
   }
 
   function openStep(n, noPush) {
@@ -252,6 +268,7 @@
     if (!panelOpen) {
       panelOpen = true;
       $('#sr-panel').hidden = false;
+      $('#sr-app').classList.remove('is-panel-closed');
       if (!noPush) pushUi();
     }
     $('#sr-panel-title').textContent = STEP_NAMES[n];
@@ -264,7 +281,8 @@
     const body = $('#sr-panel-body');
     if (body) body.scrollTop = 0;
     blurFields();
-    requestAnimationFrame(fitStage);
+    requestAnimationFrame(() => { fitStage(); draw(); });
+    setTimeout(() => { fitStage(); draw(); }, 60);
     refreshAll();
 
     if (n === 5) prepareSave();
@@ -279,9 +297,11 @@
     panelOpen = false;
     curStep = 0;
     $('#sr-panel').hidden = true;
+    $('#sr-app').classList.add('is-panel-closed');
     $$('[data-step]').forEach((b) => b.classList.remove('is-on'));
     if (!fromPop) popUi();
-    requestAnimationFrame(fitStage);
+    requestAnimationFrame(() => { fitStage(); draw(); });
+    setTimeout(() => { fitStage(); draw(); }, 60);
   }
 
   /* ============================================================
