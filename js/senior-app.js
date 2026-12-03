@@ -135,7 +135,7 @@
     };
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
-      font: 'dandi', size: 100, artistSize: 0, color: '#ffffff',
+      font: 'dandi', size: 100, artistSize: 0, color: '#ffffff', creditsScale: 1.3,
       pos: 'center', tpl: 'serif', posY: 0.46
     };
     st.time = 0;

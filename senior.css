@@ -178,7 +178,7 @@ input[type=range]{accent-color:var(--primary)}
 .sr-time i{font-style:normal;opacity:.5}
 
 .sr-expand{
-  position:absolute;right:12px;top:6px;
+  position:absolute;right:8px;top:8px;z-index:3;
   width:34px;height:34px;border-radius:10px;
   border:1px solid var(--line);
   background:var(--panel);

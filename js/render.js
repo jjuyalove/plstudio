@@ -973,7 +973,7 @@
     const k = K();
     const ti = st.title;
     const font = S.FONTS[ti.font] || S.FONTS.montserrat;
-    const size = 30 * (st.aspect === '9:16' ? 0.98 : 1) * k;
+    const size = 30 * (st.aspect === '9:16' ? 0.98 : 1) * (ti.creditsScale || 1) * k;
     const lines = (st.title.credits || []).map((s) => String(s || '').trim()).filter(Boolean);
     if (!lines.length) return;
     const x = W * (st.aspect === '9:16' ? 0.075 : 0.055);
