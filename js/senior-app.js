@@ -49,6 +49,7 @@
   let curStep = 0;
   let exporting = null;
   let savedOnce = false;
+  let lastOut = null;
   let isMax = false;
   let lastCueShown = -1;
 
@@ -81,6 +82,7 @@
     bindTemplate();
     bindStageGestures();
     bindMusic();
+    bindLyricsDesign();
     bindAiModal();
     bindCueEditor();
     bindDesign();
@@ -129,10 +131,10 @@
     st.bg = {
       imageId: null, fit: 'cover', dim: 0.22,
       kenBurns: true, scale: 1, x: 0, y: 0,
-      photos: [], photoDur: 4, fadeOn: true, fade: 0.7,
+      photos: [], photoDur: 4, fadeOn: true, fade: 0.7, transition: 'fade',
       photoView: {}
     };
-    st.eq = { style: 'center', color: '#ffffff', opacity: 0.9, y: 0.70, x: 0.5, size: 1, sensitivity: 1 };
+    st.eq = { style: 'center', color: '#ffffff', opacity: 0.9, y: 0.70, x: 0.5, size: 1, sensitivity: 1, custom: false };
     st.fx = { snow: false, sparkle: false, snowAmount: 1, sparkleAmount: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
@@ -141,7 +143,7 @@
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
       font: 'dandi', size: 100, artistSize: 0, color: '#ffffff', creditsScale: 1.3,
-      pos: 'center', tpl: 'serif', posY: 0.46
+      pos: 'center', tpl: 'serif', posY: 0.46, tplPos: {}, showCredits: false
     };
     st.time = 0;
   }
@@ -393,6 +395,11 @@
       });
     });
 
+    /* 사진 전환효과 — 없음 · 페이드 · 천천히 */
+    $$('[data-trans]').forEach((b) => {
+      b.addEventListener('click', () => setTransition(b.dataset.trans));
+    });
+
     /* 채움 / 끼움 (VLLO 처럼 미리보기 위 버튼) */
     const fitBtn = $('#btn-fit');
     if (fitBtn) fitBtn.addEventListener('click', () => {
@@ -606,8 +613,27 @@
     const pick = $('#btn-photo');
     if (pick) pick.hidden = n > 0;
     $$('[data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === st.bg.photoDur));
+    syncTransUI();
     syncAspectUI();
     syncPhotoViewUI();
+  }
+
+  /* ---------- 사진 전환효과 ---------- */
+  function setTransition(t) {
+    const v = ['none', 'fade', 'slow'].includes(t) ? t : 'fade';
+    st.bg.transition = v;
+    st.bg.fadeOn = v !== 'none';
+    st.bg.fade = v === 'slow' ? 1.4 : 0.7;
+    syncTransUI();
+    draw();
+    savePrefs();
+  }
+
+  function syncTransUI() {
+    const v = ['none', 'fade', 'slow'].includes(st.bg.transition)
+      ? st.bg.transition
+      : (st.bg.fadeOn === false ? 'none' : 'fade');
+    $$('[data-trans]').forEach((b) => b.classList.toggle('is-on', b.dataset.trans === v));
   }
 
   /** 채움/끼움 버튼과 확대 슬라이더를 지금 만지는 사진 값으로 */
@@ -670,6 +696,11 @@
       ti.addEventListener('input', () => { st.title.main = ti.value; draw(); });
       ti.addEventListener('change', savePrefs);
     }
+    const sb = $('#inp-sub');
+    if (sb) {
+      sb.addEventListener('input', () => { st.title.sub = sb.value; draw(); });
+      sb.addEventListener('change', savePrefs);
+    }
     const ar = $('#inp-artist');
     if (ar) {
       ar.addEventListener('input', () => {
@@ -690,14 +721,34 @@
     if (next) next.addEventListener('click', () => openStep(3));
   }
 
+  /* 템플릿마다 고칠 수 있는 칸이 다르다 */
+  const TPL_FIELDS = {
+    serif: { sub: true, credits: false },
+    credits: { sub: false, credits: true },
+    pop: { sub: false, credits: false }
+  };
+
+  function syncTemplateFields() {
+    const f = TPL_FIELDS[st.title.tpl] || {};
+    const sub = $('#inp-sub');
+    if (sub) sub.hidden = !f.sub;
+    const row = $('#row-credits');
+    if (row) row.hidden = !f.credits;
+  }
+
   function setTemplate(id) {
     const t = TPL[id];
     if (!t) return;
     st.title.tpl = id;
-    st.title.posY = t.posY;
-    st.eq.x = t.eqX;
-    st.eq.y = t.eqY;
-    st.eq.size = t.eqSize;
+    /* 템플릿마다 마지막으로 맞춰 둔 자리를 기억한다 */
+    const saved = st.title.tplPos ? st.title.tplPos[id] : null;
+    st.title.posY = typeof saved === 'number' ? S.clamp(saved, 0.05, 0.95) : t.posY;
+    /* 사용자가 이퀄라이저를 직접 만졌으면 덮어쓰지 않는다 */
+    if (!st.eq.custom) {
+      st.eq.x = t.eqX;
+      st.eq.y = t.eqY;
+      st.eq.size = t.eqSize;
+    }
     syncTemplateUI();
     syncEqUI();
     draw();
@@ -706,18 +757,22 @@
 
   function nudgeTitle(dy) {
     st.title.posY = S.clamp((st.title.posY == null ? 0.46 : st.title.posY) + dy, 0.05, 0.95);
+    rememberTplPos();
     draw();
     savePrefs();
   }
 
+  function rememberTplPos() {
+    if (!st.title.tplPos) st.title.tplPos = {};
+    if (st.title.tpl) st.title.tplPos[st.title.tpl] = st.title.posY;
+  }
+
   function syncCredits() {
-    const ar = String(st.title.artist || '').trim();
     const w = String($('#inp-lyrics') ? $('#inp-lyrics').value : '').trim();
     const m = String($('#inp-music') ? $('#inp-music').value : '').trim();
     const lines = [];
-    if (ar) lines.push('Artist | ' + ar);
-    if (w) lines.push('Lyrics | ' + w);
-    if (m) lines.push('Music | ' + m);
+    if (w) lines.push('작사 | ' + w);
+    if (m) lines.push('작곡 | ' + m);
     st.title.credits = lines;
   }
 
@@ -729,9 +784,12 @@
     const out = $('#sr-tsize-val');
     if (out) out.textContent = String(Math.round(st.title.size));
     const ti = $('#inp-title');
-    if (ti && ti.value !== st.title.main) ti.value = st.title.main || '';
+    if (ti && ti.value !== (st.title.main || '')) ti.value = st.title.main || '';
+    const sb = $('#inp-sub');
+    if (sb && sb.value !== (st.title.sub || '')) sb.value = st.title.sub || '';
     const ar = $('#inp-artist');
     if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
+    syncTemplateFields();
   }
 
   /* ---------- 미리보기 손짓 ----------
@@ -747,6 +805,14 @@
       return curStep === 1 && (st.bg.photos || []).length > 0 && !!selectedPhotoId();
     }
 
+    /* 단계마다 미리보기에서 손으로 옮기는 것이 다르다 */
+    function editMode() {
+      if (photoEditOn()) return 'photo';
+      if (curStep === 3) return 'lyrics';
+      if (curStep === 4) return 'eq';
+      return 'title';
+    }
+
     function frameSize() {
       const shell = $('#sr-shell');
       const r = (shell || stage).getBoundingClientRect();
@@ -760,11 +826,25 @@
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
       if (pts.size === 1) {
-        if (photoEditOn()) {
+        const mode = editMode();
+        if (mode === 'photo') {
           const v = selectedView();
           drag = {
             mode: 'photo', x0: ev.clientX, y0: ev.clientY,
             vx: v ? v.x : 0, vy: v ? v.y : 0, moved: false
+          };
+        } else if (mode === 'lyrics') {
+          drag = {
+            mode: 'lyrics', y0: ev.clientY,
+            ly: st.lyrics.y == null ? 0.83 : st.lyrics.y,
+            moved: false
+          };
+        } else if (mode === 'eq') {
+          drag = {
+            mode: 'eq', x0: ev.clientX, y0: ev.clientY,
+            ex: st.eq.x == null ? 0.5 : st.eq.x,
+            ey: st.eq.y == null ? 0.7 : st.eq.y,
+            moved: false
           };
         } else {
           drag = {
@@ -792,6 +872,21 @@
         const dy = ev.clientY - drag.y0;
         if (Math.abs(dy) > 2) drag.moved = true;
         st.title.posY = S.clamp(drag.posY + dy / Math.max(60, r.height), 0.05, 0.95);
+        rememberTplPos();
+        draw();
+      } else if (drag.mode === 'lyrics' && pts.size === 1) {
+        const dy = ev.clientY - drag.y0;
+        if (Math.abs(dy) > 2) drag.moved = true;
+        st.lyrics.y = S.clamp(drag.ly + dy / Math.max(60, r.height), 0.08, 0.95);
+        syncLyricsUI();
+        draw();
+      } else if (drag.mode === 'eq' && pts.size === 1) {
+        const dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
+        st.eq.x = S.clamp(drag.ex + dx / Math.max(60, r.width), 0, 1);
+        st.eq.y = S.clamp(drag.ey + dy / Math.max(60, r.height), 0.05, 0.95);
+        st.eq.custom = true;
+        syncEqUI();
         draw();
       } else if (drag.mode === 'photo' && pts.size === 1) {
         const v = selectedView();
@@ -820,7 +915,7 @@
       pts.delete(ev.pointerId);
       try { stage.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
       if (!pts.size) {
-        if (drag && drag.mode === 'title' && drag.moved) savePrefs();
+        if (drag && drag.moved) savePrefs();
         if (drag && drag.moved === false && ev.type === 'pointerup') togglePlay();
         drag = null;
       }
@@ -831,6 +926,7 @@
 
     stage.addEventListener('wheel', (ev) => {
       if (!(st.bg.photos || []).length) return;
+      if (curStep && curStep !== 1) return;
       ev.preventDefault();
       const v = selectedView();
       if (!v) return;
@@ -1121,6 +1217,7 @@
     $$('[data-eq]').forEach((b) => {
       b.addEventListener('click', () => {
         st.eq.style = b.dataset.eq;
+        st.eq.custom = true;
         syncEqUI();
         draw();
         savePrefs();
@@ -1130,10 +1227,31 @@
     if (size) {
       size.addEventListener('input', () => {
         st.eq.size = S.clamp((Number(size.value) || 100) / 100, 0.5, 1.8);
+        st.eq.custom = true;
         $('#sr-eqsize-val').textContent = String(Math.round(st.eq.size * 100));
         draw();
       });
       size.addEventListener('change', savePrefs);
+    }
+    const ex = $('#sr-eqx');
+    if (ex) {
+      ex.addEventListener('input', () => {
+        st.eq.x = S.clamp((Number(ex.value) || 0) / 100, 0, 1);
+        st.eq.custom = true;
+        $('#sr-eqx-val').textContent = String(Math.round(st.eq.x * 100));
+        draw();
+      });
+      ex.addEventListener('change', savePrefs);
+    }
+    const ey = $('#sr-eqy');
+    if (ey) {
+      ey.addEventListener('input', () => {
+        st.eq.y = S.clamp((Number(ey.value) || 0) / 100, 0.05, 0.95);
+        st.eq.custom = true;
+        $('#sr-eqy-val').textContent = String(Math.round(st.eq.y * 100));
+        draw();
+      });
+      ey.addEventListener('change', savePrefs);
     }
     $$('[data-fx]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -1156,6 +1274,68 @@
     if (size) size.value = String(Math.round((st.eq.size == null ? 1 : st.eq.size) * 100));
     const out = $('#sr-eqsize-val');
     if (out) out.textContent = String(Math.round((st.eq.size == null ? 1 : st.eq.size) * 100));
+    const ex = $('#sr-eqx');
+    const exv = Math.round((st.eq.x == null ? 0.5 : st.eq.x) * 100);
+    if (ex) ex.value = String(exv);
+    const exo = $('#sr-eqx-val');
+    if (exo) exo.textContent = String(exv);
+    const ey = $('#sr-eqy');
+    const eyv = Math.round((st.eq.y == null ? 0.7 : st.eq.y) * 100);
+    if (ey) ey.value = String(eyv);
+    const eyo = $('#sr-eqy-val');
+    if (eyo) eyo.textContent = String(eyv);
+  }
+
+  /* ============================================================
+     3 · 가사 글자 (색 · 크기 · 위치)
+     ============================================================ */
+  function bindLyricsDesign() {
+    $$('[data-lyrcolor]').forEach((b) => {
+      b.addEventListener('click', () => setLyricColor(b.dataset.lyrcolor));
+    });
+    const size = $('#sr-lysize');
+    if (size) {
+      size.addEventListener('input', () => {
+        st.lyrics.size = S.clamp(Number(size.value) || 70, 40, 160);
+        $('#sr-lysize-val').textContent = String(Math.round(st.lyrics.size));
+        draw();
+      });
+      size.addEventListener('change', savePrefs);
+    }
+    const up = $('#btn-lyr-up');
+    const down = $('#btn-lyr-down');
+    if (up) up.addEventListener('click', () => nudgeLyrics(-0.03));
+    if (down) down.addEventListener('click', () => nudgeLyrics(0.03));
+  }
+
+  function setLyricColor(c) {
+    const col = /^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c) : '#ffffff';
+    st.lyrics.koColor = col;
+    st.lyrics.enColor = '';
+    /* 흰 가사는 부르는 부분이 노랑으로 차오르게, 다른 색은 그 색 그대로 */
+    st.lyrics.karaokeColor = col.toLowerCase() === '#ffffff' ? '#ffe066' : col;
+    syncLyricsUI();
+    draw();
+    savePrefs();
+  }
+
+  function nudgeLyrics(d) {
+    st.lyrics.y = S.clamp((st.lyrics.y == null ? 0.83 : st.lyrics.y) + d, 0.08, 0.95);
+    syncLyricsUI();
+    draw();
+    savePrefs();
+  }
+
+  function syncLyricsUI() {
+    const col = String(st.lyrics.koColor || '#ffffff').toLowerCase();
+    $$('[data-lyrcolor]').forEach((b) => {
+      b.classList.toggle('is-on', String(b.dataset.lyrcolor).toLowerCase() === col);
+    });
+    const size = $('#sr-lysize');
+    const v = Math.round(st.lyrics.size || 70);
+    if (size) size.value = String(v);
+    const out = $('#sr-lysize-val');
+    if (out) out.textContent = String(v);
   }
 
   function syncFxUI() {
@@ -1294,6 +1474,7 @@
     renderSongs();
     syncSrtUI();
     syncEqUI();
+    syncLyricsUI();
     syncFxUI();
     updateTime();
     syncPlayUI();
@@ -1306,10 +1487,12 @@
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
-        v: 3,
+        v: 4,
         aspect: st.aspect,
         photoDur: st.bg.photoDur,
+        trans: st.bg.transition,
         tpl: st.title.tpl,
+        tplPos: st.title.tplPos,
         font: st.title.font,
         tsize: st.title.size,
         posY: st.title.posY,
@@ -1317,9 +1500,14 @@
         eqSize: st.eq.size,
         eqX: st.eq.x,
         eqY: st.eq.y,
+        eqCustom: !!st.eq.custom,
+        lyrColor: st.lyrics.koColor,
+        lyrSize: st.lyrics.size,
+        lyrY: st.lyrics.y,
         snow: !!st.fx.snow,
         sparkle: !!st.fx.sparkle,
         title: st.title.main,
+        sub: st.title.sub,
         artist: st.title.artist,
         lyrics: $('#inp-lyrics') ? $('#inp-lyrics').value : '',
         music: $('#inp-music') ? $('#inp-music').value : ''
@@ -1337,7 +1525,19 @@
     try { d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!d) return;
     if ([4, 8, 10].includes(Number(d.photoDur))) st.bg.photoDur = Number(d.photoDur);
+    if (['none', 'fade', 'slow'].includes(d.trans)) {
+      st.bg.transition = d.trans;
+      st.bg.fadeOn = d.trans !== 'none';
+      st.bg.fade = d.trans === 'slow' ? 1.4 : 0.7;
+    }
     if (TPL[d.tpl]) st.title.tpl = d.tpl;
+    if (d.tplPos && typeof d.tplPos === 'object') {
+      const map = {};
+      Object.keys(d.tplPos).forEach((k) => {
+        if (TPL[k] && typeof d.tplPos[k] === 'number') map[k] = S.clamp(d.tplPos[k], 0.05, 0.95);
+      });
+      st.title.tplPos = map;
+    }
     if (['dandi', 'notoSerif', 'pretendard'].includes(d.font)) st.title.font = d.font;
     if (typeof d.tsize === 'number') st.title.size = S.clamp(d.tsize, 56, 180);
     if (typeof d.posY === 'number') st.title.posY = S.clamp(d.posY, 0.05, 0.95);
@@ -1345,9 +1545,18 @@
     if (typeof d.eqSize === 'number') st.eq.size = S.clamp(d.eqSize, 0.5, 1.8);
     if (typeof d.eqX === 'number') st.eq.x = S.clamp(d.eqX, 0, 1);
     if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.1, 0.92);
+    st.eq.custom = !!d.eqCustom;
+    if (typeof d.lyrColor === 'string' && /^#[0-9a-f]{6}$/i.test(d.lyrColor)) {
+      st.lyrics.koColor = d.lyrColor;
+      st.lyrics.enColor = '';
+      st.lyrics.karaokeColor = d.lyrColor.toLowerCase() === '#ffffff' ? '#ffe066' : d.lyrColor;
+    }
+    if (typeof d.lyrSize === 'number') st.lyrics.size = S.clamp(d.lyrSize, 40, 160);
+    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.08, 0.95);
     st.fx.snow = !!d.snow;
     st.fx.sparkle = !!d.sparkle;
     if (typeof d.title === 'string') st.title.main = d.title;
+    if (typeof d.sub === 'string') st.title.sub = d.sub;
     if (typeof d.artist === 'string') st.title.artist = d.artist;
     const ly = $('#inp-lyrics');
     if (ly && typeof d.lyrics === 'string') ly.value = d.lyrics;
@@ -1368,19 +1577,39 @@
     if (cancel) cancel.addEventListener('click', () => {
       if (exporting) exporting.cancelled = true;
     });
+    const share = $('#sv-share');
+    if (share) share.addEventListener('click', shareVideo);
+    const home = $('#sv-home');
+    if (home) home.addEventListener('click', startOver);
   }
 
+  /* 5단계에 들어오면 파일 이름만 장비하고는 — 저장은 사용자가 누를 때만 시작 */
   function prepareSave() {
     const name = $('#sv-filename');
     if (name) name.textContent = exportFileName('mp4');
-    if (!st.tracks.length) return;
     if (exporting) return;
-    if (savedOnce) {
-      $('#sv-done').hidden = false;
-      $('#sv-save').hidden = true;
-      return;
+    if (savedOnce && lastOut) { showDone(lastOut); return; }
+    const done = $('#sv-done');
+    if (done) done.hidden = true;
+    const prog = $('#sv-prog');
+    if (prog) prog.hidden = true;
+    const save = $('#sv-save');
+    if (save) save.hidden = !st.tracks.length;
+  }
+
+  function showDone(out) {
+    const done = $('#sv-done');
+    if (done) done.hidden = false;
+    const prog = $('#sv-prog');
+    if (prog) prog.hidden = true;
+    const save = $('#sv-save');
+    if (save) save.hidden = true;
+    const file = $('#sv-done-file');
+    if (file) {
+      const name = (out && out.filename) || exportFileName('mp4');
+      const mb = out && out.blob ? (out.blob.size / 1048576).toFixed(1) : '0';
+      file.textContent = `${name} (${mb}MB)`;
     }
-    startSave();
   }
 
   function startSave() {
@@ -1397,6 +1626,7 @@
     $('#sv-done').hidden = true;
     $('#sv-save').hidden = true;
     $('#sv-prog').hidden = false;
+    setProg(1, '시작하는 중…');
     exporting = { mode: 'fast', cancelled: false };
     exportVideo().catch((e) => {
       console.error('[musicroom] export', e);
@@ -1549,15 +1779,20 @@
     });
 
     const rendered = await octx.startRendering();
-    const ch0 = rendered.getChannelData(0);
-    const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : null;
-    const mono = new Float32Array(rendered.length);
-    for (let i = 0; i < mono.length; i++) mono[i] = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
-    return { buffer: rendered, mono, sampleRate: rendered.sampleRate };
+    return { buffer: rendered, sampleRate: rendered.sampleRate };
   }
 
-  /** 섞은 소리의 스펙트럼을 미리 계산해 막대가 실제 재생처럼 움직이게 */
-  function buildSpectrum(mono, sampleRate) {
+  /** 섞은 소리의 스펙트럼을 미리 계산해 막대가 실제 재생처럼 움직이게.
+      긴 노래에서 메모리를 아끼려고 모노 복사본을 만들지 않고 원본에서 바로 읽는다. */
+  function buildSpectrum(buffer, sampleRate) {
+    const ch0 = buffer.getChannelData(0);
+    const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+    const len = buffer.length;
+    const at = (i) => {
+      if (i < 0 || i >= len) return 0;
+      const v = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+      return v || 0;
+    };
     const N = 2048, HALF = N / 2, BITS = 11;
     const re = new Float32Array(N), im = new Float32Array(N);
     const win = new Float32Array(N);
@@ -1584,7 +1819,7 @@
         last = t;
         const start = Math.round(t * sampleRate) - (N >> 1);
         for (let i = 0; i < N; i++) {
-          const s = mono[start + i] || 0;
+          const s = at(start + i);
           const j = rev[i];
           re[j] = s * win[i];
           im[j] = 0;
@@ -1610,7 +1845,7 @@
           freq[k] = k === 0 ? v : freq[k] * SM + v * (1 - SM);
         }
         for (let i = 0; i < N; i++) {
-          const s = mono[start + i] || 0;
+          const s = at(start + i);
           const v = Math.round(128 + s * 127);
           wave[i] = v < 0 ? 0 : v > 255 ? 255 : v;
         }
@@ -1667,7 +1902,7 @@
     const OH = Math.max(2, Math.round(H * outScale / 2) * 2);
     const range = { from: 0, to: S.tl.total };
     const duration = Math.max(0.1, range.to - range.from);
-    const bitrate = OW * OH > 1000000 ? 6000000 : 4500000;
+    const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
 
     setProg(2, '음악을 담을 준비 중…');
     let mix = null;
@@ -1710,7 +1945,7 @@
     }
     const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
 
-    const spec = mix ? buildSpectrum(mix.mono, mix.sampleRate) : null;
+    const spec = mix ? buildSpectrum(mix.buffer, mix.sampleRate) : null;
     let frameTime = 0;
     S.engine.levelOverride = () => (spec ? spec.at(frameTime) : null);
 
@@ -1914,16 +2149,75 @@
   function finishExport(out) {
     exporting = null;
     savedOnce = true;
+    lastOut = out;
     setProg(100, '완료');
-    showProgress(false);
-    $('#sv-save').hidden = true;
-    $('#sv-done').hidden = false;
+    showDone(out);
     const mb = (out.blob.size / 1048576).toFixed(1);
-    const file = $('#sv-done-file');
-    if (file) file.textContent = `${out.filename} (${mb}MB)`;
     S.download(out.blob, out.filename);
     try { draw(); } catch (e) { /* ignore */ }
     toast(`영상 저장 완료! (${mb}MB)`, 'ok');
+  }
+
+  /* 공유하기 — 프레임공방과 같은 방식(파일 공유), 안 되면 안내 */
+  async function shareVideo() {
+    if (!lastOut || !lastOut.blob) {
+      toast('먼저 영상을 저장해 주세요.', 'err');
+      return;
+    }
+    const filename = lastOut.filename || exportFileName('mp4');
+    const file = new File([lastOut.blob], filename, { type: lastOut.blob.type || 'video/mp4' });
+    if (navigator.share) {
+      try {
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: '뮤직공방' });
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+    toast('공유가 안 열려요. 저장된 영상을 카톡에서 골라 보내 주세요.', 'err');
+  }
+
+  /* 처음으로 — 사진·음악·글자를 모두 지우고 첫 화면으로 */
+  function startOver() {
+    if (exporting) { toast('저장하는 중이에요. 끝나면 눌러 주세요.', 'err'); return; }
+    if (playing) stopPlay();
+    (st.bg.photos || []).forEach((id) => {
+      const rec = S.images.get(id);
+      if (rec) {
+        try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
+        try { S.Renderer.forgetImage(id); } catch (e) { /* ignore */ }
+        S.images.delete(id);
+      }
+    });
+    selPhotoId = null;
+    lyr.cues = [];
+    lyr.name = '';
+    lyr.targetId = null;
+    lastOut = null;
+    savedOnce = false;
+    applyDefaults();
+    S.recalc();
+    st.time = 0;
+    ['#inp-title', '#inp-sub', '#inp-artist', '#inp-lyrics', '#inp-music'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.value = '';
+    });
+    const box = $('#sr-cues');
+    if (box) box.hidden = true;
+    const list = $('#cue-list');
+    if (list) list.innerHTML = '';
+    try {
+      localStorage.removeItem(PREFS_KEY);
+      localStorage.removeItem(ASPECT_KEY);
+    } catch (e) { /* ignore */ }
+    S.Renderer.resize();
+    refreshAll();
+    openStep(1);
+    fitStage();
+    draw();
+    toast('처음으로 돌아왔어요.', 'ok');
   }
 
   function finishCancel() {

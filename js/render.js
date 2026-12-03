@@ -713,7 +713,7 @@
     const st = S.state, ti = st.title;
     /* 뮤직공방의 글자 템플릿 3종 (감성 세리프 · 플리 크레딧 · 투톤 팝) */
     if (ti.tpl === 'serif' || ti.tpl === 'credits' || ti.tpl === 'pop') {
-      drawTitleTpl(t, act, ti.tpl);
+      drawTitleTpl(t, act);
       return;
     }
     const k = K();
@@ -843,10 +843,17 @@
      - credits 플리 크레딧 : 위쪽 반투명 바에 「제목 - 가수」 + 왼쪽 아래 크레딧 (이미지 3·4)
      - pop     투톤 팝     : 굵은 외곽선 흰 제목 + 노란 가수 (이미지 1)
      ------------------------------------------------------------ */
-  function titleBits(ti) {
+  function titleBits(ti, act) {
     const raw = String(ti.main == null ? '' : ti.main);
+    let lines = raw.split('\n').map((s) => s.trim()).filter(Boolean);
+    /* 비워 두면 지금 곡 이름을 제목으로 쓴다 (기본 제목처럼) */
+    if (!lines.length && ti.tpl !== 'credits') {
+      const tt = R.titleText(act);
+      if (!tt.auto) lines = String(tt.text || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      else if (tt.text && tt.text !== 'PLAYLIST') lines = [String(tt.text)];
+    }
     return {
-      lines: raw.split('\n').map((s) => s.trim()).filter(Boolean),
+      lines,
       artist: String(ti.artist || '').trim(),
       sub: String(ti.sub || '').trim()
     };
@@ -875,7 +882,7 @@
     const font = S.FONTS[ti.font] || S.FONTS.dandi;
     const size = Math.max(10, (ti.size || 96) * k);
     const color = ti.color || '#ffffff';
-    const bits = titleBits(ti);
+    const bits = titleBits(ti, act);
     const posY = S.clamp(ti.posY == null ? 0.46 : ti.posY, 0.03, 0.97);
     let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
     const grow = (cx, w, top, bot) => {
@@ -894,13 +901,14 @@
         const name = bits.lines.join(' ');
         const label = name && bits.artist ? name + '   -   ' + bits.artist
           : (name || bits.artist);
+        const barW = W * 0.9;
+        const x0 = W * 0.05;
+        const cy = H * posY;
+        let barH = 0;
         if (label) {
           const fs0 = size * 0.58;
-          const barW = W * 0.9;
           const m = fitText(label, fs0, ti.font, font.weight || 400, 0.02, barW * 0.94);
-          const barH = Math.max(fs0 * 1.95, 36);
-          const cy = H * posY;
-          const x0 = W * 0.05;
+          barH = Math.max(fs0 * 1.95, 36);
           ctx.save();
           ctx.shadowColor = 'rgba(0,0,0,.28)';
           ctx.shadowBlur = barH * 0.35;
@@ -921,6 +929,30 @@
           ctx.globalAlpha = 1;
           bx0 = x0; bx1 = x0 + barW;
           by0 = cy - barH / 2; by1 = cy + barH / 2;
+        }
+        /* 작사·작곡 — 바 아래에 순서대로 */
+        const cr = (ti.credits || []).map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3);
+        if (cr.length) {
+          const cs = Math.max(10, size * 0.26);
+          const lh = cs * 1.6;
+          const top = cy + (barH ? barH / 2 : 0) + lh * 0.6;
+          ctx.textAlign = 'left';
+          ctx.shadowColor = 'rgba(0,0,0,.55)';
+          ctx.shadowBlur = cs * 0.5;
+          cr.forEach((line, i) => {
+            const m = fitText(line, cs, ti.font, Math.min(400, font.weight || 400), 0.02, barW * 0.9);
+            setFont(m.fs, ti.font, Math.min(400, font.weight || 400));
+            try { ctx.letterSpacing = `${Math.round(m.fs * 0.02)}px`; } catch (e) { /* ignore */ }
+            ctx.globalAlpha = 0.92;
+            ctx.fillStyle = color;
+            ctx.fillText(line, x0 + W * 0.022, top + lh * i);
+            grow(x0 + W * 0.022 + m.w / 2, m.w, top + lh * i - m.fs * 0.72, top + lh * i + m.fs * 0.72);
+          });
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1;
+          by1 = Math.max(by1, top + lh * (cr.length - 1) + cs * 0.8);
+          bx0 = Math.min(bx0 === Infinity ? x0 : bx0, x0);
+          bx1 = Math.max(bx1 === -Infinity ? x0 + barW : bx1, x0 + barW);
         }
       } else if (tpl === 'pop') {
         /* ---------- 투톤 팝 ---------- */
@@ -1011,6 +1043,8 @@
     const st = S.state;
     const k = K();
     const ti = st.title;
+    /* 뮤직공방은 템플릿 안에서 크레딧을 그린다 — 화면 아래 왼쪽 크레딧은 끔 */
+    if (ti.showCredits === false) return;
     const font = S.FONTS[ti.font] || S.FONTS.montserrat;
     const size = 30 * (st.aspect === '9:16' ? 0.98 : 1) * (ti.creditsScale || 1) * k;
     const lines = (st.title.credits || []).map((s) => String(s || '').trim()).filter(Boolean);
