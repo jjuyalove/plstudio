@@ -174,14 +174,20 @@
   /* ============================================================
      화면 크기 · 테마
      ============================================================ */
+  /* 영상 밖 좌·우 버튼이 들어갈 자리 (CSS .sr-rail-l 58 + .sr-rail-r 48 + 간격 6+6) */
+  const SIDE_RAIL_W = 118;
+
   function sizeShell() {
-    const stage = $('#sr-stage');
+    const preview = $('#sr-preview');
     const shell = $('#sr-shell');
-    if (!stage || !shell) return;
+    if (!preview || !shell) return;
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
-    const r = stage.getBoundingClientRect();
-    const aw = Math.max(120, r.width - 4);
-    const ah = Math.max(90, r.height - 4);
+    const cs = getComputedStyle(preview);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const rail = isMax ? 0 : SIDE_RAIL_W;
+    const aw = Math.max(120, preview.clientWidth - padX - rail - 4);
+    const ah = Math.max(90, preview.clientHeight - padY - 4);
     const ar = A.w / A.h;
     let w = aw, h = w / ar;
     if (h > ah) { h = ah; w = h * ar; }
@@ -238,24 +244,55 @@
   }
 
   function bindPanel() {
-    const close = $('#sr-panel-close');
-    if (close) close.addEventListener('click', () => closePanel());
+    const panel = $('#sr-panel');
     const bar = $('.sr-panel-bar');
-    if (bar) {
-      let startY = 0;
-      let tracking = false;
-      bar.addEventListener('pointerdown', (e) => {
-        if (e.target && e.target.closest('button')) return;
-        startY = e.clientY;
-        tracking = true;
-      });
-      bar.addEventListener('pointerup', (e) => {
-        if (!tracking) return;
-        tracking = false;
-        if (e.clientY - startY > 24 || Math.abs(e.clientY - startY) < 6) closePanel();
-      });
-      bar.addEventListener('pointercancel', () => { tracking = false; });
-    }
+    if (!panel || !bar) return;
+    let startY = 0;
+    let lastY = 0;
+    let tracking = false;
+    let dragging = false;
+
+    const reset = () => {
+      tracking = false;
+      dragging = false;
+      panel.classList.remove('is-dragging');
+      panel.style.transform = '';
+      bar.classList.remove('is-grabbing');
+    };
+
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest('button, a, input, textarea, select')) return;
+      if (e.pointerType === 'mouse' && e.button > 0) return;
+      startY = lastY = e.clientY;
+      tracking = true;
+      dragging = false;
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      bar.classList.add('is-grabbing');
+    });
+
+    bar.addEventListener('pointermove', (e) => {
+      if (!tracking) return;
+      lastY = e.clientY;
+      const dy = e.clientY - startY;
+      if (dy > 6 && !dragging) {
+        dragging = true;
+        panel.classList.add('is-dragging');
+      }
+      if (dragging) panel.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+    });
+
+    const endDrag = (e) => {
+      if (!tracking) return;
+      const y = (e && typeof e.clientY === 'number') ? e.clientY : lastY;
+      const dy = Math.max(0, y - startY);
+      const wasDrag = dragging;
+      reset();
+      /* 꾹 누른 채로 끌어 내리면 접히고, 톡 누르면 접힌다 */
+      if (!wasDrag || dy > 60) closePanel();
+    };
+
+    bar.addEventListener('pointerup', endDrag);
+    bar.addEventListener('pointercancel', reset);
   }
 
   function openStep(n, noPush) {
@@ -400,7 +437,7 @@
       b.addEventListener('click', () => setTransition(b.dataset.trans));
     });
 
-    /* 채움 / 끼움 (VLLO 처럼 미리보기 위 버튼) */
+    /* 채움 / 끼움 (VLLO 처럼 영상 왼쪽 버튼) */
     const fitBtn = $('#btn-fit');
     if (fitBtn) fitBtn.addEventListener('click', () => {
       const v = selectedView();
@@ -409,17 +446,6 @@
       syncPhotoViewUI();
       draw();
     });
-
-    /* 확대 — 슬라이더와 −/＋ 버튼 */
-    const zoom = $('#sr-zoom');
-    if (zoom) {
-      zoom.addEventListener('input', () => setZoom(zoom.value));
-      zoom.addEventListener('change', () => savePrefs());
-    }
-    const zo = $('#btn-zoom-out');
-    const zi = $('#btn-zoom-in');
-    if (zo) zo.addEventListener('click', () => nudgeZoom(-10));
-    if (zi) zi.addEventListener('click', () => nudgeZoom(10));
 
     const next = $('#btn-step1-next');
     if (next) next.addEventListener('click', () => openStep(2));
@@ -465,20 +491,6 @@
     }
     syncPhotoUI();
     draw();
-  }
-
-  function setZoom(pct) {
-    const v = selectedView();
-    if (!v) return;
-    v.scale = S.clamp((Number(pct) || 100) / 100, 0.5, 3);
-    syncPhotoViewUI();
-    draw();
-  }
-
-  function nudgeZoom(d) {
-    const v = selectedView();
-    if (!v) return;
-    setZoom(Math.round((v.scale + d / 100) * 100));
   }
 
   /** 채움/끼움에서 사진이 틀을 벗어나지 않는 최대 이동값(화면 비율) */
@@ -636,7 +648,7 @@
     $$('[data-trans]').forEach((b) => b.classList.toggle('is-on', b.dataset.trans === v));
   }
 
-  /** 채움/끼움 버튼과 확대 슬라이더를 지금 만지는 사진 값으로 */
+  /** 채움/끼움 버튼을 지금 만지는 사진 값으로 */
   function syncPhotoViewUI() {
     const v = selectedView();
     const contain = !!(v && v.fit === 'contain');
@@ -651,16 +663,6 @@
       if (txt) txt.textContent = contain ? '끼움' : '채움';
       fitBtn.setAttribute('aria-label', contain ? '사진 끼움 · 눌러서 채움' : '사진 채움 · 눌러서 끼움');
     }
-    const pct = Math.round((v ? v.scale : 1) * 100);
-    const zoom = $('#sr-zoom');
-    if (zoom) {
-      zoom.disabled = !v;
-      zoom.value = String(pct);
-    }
-    const out = $('#sr-zoom-val');
-    if (out) out.textContent = pct + '%';
-    const row = $('#sr-zoom-row');
-    if (row) row.hidden = !(st.bg.photos || []).length;
   }
 
   /* ============================================================

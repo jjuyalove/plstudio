@@ -143,6 +143,8 @@ input[type=range]{accent-color:var(--primary)}
   justify-content:center;
   touch-action:none;
 }
+/* 영상(캔버스) 상자 — 좌·우 버튼은 이 상자 바깥에 붙는다 */
+.sr-frame-box{position:relative;display:flex;align-items:center;justify-content:center}
 .sr-shell{
   position:relative;
   background:var(--stage);
@@ -157,33 +159,38 @@ input[type=range]{accent-color:var(--primary)}
   pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
 }
 
-.sr-stage-play{
-  position:absolute;right:8px;bottom:8px;
-  width:36px;height:36px;border-radius:50%;
-  border:1px solid rgba(255,255,255,.28);
-  background:rgba(12,20,29,.55);
-  color:#fff;font-size:13px;line-height:1;
-  display:grid;place-items:center;
-  backdrop-filter:blur(4px);
+.sr-rail{
+  position:absolute;bottom:0;z-index:4;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;
 }
+.sr-rail-l{right:100%;margin-right:6px;width:58px}
+.sr-rail-r{left:100%;margin-left:6px;width:48px}
+
+.sr-stage-play{
+  position:static;
+  width:36px;height:36px;border-radius:50%;
+  border:1px solid var(--line);
+  background:var(--panel);
+  color:var(--primary-ink);
+  font-size:13px;line-height:1;
+  display:grid;place-items:center;
+  box-shadow:var(--shadow);
+}
+.sr-stage-play:active{background:var(--primary-soft)}
 .sr-time{
-  position:absolute;right:46px;bottom:8px;
-  height:26px;padding:0 8px;border-radius:13px;
+  position:static;
+  height:26px;padding:0 7px;border-radius:13px;
   display:flex;align-items:center;gap:4px;
-  background:rgba(12,20,29,.55);
-  border:1px solid rgba(255,255,255,.18);
-  color:#fff;font-size:12px;font-variant-numeric:tabular-nums;
-  backdrop-filter:blur(4px);
+  background:var(--panel);
+  border:1px solid var(--line);
+  color:var(--primary-ink);font-size:12px;font-variant-numeric:tabular-nums;
+  box-shadow:var(--shadow);
 }
 .sr-time b{font-weight:700}
 .sr-time i{font-style:normal;opacity:.5}
 /* 좁은 미리보기에서 오른쪽 버튼과 겹치지 않게 지금 시간만 보여 준다 */
 .sr-time #sr-total,.sr-time #sr-total-wrap{display:none}
 
-.sr-corner{
-  position:absolute;left:8px;bottom:8px;z-index:3;
-  display:flex;align-items:center;gap:6px;
-}
 .sr-expand{
   position:static;
   width:34px;height:34px;border-radius:10px;
@@ -195,15 +202,16 @@ input[type=range]{accent-color:var(--primary)}
   backdrop-filter:blur(4px);
 }
 
-/* 사진 채움/끼움 — 미리보기 왼쪽 아래 구석(제목·글자가 가려지지 않게) */
+/* 사진 채움/끼움 — 영상 왼쪽 바깥 */
 .sr-fit{
   position:static;
-  height:34px;padding:0 10px;border-radius:10px;
+  height:34px;padding:0 7px;border-radius:10px;
   border:1px solid var(--line);
   background:var(--panel);
   color:var(--primary-ink);
   font-size:12px;font-weight:800;line-height:1;
-  display:flex;align-items:center;gap:4px;
+  display:flex;align-items:center;gap:3px;
+  white-space:nowrap;
   backdrop-filter:blur(4px);
 }
 .sr-fit span{font-size:13px;line-height:1}
@@ -211,7 +219,7 @@ input[type=range]{accent-color:var(--primary)}
 .sr-fit:active{background:var(--primary-soft)}
 .sr-app.is-max .sr-fit{background:rgba(12,20,29,.6);color:#fff;border-color:rgba(255,255,255,.3)}
 
-/* 크게 보기 */
+/* 크게 보기 — 영상이 화면을 꽉 채우면 버튼은 그 위에 옅게 */
 .sr-app.is-max .sr-head,
 .sr-app.is-max .sr-panel,
 .sr-app.is-max .sr-steps{display:none}
@@ -219,7 +227,11 @@ input[type=range]{accent-color:var(--primary)}
 .sr-app.is-max .sr-preview{padding:0}
 .sr-app.is-max .sr-shell{border-radius:0;border:0;box-shadow:none}
 .sr-app.is-max .sr-shell::after{display:none}
+.sr-app.is-max .sr-rail-l{position:fixed;right:auto;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto}
+.sr-app.is-max .sr-rail-r{position:fixed;left:auto;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto}
 .sr-app.is-max .sr-expand{background:rgba(12,20,29,.6);color:#fff;border-color:rgba(255,255,255,.3)}
+.sr-app.is-max .sr-stage-play{background:rgba(12,20,29,.6);color:#fff;border-color:rgba(255,255,255,.3);box-shadow:none}
+.sr-app.is-max .sr-time{background:rgba(12,20,29,.6);color:#fff;border-color:rgba(255,255,255,.18);box-shadow:none}
 
 /* ---------------- 아래 단계 패널 ---------------- */
 .sr-panel{
@@ -233,30 +245,36 @@ input[type=range]{accent-color:var(--primary)}
   box-shadow:0 -8px 26px rgba(43,70,94,.14);
   position:relative;
   z-index:5;
+  transition:transform .2s cubic-bezier(.2,.8,.3,1);
 }
+.sr-panel.is-dragging{transition:none}
 .sr-panel-bar{
   position:relative;
   flex:0 0 auto;
   display:flex;
   align-items:center;
   gap:8px;
-  padding:10px 12px 4px;
+  padding:12px 12px 4px;
+  touch-action:none;
+  cursor:grab;
+  -webkit-user-select:none;user-select:none;
 }
+.sr-panel-bar.is-grabbing{cursor:grabbing}
 .sr-grip{
-  position:absolute;left:50%;top:5px;transform:translateX(-50%);
-  width:38px;height:4px;border-radius:2px;background:var(--line);
+  position:absolute;left:50%;top:4px;transform:translateX(-50%);
+  width:44px;height:5px;border-radius:3px;background:var(--line-2);
+}
+/* 손가락이 닿기 쉽게 막대 둘레에 넓은 빈 곳을 둔다 */
+.sr-grip::before{
+  content:"";position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  width:88px;height:26px;border-radius:13px;
 }
 .sr-panel-bar h2{
   margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;
   color:var(--primary-ink);
   flex:1 1 auto;
 }
-.sr-panel-x{
-  width:34px;height:34px;border-radius:10px;border:1px solid var(--line);
-  background:#fff;color:var(--muted);font-size:14px;
-  display:grid;place-items:center;
-}
-[data-theme="dark"] .sr-panel-x{background:#22303F}
 .sr-panel-body{
   flex:1 1 auto;
   min-height:0;
@@ -339,10 +357,11 @@ input[type=range]{accent-color:var(--primary)}
 
 /* 사진 목록 */
 .sr-frames{
-  display:flex;gap:8px;margin-top:8px;
+  display:flex;gap:8px;margin-top:0;
   overflow-x:auto;padding-bottom:2px;
   -webkit-overflow-scrolling:touch;
 }
+.sr-frames:empty{display:none}
 .sr-frame{
   position:relative;flex:0 0 68px;width:68px;height:52px;
   border-radius:9px;overflow:hidden;border:1px solid var(--line);
@@ -379,19 +398,18 @@ input[type=range]{accent-color:var(--primary)}
 .sr-frame.is-on{border-color:var(--primary);box-shadow:inset 0 0 0 2px var(--primary)}
 .sr-frame.is-on .n{background:var(--primary)}
 
-/* 사진 확대 슬라이더 */
-.sr-zoom-row{display:flex;align-items:center;gap:6px;margin-top:8px}
-.sr-zoom-row .sr-label-inline{min-width:28px}
-.sr-zoom-b{
-  flex:0 0 32px;width:32px;height:32px;border-radius:9px;
-  border:1px solid var(--line);background:#fff;color:var(--primary-ink);
-  font-size:17px;font-weight:800;line-height:1;
-  display:grid;place-items:center;
-}
-[data-theme="dark"] .sr-zoom-b{background:#22303F}
-.sr-zoom-b:active{background:var(--primary-soft)}
-.sr-zoom-row .sr-range{flex:1 1 auto;min-width:60px}
-.sr-zoom-val{flex:0 0 40px;text-align:right;font-size:12px;font-weight:700;color:var(--primary-ink);font-variant-numeric:tabular-nums}
+/* 사진 확대 슬라이더 자리 — 지운 자리에 지속·전환을 붙여 놓는다 */
+.sr-compact{margin-top:8px;display:flex;flex-direction:column;gap:5px}
+.sr-compact .sr-inline-row{margin-top:0}
+.sr-compact .sr-label-inline{min-width:48px;font-size:12px}
+.sr-compact .sr-chip{min-height:32px;padding:0 11px}
+
+/* 1. 사진선택 순서 — 사진 / 비율 / 지속·전환 / 다음 */
+#step-1 .sr-ratio{margin-top:10px}
+#step-1 #btn-photo{margin-top:0}
+#step-1 .sr-frames:not(:empty){margin-top:0;margin-bottom:2px}
+#step-1 .sr-frames:not(:empty) + #btn-photo{display:none}
+#step-1 #btn-step1-next{margin-top:10px}
 
 /* 칩 */
 .sr-chips{display:flex;gap:6px;flex-wrap:wrap}
