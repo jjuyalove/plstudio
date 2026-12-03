@@ -30,7 +30,7 @@
   /* 글자 템플릿 3종 — 자리와 이퀄 기본 배치 */
   const TPL = {
     serif: { name: '감성 세리프', posY: 0.46, eqY: 0.70, eqX: 0.5, eqSize: 1 },
-    credits: { name: '플리 크레딧', posY: 0.10, eqY: 0.87, eqX: 0.85, eqSize: 0.62 },
+    credits: { name: '플리 크레딧', posY: 0.10, eqY: 0.87, eqX: 0.74, eqSize: 0.62 },
     pop: { name: '투톤 팝', posY: 0.42, eqY: 0.66, eqX: 0.5, eqSize: 1 }
   };
 
@@ -65,7 +65,6 @@
   function init() {
     try {
     applyDefaults();
-    try { document.documentElement.dataset.db = localStorage.getItem('sr.db') || ''; } catch (e) { /* ignore */ }
     applyTheme(readTheme());
     S.engine = new S.AudioEngine();
     S.Renderer.init($('#sr-canvas'));
@@ -157,7 +156,6 @@
 
   function draw() { S.Renderer.draw(st.time || 0); }
 
-  function dbg(x) { try { localStorage.setItem('sr.db', String(x)); } catch (e) { /* ignore */ } }
 
   function toast(msg, kind) { S.toast(msg, kind); }
 
@@ -1423,21 +1421,18 @@
     const duration = Math.max(0.1, range.to - range.from);
     const bitrate = OW * OH > 1000000 ? 6000000 : 4500000;
 
-    setProg(2, '음악을 담을 준비 중…'); dbg('begin');
+    setProg(2, '음악을 담을 준비 중…');
     let mix = null;
     try { mix = await renderMixOffline(range); }
     catch (e) { console.warn('[musicroom export] offline mix failed', e); mix = null; }
-    dbg('mix ' + (mix ? mix.buffer.length : 'none'));
     if (!exporting || exporting.cancelled) return null;
 
     const needAudio = st.tracks.some((t) => t.buffer);
     let acodec = null;
     if (mix) acodec = await pickAudioCodec(mix.sampleRate, mix.buffer.numberOfChannels);
-    dbg('acodec ' + (acodec ? acodec.mux : 'none'));
     if (needAudio && (!mix || !acodec)) throw new Error('오디오 인코더를 쓸 수 없어요');
 
     const codec = await pickVideoCodec(OW, OH, bitrate);
-    dbg('vcodec ' + codec);
     if (!codec) throw new Error('영상 인코더를 쓸 수 없어요');
     if (!exporting || exporting.cancelled) return null;
 
@@ -1467,14 +1462,11 @@
     }
     const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
 
-    dbg('muxer');
     const spec = mix ? buildSpectrum(mix.mono, mix.sampleRate) : null;
-    dbg('spectrum');
     let frameTime = 0;
     S.engine.levelOverride = () => (spec ? spec.at(frameTime) : null);
 
     S.Renderer.setFullRes(true);
-    dbg('fullres');
     const cv = S.Renderer.getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
 
@@ -1488,7 +1480,6 @@
         if (!exporting || exporting.cancelled || encErr) break;
 
         frameTime = i / FPS;
-        if (i % 5 === 0) dbg('frame ' + i);
         S.Renderer.draw(range.from + frameTime);
         let src = cv;
         if (fitCtx) {
@@ -1509,9 +1500,7 @@
       }
       if (!exporting || exporting.cancelled) return null;
       if (encErr) throw encErr;
-      dbg('vflush');
       await videoEncoder.flush();
-      dbg('vdone');
     } finally {
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
@@ -1521,7 +1510,6 @@
     }
 
     if (acodec && mix) {
-      dbg('audio');
       setProg(88, '음악을 담는 중…');
       let aErr = null;
       const audioEncoder = new AudioEncoder({
