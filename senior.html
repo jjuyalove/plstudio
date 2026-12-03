@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="senior.css?v=20261204d" />
+<link rel="stylesheet" href="senior.css?v=20261204e" />
 </head>
 <body>
 
@@ -76,8 +76,10 @@
           <canvas id="sr-canvas" width="1920" height="1080"></canvas>
           <button class="sr-stage-play" id="btn-play" type="button" aria-label="재생" aria-pressed="false"><span id="btn-play-ico">▶</span></button>
           <div class="sr-time"><b id="sr-cur">0:00</b><i>/</i><span id="sr-total">0:00</span></div>
-          <button class="sr-expand" id="btn-expand" type="button" aria-label="크게 보기" aria-pressed="false">⛶</button>
-          <button class="sr-fit" id="btn-fit" type="button" aria-label="사진 채움 · 눌러서 끼움" hidden><span id="btn-fit-ico">▣</span><b id="btn-fit-txt">채움</b></button>
+          <div class="sr-corner">
+            <button class="sr-fit" id="btn-fit" type="button" aria-label="사진 채움 · 눌러서 끼움" hidden><span id="btn-fit-ico">▣</span><b id="btn-fit-txt">채움</b></button>
+            <button class="sr-expand" id="btn-expand" type="button" aria-label="크게 보기" aria-pressed="false">⛶</button>
+          </div>
         </div>
       </div>
     </section>
@@ -330,11 +332,11 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261204d"></script>
-<script src="js/lyrics.js?v=20261204d"></script>
-<script src="js/audio.js?v=20261204d"></script>
-<script src="js/render.js?v=20261204d"></script>
-<script src="js/ai-srt.js?v=20261204d"></script>
-<script src="js/senior-app.js?v=20261204d"></script>
+<script src="js/core.js?v=20261204e"></script>
+<script src="js/lyrics.js?v=20261204e"></script>
+<script src="js/audio.js?v=20261204e"></script>
+<script src="js/render.js?v=20261204e"></script>
+<script src="js/ai-srt.js?v=20261204e"></script>
+<script src="js/senior-app.js?v=20261204e"></script>
 </body>
 </html>
