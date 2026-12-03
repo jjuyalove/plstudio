@@ -189,9 +189,9 @@ input[type=range]{accent-color:var(--primary)}
   backdrop-filter:blur(4px);
 }
 
-/* 사진 채움/끼움 — 미리보기 위 ⛶ 옆 */
+/* 사진 채움/끼움 — 미리보기 왼쪽 아래 구석(제목·글자가 가려지지 않게) */
 .sr-fit{
-  position:absolute;right:48px;top:8px;z-index:3;
+  position:absolute;left:8px;bottom:8px;z-index:3;
   height:34px;padding:0 10px;border-radius:10px;
   border:1px solid var(--line);
   background:var(--panel);
