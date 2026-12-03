@@ -856,7 +856,7 @@
         const label = name && bits.artist ? name + '   -   ' + bits.artist
           : (name || bits.artist);
         if (label) {
-          const fs0 = size * 0.52;
+          const fs0 = size * 0.58;
           const barW = W * 0.9;
           const m = fitText(label, fs0, ti.font, font.weight || 400, 0.02, barW * 0.94);
           const barH = Math.max(fs0 * 1.95, 36);
@@ -865,7 +865,7 @@
           ctx.save();
           ctx.shadowColor = 'rgba(0,0,0,.28)';
           ctx.shadowBlur = barH * 0.35;
-          ctx.fillStyle = 'rgba(14,26,40,.30)';
+          ctx.fillStyle = 'rgba(255,255,255,.20)';
           ctx.beginPath();
           rr(x0, cy - barH / 2, barW, barH, barH * 0.16);
           ctx.fill();

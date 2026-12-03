@@ -836,7 +836,10 @@
     if (!box) return;
     const show = box.hidden;
     box.hidden = !show;
-    if (show) buildCueRows();
+    if (show) {
+      buildCueRows();
+      setTimeout(() => { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } }, 30);
+    }
   }
 
   function buildCueRows() {
