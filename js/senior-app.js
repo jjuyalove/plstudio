@@ -63,7 +63,6 @@
   document.addEventListener('DOMContentLoaded', init);
 
   function init() {
-    window.__srInitError = null;
     try {
     applyDefaults();
     applyTheme(readTheme());
@@ -97,7 +96,6 @@
     fitStage();
     draw();
     } catch (e) {
-      window.__srInitError = String((e && e.stack) || e);
       console.error('[musicroom] init', e);
       try { openStep(1); fitStage(); draw(); } catch (e2) { console.error('[musicroom] init2', e2); }
     }
@@ -785,7 +783,8 @@
     if (!ta) return;
     let saved = '';
     try { saved = localStorage.getItem(PROMPT_KEY) || ''; } catch (e) { /* ignore */ }
-    ta.value = saved || (S.AISrt && S.AISrt.PROMPT_SENIOR ? S.AISrt.PROMPT_SENIOR.join('\n') : '');
+    const base = S.AISrt && S.AISrt.PROMPT_SENIOR;
+    ta.value = saved || (Array.isArray(base) ? base.join('\n') : (base || ''));
   }
 
   function bindAiModal() {
