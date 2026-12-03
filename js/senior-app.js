@@ -16,6 +16,7 @@
 
   const PROMPT_KEY = 'pls.musicroom.prompt.v2';
   const PREFS_KEY = 'pls.musicroom.prefs.v3';
+  const ASPECT_KEY = 'pls.musicroom.aspect.v1';
   const THEME_KEY = 'pls.musicroom.theme.v2';
 
   const FPS = 30;
@@ -51,6 +52,9 @@
   let isMax = false;
   let lastCueShown = -1;
 
+  /* 지금 손으로 만지는 사진 (1. 사진선택 단계) */
+  let selPhotoId = null;
+
   /* 뒤로가기 (패널/모달 닫기) */
   let panelOpen = false;
   let modalOpen = false;
@@ -75,7 +79,7 @@
     bindAspect();
     bindPhoto();
     bindTemplate();
-    bindTitleDrag();
+    bindStageGestures();
     bindMusic();
     bindAiModal();
     bindCueEditor();
@@ -118,14 +122,15 @@
     S.FONTS.seniorTitle = {
       label: '단디체', stack: S.FONTS.dandi.stack, weight: 700
     };
-    st.aspect = '16:9';
+    st.aspect = '9:16';
     st.tracks = [];
     st.activeId = null;
     st.crossfade = 0;
     st.bg = {
       imageId: null, fit: 'cover', dim: 0.22,
       kenBurns: true, scale: 1, x: 0, y: 0,
-      photos: [], photoDur: 4, fadeOn: true, fade: 0.7
+      photos: [], photoDur: 4, fadeOn: true, fade: 0.7,
+      photoView: {}
     };
     st.eq = { style: 'center', color: '#ffffff', opacity: 0.9, y: 0.70, x: 0.5, size: 1, sensitivity: 1 };
     st.fx = { snow: false, sparkle: false, snowAmount: 1, sparkleAmount: 1 };
@@ -263,6 +268,10 @@
     refreshAll();
 
     if (n === 5) prepareSave();
+    if (n === 1 && !playing) {
+      const id = selectedPhotoId();
+      if (id) { st.time = photoJumpTime(id); updateTime(); draw(); }
+    }
   }
 
   function closePanel(fromPop) {
@@ -319,10 +328,16 @@
     st.aspect = a;
     S.Renderer.resize();
     st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0;
+    Object.keys(st.bg.photoView || {}).forEach((k) => {
+      const v = st.bg.photoView[k];
+      if (v) { v.scale = 1; v.x = 0; v.y = 0; }
+    });
     fitStage();
     draw();
     syncAspectUI();
+    syncPhotoViewUI();
     savePrefs();
+    try { localStorage.setItem(ASPECT_KEY, a); } catch (e) { /* ignore */ }
   }
 
   function syncAspectUI() {
@@ -348,12 +363,111 @@
       b.addEventListener('click', () => {
         st.bg.photoDur = Number(b.dataset.dur) || 4;
         $$('[data-dur]').forEach((x) => x.classList.toggle('is-on', x === b));
+        if (!playing) {
+          const id = selectedPhotoId();
+          if (id) st.time = photoJumpTime(id);
+          updateTime();
+        }
         draw();
         savePrefs();
       });
     });
+
+    /* 채움 / 끼움 (VLLO 처럼 미리보기 위 버튼) */
+    const fitBtn = $('#btn-fit');
+    if (fitBtn) fitBtn.addEventListener('click', () => {
+      const v = selectedView();
+      if (!v) { toast('먼저 사진을 넣어 주세요.', 'err'); return; }
+      v.fit = v.fit === 'contain' ? 'cover' : 'contain';
+      syncPhotoViewUI();
+      draw();
+    });
+
+    /* 확대 — 슬라이더와 −/＋ 버튼 */
+    const zoom = $('#sr-zoom');
+    if (zoom) {
+      zoom.addEventListener('input', () => setZoom(zoom.value));
+      zoom.addEventListener('change', () => savePrefs());
+    }
+    const zo = $('#btn-zoom-out');
+    const zi = $('#btn-zoom-in');
+    if (zo) zo.addEventListener('click', () => nudgeZoom(-10));
+    if (zi) zi.addEventListener('click', () => nudgeZoom(10));
+
     const next = $('#btn-step1-next');
     if (next) next.addEventListener('click', () => openStep(2));
+  }
+
+  /* ---------- 사진마다 저장되는 보기 설정 ---------- */
+  function photoJumpTime(id) {
+    const i = (st.bg.photos || []).indexOf(id);
+    if (i < 0) return st.time || 0;
+    const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
+    return i * dur + 0.001;
+  }
+
+  function viewOf(id) {
+    const pv = st.bg.photoView || (st.bg.photoView = {});
+    let v = pv[id];
+    if (!v || typeof v !== 'object') { v = { fit: 'cover', scale: 1, x: 0, y: 0 }; pv[id] = v; }
+    if (v.fit !== 'contain') v.fit = 'cover';
+    if (!(v.scale > 0)) v.scale = 1;
+    if (typeof v.x !== 'number') v.x = 0;
+    if (typeof v.y !== 'number') v.y = 0;
+    return v;
+  }
+
+  function selectedPhotoId() {
+    const ph = st.bg.photos || [];
+    if (!ph.length) { selPhotoId = null; return null; }
+    if (!selPhotoId || ph.indexOf(selPhotoId) < 0) selPhotoId = ph[0];
+    return selPhotoId;
+  }
+
+  function selectedView() {
+    const id = selectedPhotoId();
+    return id ? viewOf(id) : null;
+  }
+
+  function selectPhoto(id, jump) {
+    if (!id) return;
+    selPhotoId = id;
+    if (jump && !playing) {
+      st.time = photoJumpTime(id);
+      updateTime();
+    }
+    syncPhotoUI();
+    draw();
+  }
+
+  function setZoom(pct) {
+    const v = selectedView();
+    if (!v) return;
+    v.scale = S.clamp((Number(pct) || 100) / 100, 0.5, 3);
+    syncPhotoViewUI();
+    draw();
+  }
+
+  function nudgeZoom(d) {
+    const v = selectedView();
+    if (!v) return;
+    setZoom(Math.round((v.scale + d / 100) * 100));
+  }
+
+  /** 채움/끼움에서 사진이 틀을 벗어나지 않는 최대 이동값(화면 비율) */
+  function panLimit(v) {
+    const rec = S.images.get(selectedPhotoId());
+    const A = ASPECTS[st.aspect] || ASPECTS['9:16'];
+    if (!rec || !rec.w || !rec.h || !v) return { x: 1, y: 1 };
+    const base = v.fit === 'contain'
+      ? Math.min(A.w / rec.w, A.h / rec.h)
+      : Math.max(A.w / rec.w, A.h / rec.h);
+    const s = base * (v.fit === 'contain' ? v.scale : Math.max(1, v.scale));
+    const iw = rec.w * s, ih = rec.h * s;
+    return {
+      x: Math.min(1, Math.abs(A.w - iw) / 2 / A.w),
+      y: Math.min(1, Math.abs(A.h - ih) / 2 / A.h)
+    };
   }
 
   async function addPhotos(files) {
@@ -374,7 +488,11 @@
     if (!ok) { toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', 'err'); return; }
     if (st.bg.photos.length) st.bg.imageId = st.bg.photos[0];
     if (wasEmpty) { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
+    /* 방금 넣은 첫 사진부터 만질 수 있게 */
+    const added = st.bg.photos.slice(st.bg.photos.length - ok);
+    if (added.length) selPhotoId = added[0];
     syncPhotoUI();
+    if (added.length && !playing) { st.time = photoJumpTime(added[0]); updateTime(); draw(); }
     draw();
     toast(ok === 1 ? '사진 1장을 넣었어요.' : `사진 ${ok}장을 넣었어요.`, 'ok');
   }
@@ -405,8 +523,12 @@
       S.images.delete(id);
       try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
     }
+    if (st.bg.photoView) delete st.bg.photoView[id];
+    if (selPhotoId === id) selPhotoId = st.bg.photos[0] || null;
     st.bg.imageId = st.bg.photos[0] || null;
+    if (!playing) st.time = selPhotoId ? photoJumpTime(selPhotoId) : 0;
     syncPhotoUI();
+    updateTime();
     draw();
   }
 
@@ -418,7 +540,9 @@
     arr.splice(i, 1);
     arr.splice(j, 0, id);
     st.bg.imageId = arr[0] || null;
+    if (!playing) st.time = photoJumpTime(selectedPhotoId() || id);
     syncPhotoUI();
+    updateTime();
     draw();
   }
 
@@ -431,6 +555,7 @@
       if (!rec) return;
       const box = document.createElement('div');
       box.className = 'sr-frame';
+      box.classList.toggle('is-on', id === selectedPhotoId());
       box.innerHTML = `<img alt="" src="${rec.url}"><span class="n">${i + 1}</span>` +
         `<button class="x" type="button" aria-label="${i + 1}번 사진 빼기">✕</button>` +
         `<span class="mv"><button class="l" type="button" aria-label="앞으로">◀</button>` +
@@ -438,6 +563,10 @@
       box.querySelector('.x').addEventListener('click', () => removePhoto(id));
       box.querySelector('.mv .l').addEventListener('click', () => movePhoto(id, -1));
       box.querySelector('.mv .r').addEventListener('click', () => movePhoto(id, 1));
+      box.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        selectPhoto(id, true);
+      });
       wrap.appendChild(box);
     });
     if (st.bg.photos && st.bg.photos.length) {
@@ -458,6 +587,33 @@
     if (pick) pick.hidden = n > 0;
     $$('[data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === st.bg.photoDur));
     syncAspectUI();
+    syncPhotoViewUI();
+  }
+
+  /** 채움/끼움 버튼과 확대 슬라이더를 지금 만지는 사진 값으로 */
+  function syncPhotoViewUI() {
+    const v = selectedView();
+    const contain = !!(v && v.fit === 'contain');
+    const fitBtn = $('#btn-fit');
+    if (fitBtn) {
+      fitBtn.hidden = !v;
+      fitBtn.classList.toggle('is-contain', contain);
+      const ico = $('#btn-fit-ico');
+      if (ico) ico.textContent = contain ? '▢' : '▣';
+      const txt = $('#btn-fit-txt');
+      if (txt) txt.textContent = contain ? '끼움' : '채움';
+      fitBtn.setAttribute('aria-label', contain ? '사진 끼움 · 눌러서 채움' : '사진 채움 · 눌러서 끼움');
+    }
+    const pct = Math.round((v ? v.scale : 1) * 100);
+    const zoom = $('#sr-zoom');
+    if (zoom) {
+      zoom.disabled = !v;
+      zoom.value = String(pct);
+    }
+    const out = $('#sr-zoom-val');
+    if (out) out.textContent = pct + '%';
+    const row = $('#sr-zoom-row');
+    if (row) row.hidden = !(st.bg.photos || []).length;
   }
 
   /* ============================================================
@@ -558,12 +714,24 @@
     if (ar && ar.value !== (st.title.artist || '')) ar.value = st.title.artist || '';
   }
 
-  /* ---------- 미리보기 드래그로 글자 위치(세로) 옮기기 ---------- */
-  function bindTitleDrag() {
+  /* ---------- 미리보기 손짓 ----------
+     1. 사진선택 단계: 사진 위치 이동 · 두 손가락 확대/축소
+     2. 템플릿 단계(그 밖): 글자 위치 옮기기 (지금까지와 같음) ---------- */
+  function bindStageGestures() {
     const stage = $('#sr-stage');
     if (!stage) return;
     const pts = new Map();
     let drag = null;
+
+    function photoEditOn() {
+      return curStep === 1 && (st.bg.photos || []).length > 0 && !!selectedPhotoId();
+    }
+
+    function frameSize() {
+      const shell = $('#sr-shell');
+      const r = (shell || stage).getBoundingClientRect();
+      return { w: Math.max(40, r.width), h: Math.max(40, r.height) };
+    }
 
     stage.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('button, a, input, textarea, select')) return;
@@ -572,14 +740,26 @@
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
       if (pts.size === 1) {
-        drag = {
-          mode: 'title', y0: ev.clientY,
-          posY: st.title.posY == null ? 0.46 : st.title.posY,
-          moved: false
-        };
-      } else if (pts.size === 2) {
+        if (photoEditOn()) {
+          const v = selectedView();
+          drag = {
+            mode: 'photo', x0: ev.clientX, y0: ev.clientY,
+            vx: v ? v.x : 0, vy: v ? v.y : 0, moved: false
+          };
+        } else {
+          drag = {
+            mode: 'title', y0: ev.clientY,
+            posY: st.title.posY == null ? 0.46 : st.title.posY,
+            moved: false
+          };
+        }
+      } else if (pts.size === 2 && photoEditOn()) {
         const [a, b] = Array.from(pts.values());
-        drag = { mode: 'pinch', dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, scale: st.bg.scale || 1, moved: true };
+        const v = selectedView();
+        drag = {
+          mode: 'pinch', dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+          scale: v ? v.scale : 1, moved: true
+        };
       }
       ev.preventDefault();
     }, { passive: false });
@@ -593,10 +773,23 @@
         if (Math.abs(dy) > 2) drag.moved = true;
         st.title.posY = S.clamp(drag.posY + dy / Math.max(60, r.height), 0.05, 0.95);
         draw();
+      } else if (drag.mode === 'photo' && pts.size === 1) {
+        const v = selectedView();
+        if (!v) return;
+        const fr = frameSize();
+        const dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
+        const lim = panLimit(v);
+        v.x = S.clamp(drag.vx + dx / fr.w, -lim.x, lim.x);
+        v.y = S.clamp(drag.vy + dy / fr.h, -lim.y, lim.y);
+        draw();
       } else if (drag.mode === 'pinch' && pts.size >= 2) {
         const [a, b] = Array.from(pts.values());
         const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        st.bg.scale = S.clamp(drag.scale * (d / drag.dist), 0.5, 3);
+        const v = selectedView();
+        if (!v) return;
+        v.scale = S.clamp(drag.scale * (d / drag.dist), 0.5, 3);
+        syncPhotoViewUI();
         draw();
       }
       ev.preventDefault();
@@ -608,7 +801,7 @@
       try { stage.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
       if (!pts.size) {
         if (drag && drag.mode === 'title' && drag.moved) savePrefs();
-        if (drag && drag.mode === 'title' && !drag.moved && ev.type === 'pointerup') togglePlay();
+        if (drag && drag.moved === false && ev.type === 'pointerup') togglePlay();
         drag = null;
       }
     };
@@ -619,9 +812,11 @@
     stage.addEventListener('wheel', (ev) => {
       if (!(st.bg.photos || []).length) return;
       ev.preventDefault();
-      const cur = st.bg.scale || 1;
+      const v = selectedView();
+      if (!v) return;
       const step = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.045 : 0.0017));
-      st.bg.scale = S.clamp(cur * step, 0.5, 3);
+      v.scale = S.clamp(v.scale * step, 0.5, 3);
+      syncPhotoViewUI();
       draw();
     }, { passive: false });
   }
@@ -1113,10 +1308,14 @@
   }
 
   function restorePrefs() {
+    /* 비율은 기본 9:16 — 직접 고른 비율이 있을 때만 그것으로 시작 */
+    try {
+      const a = localStorage.getItem(ASPECT_KEY);
+      if (ASPECTS[a]) st.aspect = a;
+    } catch (e) { /* ignore */ }
     let d = null;
     try { d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!d) return;
-    if (ASPECTS[d.aspect]) st.aspect = d.aspect;
     if ([4, 8, 10].includes(Number(d.photoDur))) st.bg.photoDur = Number(d.photoDur);
     if (TPL[d.tpl]) st.title.tpl = d.tpl;
     if (['dandi', 'notoSerif', 'pretendard'].includes(d.font)) st.title.font = d.font;

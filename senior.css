@@ -188,6 +188,22 @@ input[type=range]{accent-color:var(--primary)}
   backdrop-filter:blur(4px);
 }
 
+/* 사진 채움/끼움 — 미리보기 위 ⛶ 옆 */
+.sr-fit{
+  position:absolute;right:48px;top:8px;z-index:3;
+  height:34px;padding:0 10px;border-radius:10px;
+  border:1px solid var(--line);
+  background:var(--panel);
+  color:var(--primary-ink);
+  font-size:12px;font-weight:800;line-height:1;
+  display:flex;align-items:center;gap:4px;
+  backdrop-filter:blur(4px);
+}
+.sr-fit span{font-size:13px;line-height:1}
+.sr-fit b{font-weight:800}
+.sr-fit:active{background:var(--primary-soft)}
+.sr-app.is-max .sr-fit{background:rgba(12,20,29,.6);color:#fff;border-color:rgba(255,255,255,.3)}
+
 /* 크게 보기 */
 .sr-app.is-max .sr-head,
 .sr-app.is-max .sr-panel,
@@ -353,6 +369,21 @@ input[type=range]{accent-color:var(--primary)}
 [data-theme="dark"] .sr-frame-add{background:#22303F}
 .sr-frame-add span{font-size:20px;line-height:1}
 .sr-frame-add small{font-size:10px;font-weight:700}
+.sr-frame.is-on{border-color:var(--primary);box-shadow:inset 0 0 0 2px var(--primary)}
+
+/* 사진 확대 슬라이더 */
+.sr-zoom-row{display:flex;align-items:center;gap:6px;margin-top:8px}
+.sr-zoom-row .sr-label-inline{min-width:28px}
+.sr-zoom-b{
+  flex:0 0 32px;width:32px;height:32px;border-radius:9px;
+  border:1px solid var(--line);background:#fff;color:var(--primary-ink);
+  font-size:17px;font-weight:800;line-height:1;
+  display:grid;place-items:center;
+}
+[data-theme="dark"] .sr-zoom-b{background:#22303F}
+.sr-zoom-b:active{background:var(--primary-soft)}
+.sr-zoom-row .sr-range{flex:1 1 auto;min-width:60px}
+.sr-zoom-val{flex:0 0 40px;text-align:right;font-size:12px;font-weight:700;color:var(--primary-ink);font-variant-numeric:tabular-nums}
 
 /* 칩 */
 .sr-chips{display:flex;gap:6px;flex-wrap:wrap}

@@ -223,6 +223,29 @@
     };
   }
 
+  /* 사진 한 장마다 따로 저장하는 보기 설정 (뮤직공방의 채움/끼움 · 확대 · 이동).
+     st.bg.photoView = { [이미지 id]: { fit, scale, x, y } } — 없으면 지금까지처럼
+     st.bg 의 전역 값을 쓴다(기본 화면 index.html 은 이 값을 만들지 않는다). */
+  function photoViewOf(rec) {
+    const bg = S.state.bg;
+    const pv = bg && bg.photoView;
+    const v = pv && rec ? pv[rec.id] : null;
+    return v && typeof v === 'object' ? v : null;
+  }
+
+  function viewOf(pv) {
+    return {
+      s: S.clamp(typeof pv.scale === 'number' ? pv.scale : 1, 0.4, 4),
+      x: S.clamp(typeof pv.x === 'number' ? pv.x : 0, -1, 1),
+      y: S.clamp(typeof pv.y === 'number' ? pv.y : 0, -1, 1)
+    };
+  }
+
+  /** 사진이 틀 안에 남도록 위치를 잡아 준다 (끼움: 틀 안에서만, 채움: 빈 곳 없이) */
+  function fitInside(p, size, box) {
+    return size <= box ? S.clamp(p, 0, box - size) : S.clamp(p, box - size, 0);
+  }
+
   /** prog: 0~1 (이 사진이 보이는 동안의 진행) · alpha: 페이드용 투명도 */
   function drawBgImage(rec, prog, alpha) {
     const st = S.state;
@@ -230,16 +253,26 @@
     if (!img || !img.complete || !img.naturalWidth) return false;
     const a = alpha == null ? 1 : S.clamp(alpha, 0, 1);
     if (a <= 0.003) return true;
-    const p = st.bg.kenBurns ? S.clamp(prog || 0, 0, 1) : 0.5;
-    const zoom = st.bg.kenBurns ? 1 + 0.075 * p : 1;
-    const drift = st.bg.kenBurns ? (p - 0.5) * 0.035 : 0;
-    const v = bgView();
+    const pv = photoViewOf(rec);
+    const contain = !!(pv && pv.fit === 'contain');
+    const p = st.bg.kenBurns && !contain ? S.clamp(prog || 0, 0, 1) : 0.5;
+    const zoom = st.bg.kenBurns && !contain ? 1 + 0.075 * p : 1;
+    const drift = st.bg.kenBurns && !contain ? (p - 0.5) * 0.035 : 0;
+    const v = pv ? viewOf(pv) : bgView();
     const ox = v.x * W, oy = v.y * H;
 
     ctx.save();
     ctx.globalAlpha = a;
 
-    if (st.bg.fit === 'blur') {
+    if (contain) {
+      /* 끼움 — 사진 전체가 다 보이게 맞추고 남는 자리는 흐린 같은 사진으로 채운다 */
+      ctx.drawImage(plateFor(rec), 0, 0, W, H);
+      const fit = Math.min(W / img.width, H / img.height) * v.s;
+      const iw = img.width * fit, ih = img.height * fit;
+      const px = fitInside((W - iw) / 2 + ox, iw, W);
+      const py = fitInside((H - ih) / 2 + oy, ih, H);
+      ctx.drawImage(img, px, py, iw, ih);
+    } else if (st.bg.fit === 'blur') {
       ctx.drawImage(plateFor(rec), 0, 0, W, H);          // one blit, no filter
       const us = S.clamp(v.s, 0.4, 4);
       const fit = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height) * zoom * us;

@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="senior.css?v=20261203h" />
+<link rel="stylesheet" href="senior.css?v=20261203i" />
 </head>
 <body>
 
@@ -77,6 +77,7 @@
           <button class="sr-stage-play" id="btn-play" type="button" aria-label="재생" aria-pressed="false"><span id="btn-play-ico">▶</span></button>
           <div class="sr-time"><b id="sr-cur">0:00</b><i>/</i><span id="sr-total">0:00</span></div>
           <button class="sr-expand" id="btn-expand" type="button" aria-label="크게 보기" aria-pressed="false">⛶</button>
+          <button class="sr-fit" id="btn-fit" type="button" aria-label="사진 채움 · 눌러서 끼움" hidden><span id="btn-fit-ico">▣</span><b id="btn-fit-txt">채움</b></button>
         </div>
       </div>
     </section>
@@ -93,14 +94,22 @@
         <!-- 1. 사진선택 -->
         <div class="sr-step" id="step-1">
           <div class="sr-ratio" id="sr-ratio" role="group" aria-label="화면 비율">
-            <button class="sr-ratio-btn is-on" type="button" data-aspect="16:9"><b>16:9</b><small>가로</small></button>
-            <button class="sr-ratio-btn" type="button" data-aspect="9:16"><b>9:16</b><small>세로</small></button>
+            <button class="sr-ratio-btn" type="button" data-aspect="16:9"><b>16:9</b><small>가로</small></button>
+            <button class="sr-ratio-btn is-on" type="button" data-aspect="9:16"><b>9:16</b><small>세로</small></button>
             <button class="sr-ratio-btn" type="button" data-aspect="1:1"><b>1:1</b><small>정사각</small></button>
           </div>
 
           <button class="sr-big sr-main-btn" id="btn-photo" type="button" style="margin-top:10px"><span class="sr-big-ic">＋</span> 사진 고르기</button>
           <input type="file" id="file-photo" accept="image/*" multiple hidden>
           <div class="sr-frames" id="sr-frames"></div>
+
+          <div class="sr-zoom-row" id="sr-zoom-row" hidden>
+            <span class="sr-label-inline">확대</span>
+            <button class="sr-zoom-b" id="btn-zoom-out" type="button" aria-label="사진 줄이기">−</button>
+            <input class="sr-range" type="range" id="sr-zoom" min="50" max="300" step="5" value="100" aria-label="사진 확대">
+            <button class="sr-zoom-b" id="btn-zoom-in" type="button" aria-label="사진 키우기">＋</button>
+            <output class="sr-zoom-val" id="sr-zoom-val">100%</output>
+          </div>
 
           <div class="sr-label">지속시간</div>
           <div class="sr-chips" id="sr-dur" role="group" aria-label="사진 지속시간">
@@ -280,11 +289,11 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261203g"></script>
-<script src="js/lyrics.js?v=20261203g"></script>
-<script src="js/audio.js?v=20261203g"></script>
-<script src="js/render.js?v=20261203g"></script>
-<script src="js/ai-srt.js?v=20261203g"></script>
-<script src="js/senior-app.js?v=20261203g"></script>
+<script src="js/core.js?v=20261203i"></script>
+<script src="js/lyrics.js?v=20261203i"></script>
+<script src="js/audio.js?v=20261203i"></script>
+<script src="js/render.js?v=20261203i"></script>
+<script src="js/ai-srt.js?v=20261203i"></script>
+<script src="js/senior-app.js?v=20261203i"></script>
 </body>
 </html>
