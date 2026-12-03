@@ -134,11 +134,11 @@
       photos: [], photoDur: 4, fadeOn: true, fade: 0.7, transition: 'fade',
       photoView: {}
     };
-    st.eq = { style: 'center', color: '#ffffff', opacity: 0.9, y: 0.70, x: 0.5, size: 1, sensitivity: 1, custom: false };
+    st.eq = { style: 'center', color: '#ffffff', opacity: 0.9, y: 0.70, x: 0.5, size: 1, sensitivity: 1, touched: { x: false, y: false, size: false, style: false } };
     st.fx = { snow: false, sparkle: false, snowAmount: 1, sparkleAmount: 1 };
     st.lyrics = {
       anim: 'karaoke', koColor: '#ffffff', enColor: '', karaokeColor: '#ffe066',
-      karaokeSpeed: 1, font: 'dandi', style: 'shadow', size: 70, y: 0.83, strict: true
+      karaokeSpeed: 1, font: 'dandi', style: 'shadow', size: 70, y: 0.78, strict: true
     };
     st.title = {
       main: '', sub: '', artist: '', nowPlaying: false, credits: [],
@@ -743,12 +743,11 @@
     /* 템플릿마다 마지막으로 맞춰 둔 자리를 기억한다 */
     const saved = st.title.tplPos ? st.title.tplPos[id] : null;
     st.title.posY = typeof saved === 'number' ? S.clamp(saved, 0.05, 0.95) : t.posY;
-    /* 사용자가 이퀄라이저를 직접 만졌으면 덮어쓰지 않는다 */
-    if (!st.eq.custom) {
-      st.eq.x = t.eqX;
-      st.eq.y = t.eqY;
-      st.eq.size = t.eqSize;
-    }
+    /* 사용자가 직접 만진 값은 템플릿이 덮어쓰지 않는다 */
+    const tc = st.eq.touched || (st.eq.touched = { x: false, y: false, size: false, style: false });
+    if (!tc.x) st.eq.x = t.eqX;
+    if (!tc.y) st.eq.y = t.eqY;
+    if (!tc.size) st.eq.size = t.eqSize;
     syncTemplateUI();
     syncEqUI();
     draw();
@@ -836,7 +835,7 @@
         } else if (mode === 'lyrics') {
           drag = {
             mode: 'lyrics', y0: ev.clientY,
-            ly: st.lyrics.y == null ? 0.83 : st.lyrics.y,
+            ly: st.lyrics.y == null ? 0.78 : st.lyrics.y,
             moved: false
           };
         } else if (mode === 'eq') {
@@ -877,7 +876,7 @@
       } else if (drag.mode === 'lyrics' && pts.size === 1) {
         const dy = ev.clientY - drag.y0;
         if (Math.abs(dy) > 2) drag.moved = true;
-        st.lyrics.y = S.clamp(drag.ly + dy / Math.max(60, r.height), 0.08, 0.95);
+        st.lyrics.y = S.clamp(drag.ly + dy / Math.max(60, r.height), 0.45, 0.93);
         syncLyricsUI();
         draw();
       } else if (drag.mode === 'eq' && pts.size === 1) {
@@ -885,7 +884,8 @@
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
         st.eq.x = S.clamp(drag.ex + dx / Math.max(60, r.width), 0, 1);
         st.eq.y = S.clamp(drag.ey + dy / Math.max(60, r.height), 0.05, 0.95);
-        st.eq.custom = true;
+        touchEq('x');
+        touchEq('y');
         syncEqUI();
         draw();
       } else if (drag.mode === 'photo' && pts.size === 1) {
@@ -1217,7 +1217,7 @@
     $$('[data-eq]').forEach((b) => {
       b.addEventListener('click', () => {
         st.eq.style = b.dataset.eq;
-        st.eq.custom = true;
+        touchEq('style');
         syncEqUI();
         draw();
         savePrefs();
@@ -1227,7 +1227,7 @@
     if (size) {
       size.addEventListener('input', () => {
         st.eq.size = S.clamp((Number(size.value) || 100) / 100, 0.5, 1.8);
-        st.eq.custom = true;
+        touchEq('size');
         $('#sr-eqsize-val').textContent = String(Math.round(st.eq.size * 100));
         draw();
       });
@@ -1237,7 +1237,7 @@
     if (ex) {
       ex.addEventListener('input', () => {
         st.eq.x = S.clamp((Number(ex.value) || 0) / 100, 0, 1);
-        st.eq.custom = true;
+        touchEq('x');
         $('#sr-eqx-val').textContent = String(Math.round(st.eq.x * 100));
         draw();
       });
@@ -1247,7 +1247,7 @@
     if (ey) {
       ey.addEventListener('input', () => {
         st.eq.y = S.clamp((Number(ey.value) || 0) / 100, 0.05, 0.95);
-        st.eq.custom = true;
+        touchEq('y');
         $('#sr-eqy-val').textContent = String(Math.round(st.eq.y * 100));
         draw();
       });
@@ -1266,6 +1266,11 @@
     });
     const next = $('#btn-step4-next');
     if (next) next.addEventListener('click', () => openStep(5));
+  }
+
+  function touchEq(k) {
+    if (!st.eq.touched) st.eq.touched = { x: false, y: false, size: false, style: false };
+    if (k) st.eq.touched[k] = true;
   }
 
   function syncEqUI() {
@@ -1320,7 +1325,7 @@
   }
 
   function nudgeLyrics(d) {
-    st.lyrics.y = S.clamp((st.lyrics.y == null ? 0.83 : st.lyrics.y) + d, 0.08, 0.95);
+    st.lyrics.y = S.clamp((st.lyrics.y == null ? 0.78 : st.lyrics.y) + d, 0.45, 0.93);
     syncLyricsUI();
     draw();
     savePrefs();
@@ -1500,7 +1505,7 @@
         eqSize: st.eq.size,
         eqX: st.eq.x,
         eqY: st.eq.y,
-        eqCustom: !!st.eq.custom,
+        eqTouched: st.eq.touched,
         lyrColor: st.lyrics.koColor,
         lyrSize: st.lyrics.size,
         lyrY: st.lyrics.y,
@@ -1544,15 +1549,20 @@
     if (['center', 'wave', 'ring', 'line', 'off'].includes(d.eqStyle)) st.eq.style = d.eqStyle;
     if (typeof d.eqSize === 'number') st.eq.size = S.clamp(d.eqSize, 0.5, 1.8);
     if (typeof d.eqX === 'number') st.eq.x = S.clamp(d.eqX, 0, 1);
-    if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.1, 0.92);
-    st.eq.custom = !!d.eqCustom;
+    if (typeof d.eqY === 'number') st.eq.y = S.clamp(d.eqY, 0.05, 0.95);
+    if (d.eqTouched && typeof d.eqTouched === 'object') {
+      st.eq.touched = {
+        x: !!d.eqTouched.x, y: !!d.eqTouched.y,
+        size: !!d.eqTouched.size, style: !!d.eqTouched.style
+      };
+    }
     if (typeof d.lyrColor === 'string' && /^#[0-9a-f]{6}$/i.test(d.lyrColor)) {
       st.lyrics.koColor = d.lyrColor;
       st.lyrics.enColor = '';
       st.lyrics.karaokeColor = d.lyrColor.toLowerCase() === '#ffffff' ? '#ffe066' : d.lyrColor;
     }
     if (typeof d.lyrSize === 'number') st.lyrics.size = S.clamp(d.lyrSize, 40, 160);
-    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.08, 0.95);
+    if (typeof d.lyrY === 'number') st.lyrics.y = S.clamp(d.lyrY, 0.45, 0.93);
     st.fx.snow = !!d.snow;
     st.fx.sparkle = !!d.sparkle;
     if (typeof d.title === 'string') st.title.main = d.title;
@@ -1583,7 +1593,7 @@
     if (home) home.addEventListener('click', startOver);
   }
 
-  /* 5단계에 들어오면 파일 이름만 장비하고는 — 저장은 사용자가 누를 때만 시작 */
+  /* 5단계에 들어오면 파일 이름만 보여 주고 — 저장은 사용자가 누를 때만 시작 */
   function prepareSave() {
     const name = $('#sv-filename');
     if (name) name.textContent = exportFileName('mp4');
