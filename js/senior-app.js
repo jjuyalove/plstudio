@@ -1414,9 +1414,14 @@
   async function runFastExport() {
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
     const W = A.w, H = A.h;
+    /* 인코더에 넣는 해상도 — 긴 변 1280px (16:9 1280×720 · 9:16 720×1280 · 1:1 1080×1080).
+       화면은 원래 크기로 그린 뒤 한 장씩 줄여 넣어, 휴대폰에서도 메모리가 버틴다. */
+    const outScale = Math.min(1, 1280 / Math.max(W, H));
+    const OW = Math.max(2, Math.round(W * outScale / 2) * 2);
+    const OH = Math.max(2, Math.round(H * outScale / 2) * 2);
     const range = { from: 0, to: S.tl.total };
     const duration = Math.max(0.1, range.to - range.from);
-    const bitrate = st.aspect === '9:16' ? 9000000 : st.aspect === '1:1' ? 7000000 : 8000000;
+    const bitrate = OW * OH > 1000000 ? 6000000 : 4500000;
 
     setProg(2, '음악을 담을 준비 중…'); dbg('begin');
     let mix = null;
@@ -1431,14 +1436,14 @@
     dbg('acodec ' + (acodec ? acodec.mux : 'none'));
     if (needAudio && (!mix || !acodec)) throw new Error('오디오 인코더를 쓸 수 없어요');
 
-    const codec = await pickVideoCodec(W, H, bitrate);
+    const codec = await pickVideoCodec(OW, OH, bitrate);
     dbg('vcodec ' + codec);
     if (!codec) throw new Error('영상 인코더를 쓸 수 없어요');
     if (!exporting || exporting.cancelled) return null;
 
     const muxerOptions = {
       target: new self.Mp4Muxer.ArrayBufferTarget(),
-      video: { codec: 'avc', width: W, height: H },
+      video: { codec: 'avc', width: OW, height: OH },
       fastStart: 'in-memory',
       firstTimestampBehavior: 'offset'
     };
@@ -1452,7 +1457,15 @@
       output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { encErr = encErr || e; } },
       error: (e) => { encErr = e; }
     });
-    videoEncoder.configure({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
+    videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' } });
+
+    /* 큰 화면(1920 등)을 그대로 인코더에 넣지 않고, 한 장씩 1280px 로 줄여 넣는다 */
+    let fit = null;
+    if (OW !== W || OH !== H) {
+      fit = document.createElement('canvas');
+      fit.width = OW; fit.height = OH;
+    }
+    const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
 
     dbg('muxer');
     const spec = mix ? buildSpectrum(mix.mono, mix.sampleRate) : null;
@@ -1477,7 +1490,12 @@
         frameTime = i / FPS;
         if (i % 5 === 0) dbg('frame ' + i);
         S.Renderer.draw(range.from + frameTime);
-        const frame = new VideoFrame(cv, {
+        let src = cv;
+        if (fitCtx) {
+          fitCtx.drawImage(cv, 0, 0, OW, OH);
+          src = fit;
+        }
+        const frame = new VideoFrame(src, {
           timestamp: Math.round((i * 1000000) / FPS),
           duration: Math.round(1000000 / FPS)
         });
