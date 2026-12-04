@@ -948,7 +948,7 @@
     if (pick) {
       /* 사진이 있으면 누를 때 큰 새창(순서 바꾸기)이 열린다 */
       pick.hidden = false;
-      const label = n ? '🖼 사진 크게 보기 · 순서 바꾸기' : '＋ 사진 고르기';
+      const label = n ? '📷 사진 크게 보기 · 순서 바꾸기' : '＋ 사진 고르기';
       if (pick.dataset.label !== label) {
         pick.dataset.label = label;
         const ic = label.slice(0, 2);
