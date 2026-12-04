@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@200;300;400;600&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="senior.css?v=20261204h" />
+<link rel="stylesheet" href="senior.css?v=20261204i" />
 </head>
 <body>
 
@@ -116,14 +116,6 @@
                 <button class="sr-chip is-on" type="button" data-dur="4">4초</button>
                 <button class="sr-chip" type="button" data-dur="8">8초</button>
                 <button class="sr-chip" type="button" data-dur="10">10초</button>
-              </div>
-            </div>
-            <div class="sr-inline-row">
-              <span class="sr-label-inline">전환효과</span>
-              <div class="sr-chips" id="sr-trans" role="group" aria-label="사진 전환효과">
-                <button class="sr-chip" type="button" data-trans="none">없음</button>
-                <button class="sr-chip is-on" type="button" data-trans="fade">페이드</button>
-                <button class="sr-chip" type="button" data-trans="slow">천천히</button>
               </div>
             </div>
           </div>
@@ -316,6 +308,23 @@
 
 <div class="sr-toasts" id="toast-wrap" aria-live="polite"></div>
 
+<!-- ============ 사진 새창 (크게 보기 · 꾹 눌러 순서 바꾸기) ============ -->
+<div class="sr-modal sr-photo-modal" id="photo-modal" aria-hidden="true" role="dialog" aria-label="사진">
+  <div class="sr-modal-card sr-photo-card">
+    <div class="sr-modal-head">
+      <h3>사진 <em class="sr-photo-count" id="photo-count">0장</em></h3>
+    </div>
+    <p class="sr-photo-hint" id="photo-hint" hidden>꾹 눌러서 순서를 바꿔 보세요</p>
+    <div class="sr-photo-scroll" id="photo-scroll">
+      <div class="sr-photo-grid" id="photo-grid"></div>
+    </div>
+    <div class="sr-photo-foot">
+      <button class="sr-btn" id="photo-add" type="button">＋ 사진 더 넣기</button>
+      <button class="sr-btn sr-photo-ok" id="photo-ok" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
 <!-- ============ AI 스튜디오 ============ -->
 <div class="sr-modal" id="ai-modal" aria-hidden="true" role="dialog" aria-label="AI 스튜디오">
   <div class="sr-modal-card">
@@ -333,11 +342,11 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<script src="js/core.js?v=20261204h"></script>
-<script src="js/lyrics.js?v=20261204h"></script>
-<script src="js/audio.js?v=20261204h"></script>
-<script src="js/render.js?v=20261204h"></script>
-<script src="js/ai-srt.js?v=20261204h"></script>
-<script src="js/senior-app.js?v=20261204h"></script>
+<script src="js/core.js?v=20261204i"></script>
+<script src="js/lyrics.js?v=20261204i"></script>
+<script src="js/audio.js?v=20261204i"></script>
+<script src="js/render.js?v=20261204i"></script>
+<script src="js/ai-srt.js?v=20261204i"></script>
+<script src="js/senior-app.js?v=20261204i"></script>
 </body>
 </html>

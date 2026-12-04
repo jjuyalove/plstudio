@@ -79,6 +79,7 @@
     bindPanel();
     bindAspect();
     bindPhoto();
+    bindPhotoWindow();
     bindTemplate();
     bindStageGestures();
     bindMusic();
@@ -95,6 +96,7 @@
 
     restorePrefs();
     restorePrompt();
+    syncWideUI();
     S.recalc();
     S.Renderer.resize();
     refreshAll();
@@ -106,7 +108,10 @@
       try { openStep(1); fitStage(); draw(); } catch (e2) { console.error('[musicroom] init2', e2); }
     }
 
-    window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', () => {
+      if (panelOpen) setPanelHeight(panelUserH || defaultPanelH());
+      else fitStage();
+    });
     window.addEventListener('orientationchange', () => setTimeout(fitStage, 260));
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(() => fitStage());
@@ -176,6 +181,10 @@
      ============================================================ */
   /* 영상 밖 좌·우 버튼이 들어갈 자리 (CSS .sr-rail-l 58 + .sr-rail-r 48 + 간격 6+6) */
   const SIDE_RAIL_W = 118;
+  /* 16:9일 때는 영상 아래 버튼 한 줄이 차지하는 높이 */
+  const WIDE_RAIL_H = 46;
+
+  function isWideAspect() { return st.aspect === '16:9'; }
 
   function sizeShell() {
     const preview = $('#sr-preview');
@@ -185,9 +194,12 @@
     const cs = getComputedStyle(preview);
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-    const rail = isMax ? 0 : SIDE_RAIL_W;
+    /* 16:9: 좌우 여백 없이 가로를 꽉 채우고 버튼은 영상 아래 한 줄 */
+    const wide = !isMax && isWideAspect();
+    const rail = isMax ? 0 : (wide ? 0 : SIDE_RAIL_W);
+    const railH = wide ? WIDE_RAIL_H : 0;
     const aw = Math.max(120, preview.clientWidth - padX - rail - 4);
-    const ah = Math.max(90, preview.clientHeight - padY - 4);
+    const ah = Math.max(90, preview.clientHeight - padY - railH - 4);
     const ar = A.w / A.h;
     let w = aw, h = w / ar;
     if (h > ah) { h = ah; w = h * ar; }
@@ -249,21 +261,28 @@
     if (!panel || !bar) return;
     let startY = 0;
     let lastY = 0;
+    let startH = 0;
     let tracking = false;
     let dragging = false;
+    let raf = 0;
+    let pendingH = 0;
 
     const reset = () => {
       tracking = false;
       dragging = false;
       panel.classList.remove('is-dragging');
-      panel.style.transform = '';
       bar.classList.remove('is-grabbing');
+    };
+
+    const applyH = () => {
+      setPanelHeight(pendingH, true);
     };
 
     bar.addEventListener('pointerdown', (e) => {
       if (e.target && e.target.closest('button, a, input, textarea, select')) return;
       if (e.pointerType === 'mouse' && e.button > 0) return;
       startY = lastY = e.clientY;
+      startH = panel.getBoundingClientRect().height;
       tracking = true;
       dragging = false;
       try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -274,25 +293,107 @@
       if (!tracking) return;
       lastY = e.clientY;
       const dy = e.clientY - startY;
-      if (dy > 6 && !dragging) {
+      if (!dragging && Math.abs(dy) > 4) {
         dragging = true;
         panel.classList.add('is-dragging');
       }
-      if (dragging) panel.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+      if (!dragging) return;
+      /* 손가락을 따라 1:1로 줄고 늘어난다 */
+      pendingH = S.clamp(startH - dy, PANEL_MIN_H, panelMaxH());
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; applyH(); });
     });
 
     const endDrag = (e) => {
       if (!tracking) return;
       const y = (e && typeof e.clientY === 'number') ? e.clientY : lastY;
-      const dy = Math.max(0, y - startY);
+      const dy = y - startY;
       const wasDrag = dragging;
+      const raw = startH - dy;
+      const h = S.clamp(raw, PANEL_MIN_H, panelMaxH());
       reset();
-      /* 꾹 누른 채로 끌어 내리면 접히고, 톡 누르면 접힌다 */
-      if (!wasDrag || dy > 60) closePanel();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (!wasDrag) {
+        /* 손잡이를 톡 누르면 적정 높이로 올라온다 */
+        panelUserH = 0;
+        setPanelHeight(defaultPanelH());
+        return;
+      }
+      /* 끝까지(최소 높이보다 더) 내리면 접힌다 */
+      if (raw <= PANEL_MIN_H - 24) {
+        panelUserH = 0;
+        panel.style.height = '';
+        closePanel();
+        return;
+      }
+      /* 놓은 자리에 그대로 머문다 */
+      panelUserH = h;
+      setPanelHeight(h);
     };
 
     bar.addEventListener('pointerup', endDrag);
-    bar.addEventListener('pointercancel', reset);
+    bar.addEventListener('pointercancel', () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      reset();
+      setPanelHeight(panelUserH || defaultPanelH());
+    });
+  }
+
+  /* ---------- 패널 높이 (손잡이를 당겨 놓은 자리에 머물기) ---------- */
+  const PANEL_MIN_H = 116;   /* 손잡이 막대만 겨우 남는 높이 */
+  const PREVIEW_MIN_H = 96;  /* 미리보기가 완전히 가려지지 않게 남기는 높이 */
+  let panelUserH = 0;        /* 직접 당겨 놓은 높이(px) — 0이면 자동 */
+
+  function panelMaxH() {
+    const app = $('#sr-app');
+    const head = $('.sr-head');
+    const steps = $('#sr-steps');
+    const appH = app ? app.clientHeight : (window.innerHeight || 640);
+    const used = (head ? head.offsetHeight : 0) + (steps ? steps.offsetHeight : 0);
+    return Math.max(PANEL_MIN_H + 40, appH - used - PREVIEW_MIN_H);
+  }
+
+  function naturalPanelH() {
+    const panel = $('#sr-panel');
+    const body = $('#sr-panel-body');
+    if (!panel || !body) return 320;
+    /* 잠시 높이를 풀어 내용이 실제로 차지하는 높이를 잰다 (그리는 사이에 바로 되돌림) */
+    const h0 = panel.style.height;
+    const m0 = panel.style.maxHeight;
+    panel.style.height = 'auto';
+    panel.style.maxHeight = 'none';
+    const h = panel.offsetHeight;
+    panel.style.height = h0;
+    panel.style.maxHeight = m0;
+    return h;
+  }
+
+  function defaultPanelH() {
+    const appH = ($('#sr-app') || {}).clientHeight || window.innerHeight || 640;
+    const cap = Math.min(panelMaxH(), Math.round(appH * 0.62));
+    return Math.max(PANEL_MIN_H, Math.min(naturalPanelH(), cap));
+  }
+
+  function setPanelHeight(h, live) {
+    const panel = $('#sr-panel');
+    if (!panel) return;
+    const v = Math.round(S.clamp(h, PANEL_MIN_H, panelMaxH()));
+    panel.style.maxHeight = v + 'px';
+    panel.style.height = v + 'px';
+    if (!live) {
+      fitStage();
+      draw();
+    } else {
+      fitStage();
+    }
+  }
+
+  /* 내용이 늘어난 만큼 패널 높이를 다시 맞춘다 (직접 당겨 놓은 높이는 그대로) */
+  function schedulePanelFit() {
+    if (!panelOpen || panelUserH) return;
+    requestAnimationFrame(() => {
+      if (panelOpen && !panelUserH) setPanelHeight(defaultPanelH());
+    });
   }
 
   function openStep(n, noPush) {
@@ -320,6 +421,8 @@
     const body = $('#sr-panel-body');
     if (body) body.scrollTop = 0;
     blurFields();
+    if (!panelUserH) setPanelHeight(defaultPanelH());
+    else setPanelHeight(panelUserH);
     requestAnimationFrame(() => { fitStage(); draw(); });
     setTimeout(() => { fitStage(); draw(); }, 60);
     refreshAll();
@@ -335,7 +438,10 @@
     if (!panelOpen) return;
     panelOpen = false;
     curStep = 0;
-    $('#sr-panel').hidden = true;
+    const panel = $('#sr-panel');
+    panel.hidden = true;
+    panel.style.height = '';
+    panel.style.maxHeight = '';
     $('#sr-app').classList.add('is-panel-closed');
     $$('[data-step]').forEach((b) => b.classList.remove('is-on'));
     if (!fromPop) popUi();
@@ -362,12 +468,14 @@
       if (suppressPop > 0) { suppressPop--; return; }
       if (uiPushed > 0) uiPushed--;
       if (isMax) { setMax(false, true); return; }
+      if (photoOpen) { closePhotoWindow(true); return; }
       if (modalOpen) { closeAi(true); return; }
       if (panelOpen) { closePanel(true); }
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (modalOpen) closeAi();
+      if (photoOpen) closePhotoWindow();
+      else if (modalOpen) closeAi();
       else if (isMax) setMax(false);
       else if (panelOpen) closePanel();
     });
@@ -382,6 +490,11 @@
     });
   }
 
+  function syncWideUI() {
+    const app = $('#sr-app');
+    if (app) app.classList.toggle('is-wide', isWideAspect());
+  }
+
   function setAspect(a) {
     if (!ASPECTS[a] || st.aspect === a) return;
     st.aspect = a;
@@ -391,6 +504,7 @@
       const v = st.bg.photoView[k];
       if (v) { v.scale = 1; v.x = 0; v.y = 0; }
     });
+    syncWideUI();
     fitStage();
     draw();
     syncAspectUI();
@@ -412,11 +526,20 @@
      ============================================================ */
   function bindPhoto() {
     const input = $('#file-photo');
-    $('#btn-photo').addEventListener('click', () => input.click());
+    $('#btn-photo').addEventListener('click', () => {
+      /* 사진이 있으면 큰 새창(순서 바꾸기), 없으면 바로 사진 고르기 */
+      if ((st.bg.photos || []).length) openPhotoWindow();
+      else input.click();
+    });
     input.addEventListener('change', async () => {
       const files = Array.from(input.files || []);
       input.value = '';
-      if (files.length) await addPhotos(files);
+      if (!files.length) return;
+      const ok = await addPhotos(files);
+      /* 넣은 사진을 크게 보며 순서를 잡을 수 있게 새창으로 */
+      if (!ok) return;
+      if (photoOpen) renderPhotoGrid();
+      else openPhotoWindow();
     });
     $$('[data-dur]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -430,11 +553,6 @@
         draw();
         savePrefs();
       });
-    });
-
-    /* 사진 전환효과 — 없음 · 페이드 · 천천히 */
-    $$('[data-trans]').forEach((b) => {
-      b.addEventListener('click', () => setTransition(b.dataset.trans));
     });
 
     /* 채움 / 끼움 (VLLO 처럼 영상 왼쪽 버튼) */
@@ -511,9 +629,9 @@
 
   async function addPhotos(files) {
     const list = files.filter((f) => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name || ''));
-    if (!list.length) { toast('사진 파일을 골라 주세요.', 'err'); return; }
+    if (!list.length) { toast('사진 파일을 골라 주세요.', 'err'); return 0; }
     const room = PHOTO_MAX - (st.bg.photos || []).length;
-    if (room <= 0) { toast(`사진은 ${PHOTO_MAX}장까지 넣을 수 있어요.`, 'err'); return; }
+    if (room <= 0) { toast(`사진은 ${PHOTO_MAX}장까지 넣을 수 있어요.`, 'err'); return 0; }
     const use = list.slice(0, room);
     const wasEmpty = !st.bg.photos.length;
     let ok = 0;
@@ -524,7 +642,7 @@
       st.bg.photos.push(rec.id);
       ok++;
     }
-    if (!ok) { toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', 'err'); return; }
+    if (!ok) { toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.', 'err'); return 0; }
     if (st.bg.photos.length) st.bg.imageId = st.bg.photos[0];
     if (wasEmpty) { st.bg.scale = 1; st.bg.x = 0; st.bg.y = 0; }
     /* 방금 넣은 첫 사진부터 만질 수 있게 */
@@ -534,6 +652,7 @@
     if (added.length && !playing) { st.time = photoJumpTime(added[0]); updateTime(); draw(); }
     draw();
     toast(ok === 1 ? '사진 1장을 넣었어요.' : `사진 ${ok}장을 넣었어요.`, 'ok');
+    return ok;
   }
 
   function loadImage(file) {
@@ -571,20 +690,6 @@
     draw();
   }
 
-  function movePhoto(id, dir) {
-    const arr = st.bg.photos;
-    const i = arr.indexOf(id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= arr.length) return;
-    arr.splice(i, 1);
-    arr.splice(j, 0, id);
-    st.bg.imageId = arr[0] || null;
-    if (!playing) st.time = photoJumpTime(selectedPhotoId() || id);
-    syncPhotoUI();
-    updateTime();
-    draw();
-  }
-
   function renderFrames() {
     const wrap = $('#sr-frames');
     if (!wrap) return;
@@ -596,12 +701,8 @@
       box.className = 'sr-frame';
       box.classList.toggle('is-on', id === selectedPhotoId());
       box.innerHTML = `<img alt="" src="${rec.url}"><span class="n">${i + 1}</span>` +
-        `<button class="x" type="button" aria-label="${i + 1}번 사진 빼기">✕</button>` +
-        `<span class="mv"><button class="l" type="button" aria-label="앞으로">◀</button>` +
-        `<button class="r" type="button" aria-label="뒤로">▶</button></span>`;
+        `<button class="x" type="button" aria-label="${i + 1}번 사진 빼기">✕</button>`;
       box.querySelector('.x').addEventListener('click', () => removePhoto(id));
-      box.querySelector('.mv .l').addEventListener('click', () => movePhoto(id, -1));
-      box.querySelector('.mv .r').addEventListener('click', () => movePhoto(id, 1));
       box.addEventListener('click', (e) => {
         if (e.target.closest('button')) return;
         selectPhoto(id, true);
@@ -619,33 +720,253 @@
     }
   }
 
+  /* ============================================================
+     사진 새창 — 크게 보기 · 꾹 눌러 순서 바꾸기 (프레임공방 방식)
+     ============================================================ */
+  const pdrag = {
+    pending: false, active: false, idx: -1, moved: false,
+    startX: 0, startY: 0, lastX: 0, lastY: 0, offX: 0, offY: 0,
+    timer: 0, ghost: null, raf: 0
+  };
+  let photoOpen = false;
+  let photoClickBlock = 0;
+
+  function openPhotoWindow() {
+    if (photoOpen) return;
+    photoOpen = true;
+    renderPhotoGrid();
+    const m = $('#photo-modal');
+    if (!m) return;
+    m.classList.add('is-open');
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('sr-lock');
+    pushUi();
+    const sc = $('#photo-scroll');
+    if (sc) sc.scrollTop = 0;
+  }
+
+  function closePhotoWindow(fromPop) {
+    if (!photoOpen) return;
+    cancelPhotoDrag();
+    photoOpen = false;
+    const m = $('#photo-modal');
+    if (m) {
+      m.classList.remove('is-open');
+      m.setAttribute('aria-hidden', 'true');
+    }
+    document.body.classList.remove('sr-lock');
+    syncPhotoUI();
+    updateTime();
+    requestAnimationFrame(() => { fitStage(); draw(); });
+    if (!fromPop) popUi();
+  }
+
+  function renderPhotoGrid() {
+    const grid = $('#photo-grid');
+    if (!grid) return;
+    const list = st.bg.photos || [];
+    grid.innerHTML = '';
+    list.forEach((id, i) => {
+      const rec = S.images.get(id);
+      if (!rec) return;
+      const card = document.createElement('div');
+      card.className = 'sr-pcard';
+      card.dataset.index = String(i);
+      if (id === selectedPhotoId()) card.classList.add('is-on');
+      if (pdrag.active && pdrag.idx === i) card.classList.add('is-dragging-slot');
+      card.innerHTML = `<img alt="" src="${rec.url}" draggable="false">` +
+        `<span class="pn">${i + 1}</span>` +
+        `<button class="px" type="button" aria-label="${i + 1}번 사진 빼기">✕</button>`;
+      const x = card.querySelector('.px');
+      x.addEventListener('pointerdown', (e) => e.stopPropagation());
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removePhoto(id);
+        renderPhotoGrid();
+      });
+      card.addEventListener('pointerdown', (e) => startPhotoPress(card, i, e));
+      card.addEventListener('click', () => {
+        if (Date.now() < photoClickBlock) return;
+        selectPhoto(id, true);
+        renderPhotoGrid();
+      });
+      card.addEventListener('contextmenu', (e) => e.preventDefault());
+      grid.appendChild(card);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'sr-pcard sr-pcard-add';
+    add.setAttribute('aria-label', '사진 더 넣기');
+    add.innerHTML = '<span>＋</span><small>사진 더 넣기</small>';
+    add.addEventListener('click', () => $('#file-photo').click());
+    grid.appendChild(add);
+
+    const count = $('#photo-count');
+    if (count) count.textContent = list.length + '장';
+    const hint = $('#photo-hint');
+    if (hint) hint.hidden = list.length < 2;
+  }
+
+  /* ---------- 꾹 눌러 드래그 (0.25초) ---------- */
+  function startPhotoPress(card, idx, e) {
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    cancelPhotoDrag();
+    pdrag.pending = true;
+    pdrag.startX = pdrag.lastX = e.clientX;
+    pdrag.startY = pdrag.lastY = e.clientY;
+    const delay = e.pointerType === 'mouse' ? 150 : 260;
+    pdrag.timer = setTimeout(() => activatePhotoDrag(card, idx), delay);
+  }
+
+  function activatePhotoDrag(card, idx) {
+    if (!pdrag.pending) return;
+    pdrag.pending = false;
+    pdrag.active = true;
+    pdrag.idx = idx;
+    pdrag.moved = false;
+    if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) { /* ignore */ } }
+    const r = card.getBoundingClientRect();
+    pdrag.offX = pdrag.lastX - r.left;
+    pdrag.offY = pdrag.lastY - r.top;
+    const rec = S.images.get((st.bg.photos || [])[idx]);
+    const ghost = document.createElement('div');
+    ghost.className = 'sr-drag-ghost';
+    ghost.style.width = Math.round(r.width) + 'px';
+    ghost.style.height = Math.round(r.height) + 'px';
+    if (rec) ghost.innerHTML = `<img alt="" src="${rec.url}">`;
+    document.body.appendChild(ghost);
+    pdrag.ghost = ghost;
+    positionPhotoGhost(pdrag.lastX, pdrag.lastY);
+    renderPhotoGrid();
+    pdrag.raf = requestAnimationFrame(autoScrollPhoto);
+  }
+
+  function positionPhotoGhost(x, y) {
+    if (!pdrag.ghost) return;
+    pdrag.ghost.style.left = (x - pdrag.offX) + 'px';
+    pdrag.ghost.style.top = (y - pdrag.offY) + 'px';
+  }
+
+  function autoScrollPhoto() {
+    if (!pdrag.active) { pdrag.raf = 0; return; }
+    const area = $('#photo-scroll');
+    if (area) {
+      const rect = area.getBoundingClientRect();
+      const edge = 60;
+      let delta = 0;
+      if (pdrag.lastY < rect.top + edge) delta = -10;
+      else if (pdrag.lastY > rect.bottom - edge) delta = 10;
+      if (delta) {
+        area.scrollTop += delta;
+        checkPhotoSwap(pdrag.lastX, pdrag.lastY);
+      }
+    }
+    pdrag.raf = requestAnimationFrame(autoScrollPhoto);
+  }
+
+  function checkPhotoSwap(x, y) {
+    if (!pdrag.active || pdrag.idx < 0) return;
+    const el = document.elementFromPoint(x, y);
+    const card = el ? el.closest('.sr-pcard') : null;
+    if (!card || card.classList.contains('sr-pcard-add')) return;
+    const to = Number(card.dataset.index);
+    if (!isFinite(to) || to === pdrag.idx) return;
+    const arr = st.bg.photos;
+    if (!arr || to < 0 || to >= arr.length || pdrag.idx >= arr.length) return;
+    const [item] = arr.splice(pdrag.idx, 1);
+    arr.splice(to, 0, item);
+    pdrag.idx = to;
+    pdrag.moved = true;
+    st.bg.imageId = arr[0] || null;
+    renderPhotoGrid();
+    renderFrames();
+  }
+
+  function cancelPhotoDrag() {
+    if (pdrag.timer) { clearTimeout(pdrag.timer); pdrag.timer = 0; }
+    if (pdrag.raf) { cancelAnimationFrame(pdrag.raf); pdrag.raf = 0; }
+    if (pdrag.ghost) { pdrag.ghost.remove(); pdrag.ghost = null; }
+    const wasActive = pdrag.active;
+    const moved = pdrag.moved;
+    pdrag.pending = false;
+    pdrag.active = false;
+    pdrag.idx = -1;
+    pdrag.moved = false;
+    if (wasActive) {
+      photoClickBlock = Date.now() + 400;
+      renderPhotoGrid();
+      if (moved) {
+        if (!playing) { const id = selectedPhotoId(); if (id) st.time = photoJumpTime(id); }
+        updateTime();
+        draw();
+        savePrefs();
+        toast('사진 순서를 바꿨어요.', 'ok');
+      }
+    }
+  }
+
+  function bindPhotoWindow() {
+    const ok = $('#photo-ok');
+    if (ok) ok.addEventListener('click', () => closePhotoWindow());
+    const add = $('#photo-add');
+    if (add) add.addEventListener('click', () => $('#file-photo').click());
+    const modal = $('#photo-modal');
+    if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closePhotoWindow(); });
+
+    window.addEventListener('pointermove', (e) => {
+      if (pdrag.pending) {
+        pdrag.lastX = e.clientX;
+        pdrag.lastY = e.clientY;
+        if (Math.abs(e.clientX - pdrag.startX) > 10 || Math.abs(e.clientY - pdrag.startY) > 10) {
+          clearTimeout(pdrag.timer);
+          pdrag.timer = 0;
+          pdrag.pending = false;
+        }
+      } else if (pdrag.active) {
+        pdrag.lastX = e.clientX;
+        pdrag.lastY = e.clientY;
+        positionPhotoGhost(e.clientX, e.clientY);
+        checkPhotoSwap(e.clientX, e.clientY);
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      if (pdrag.pending || pdrag.active) cancelPhotoDrag();
+    });
+    window.addEventListener('pointercancel', () => {
+      if (pdrag.pending || pdrag.active) cancelPhotoDrag();
+    });
+    /* 드래그 중에는 화면이 같이 스크롤되지 않게 */
+    window.addEventListener('touchmove', (e) => {
+      if (pdrag.active && e.cancelable) e.preventDefault();
+    }, { passive: false });
+  }
+
   function syncPhotoUI() {
     const n = (st.bg.photos || []).length;
     renderFrames();
     const pick = $('#btn-photo');
-    if (pick) pick.hidden = n > 0;
+    if (pick) {
+      /* 사진이 있으면 누를 때 큰 새창(순서 바꾸기)이 열린다 */
+      pick.hidden = false;
+      const label = n ? '🖼 사진 크게 보기 · 순서 바꾸기' : '＋ 사진 고르기';
+      if (pick.dataset.label !== label) {
+        pick.dataset.label = label;
+        const ic = label.slice(0, 2);
+        pick.innerHTML = `<span class="sr-big-ic">${ic}</span> ${label.slice(2).trim()}`;
+        pick.setAttribute('aria-label', n ? '사진 새창 열기' : '사진 고르기');
+      }
+    }
     $$('[data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === st.bg.photoDur));
-    syncTransUI();
     syncAspectUI();
     syncPhotoViewUI();
+    schedulePanelFit();
   }
 
-  /* ---------- 사진 전환효과 ---------- */
-  function setTransition(t) {
-    const v = ['none', 'fade', 'slow'].includes(t) ? t : 'fade';
-    st.bg.transition = v;
-    st.bg.fadeOn = v !== 'none';
-    st.bg.fade = v === 'slow' ? 1.4 : 0.7;
-    syncTransUI();
-    draw();
-    savePrefs();
-  }
-
-  function syncTransUI() {
-    const v = ['none', 'fade', 'slow'].includes(st.bg.transition)
-      ? st.bg.transition
-      : (st.bg.fadeOn === false ? 'none' : 'fade');
-    $$('[data-trans]').forEach((b) => b.classList.toggle('is-on', b.dataset.trans === v));
+  /* ---------- 사진 전환효과 — 기본 '페이드' 고정 ---------- */
+  function forceFade() {
+    st.bg.transition = 'fade';
+    st.bg.fadeOn = true;
+    st.bg.fade = 0.7;
   }
 
   /** 채움/끼움 버튼을 지금 만지는 사진 값으로 */
@@ -1373,8 +1694,14 @@
   function startPlay() {
     if (st.tracks.length) {
       if (!S.tl.total) return;
+      /* 폰에서 오디오가 잠들어 있으면 깨우고 재생 (제스처 안에서 호출됨) */
+      if (S.engine.resumeIfNeeded) S.engine.resumeIfNeeded();
       const from = st.time >= S.tl.total - 0.08 ? 0 : st.time;
       S.engine.play(from);
+      if (!S.engine.isPlaying()) {
+        toast('미리보기를 재생하지 못했어요. 다시 한 번 눌러 주세요.', 'err');
+        return;
+      }
       playing = 'audio';
     } else {
       playing = 'idle';
@@ -1383,6 +1710,14 @@
     }
     if (!rafId) rafId = requestAnimationFrame(tick);
     syncPlayUI();
+  }
+
+  /* 노래가 없을 때(사진만) 미리보기 길이 — 사진 한 장씩 다 돌면 다시 처음으로 */
+  function idleTotal() {
+    const n = (st.bg.photos || []).length;
+    if (!n) return 6;
+    const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
+    return Math.max(2, n * dur);
   }
 
   function stopPlay() {
@@ -1402,7 +1737,7 @@
     } else {
       st.time = idleFrom + (performance.now() - idleStart) / 1000;
     }
-    const total = st.tracks.length ? S.tl.total : 6;
+    const total = st.tracks.length ? S.tl.total : idleTotal();
     if (st.time >= total) {
       if (!st.tracks.length) {
         st.time = 0; idleFrom = 0; idleStart = performance.now();
@@ -1487,6 +1822,7 @@
     updateTime();
     syncPlayUI();
     draw();
+    schedulePanelFit();
   }
 
   /* ============================================================
@@ -1498,7 +1834,7 @@
         v: 4,
         aspect: st.aspect,
         photoDur: st.bg.photoDur,
-        trans: st.bg.transition,
+        trans: 'fade',
         tpl: st.title.tpl,
         tplPos: st.title.tplPos,
         font: st.title.font,
@@ -1533,11 +1869,7 @@
     try { d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) { /* ignore */ }
     if (!d) return;
     if ([4, 8, 10].includes(Number(d.photoDur))) st.bg.photoDur = Number(d.photoDur);
-    if (['none', 'fade', 'slow'].includes(d.trans)) {
-      st.bg.transition = d.trans;
-      st.bg.fadeOn = d.trans !== 'none';
-      st.bg.fade = d.trans === 'slow' ? 1.4 : 0.7;
-    }
+    forceFade();
     if (TPL[d.tpl]) st.title.tpl = d.tpl;
     if (d.tplPos && typeof d.tplPos === 'object') {
       const map = {};
