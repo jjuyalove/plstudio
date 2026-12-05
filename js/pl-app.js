@@ -144,6 +144,9 @@
     current = name;
 
     if (name === 'preview') {
+      const tr = activeTrack();
+      const pt = $('#previewTitle');
+      if (pt) pt.textContent = tr ? tr.name : '미리보기';
       fitStage();
       setSel(selId || 'title');
       startLoop();

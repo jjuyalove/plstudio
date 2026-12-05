@@ -332,7 +332,7 @@
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fill();
     } else if (style === 'ring') {
-      const r0 = Math.min(w, h * 2.2) * 0.13;
+      const r0 = Math.max(24, Math.min(w * 0.2, h * 0.78));
       const N = 40;
       const thick = Math.max(3, r0 * 0.22);
       for (let i = 0; i < N; i++) {
