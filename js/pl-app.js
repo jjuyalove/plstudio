@@ -42,6 +42,7 @@
   let panZoom = false;
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
+  const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
   let busyMusic = false;
 
   /* ============================================================
@@ -484,6 +485,14 @@
     return st.tracks.find((t) => t.id === st.activeId) || st.tracks[0] || null;
   }
 
+  /** 영상에 쓰는 곡은 늘 한 곡 — 고른 곡만 남긴다 */
+  function setActiveTrack(tr) {
+    st.tracks = [tr];
+    st.activeId = tr.id;
+    S.recalc();
+    updateSaveUI();
+  }
+
   function syncMusic() {
     const wrap = $('#trackList');
     wrap.innerHTML = '';
@@ -549,7 +558,7 @@
     if (key === 'custom') {
       const tr = st.tracks.find((x) => !x.builtin);
       if (!tr) { toast('내 음악을 먼저 가져와 주세요', 'err'); return; }
-      st.activeId = tr.id;
+      setActiveTrack(tr);
       applyTrackToLook(tr);
       syncMusic(); syncHome();
       playTrack(tr);
@@ -557,7 +566,7 @@
     }
     const def = DEFAULT_TRACKS.find((t) => t.key === key);
     if (!def) return;
-    let tr = st.tracks.find((x) => x.builtin === key);
+    let tr = builtinCache.get(key);
     if (!tr) {
       if (avail[key] === false) { toast('이 곡의 음원 파일이 아직 없어요', 'err'); return; }
       toast(`${def.name} 불러오는 중…`);
@@ -571,9 +580,8 @@
         const file = new File([blob], def.name + '.mp3', { type: blob.type || 'audio/mpeg' });
         const buffer = await S.engine.decode(file);
         tr = { id: 'd-' + key, name: def.name, builtin: key, buffer, duration: buffer.duration };
-        st.tracks.push(tr);
+        builtinCache.set(key, tr);
         avail[key] = true;
-        syncMusic();
       } catch (e) {
         console.warn('[plshop] track load failed', e);
         avail[key] = false;
@@ -582,8 +590,7 @@
         return;
       }
     }
-    st.activeId = tr.id;
-    S.recalc();
+    setActiveTrack(tr);
     applyTrackToLook(tr);
     syncMusic(); syncHome();
     playTrack(tr);
@@ -627,12 +634,9 @@
     try { await S.engine.resume(); } catch (err) { /* ignore */ }
     try {
       const buffer = await S.engine.decode(file);
-      st.tracks = st.tracks.filter((t) => t.builtin);
       const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, buffer, duration: buffer.duration };
-      st.tracks.push(tr);
-      st.activeId = tr.id;
+      setActiveTrack(tr);
       applyTrackToLook(tr);
-      S.recalc();
       syncMusic(); syncHome();
       $('#importedName').textContent = tr.name;
       openModal('importedModal');

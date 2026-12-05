@@ -107,12 +107,12 @@ h1, h2, h3, p { margin: 0; }
   transition: opacity 0.3s ease;
   filter: saturate(0.92) blur(1.5px);
 }
-.home-bg.is-on { opacity: 0.5; }
+.home-bg.is-on { opacity: 0.72; }
 .home-bg::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(255,251,240,0.55) 0%, rgba(255,251,240,0.25) 45%, rgba(236,242,248,0.72) 100%);
+  background: linear-gradient(180deg, rgba(255,251,240,0.42) 0%, rgba(255,251,240,0.16) 45%, rgba(236,242,248,0.62) 100%);
 }
 .home-top, .home-bottom { position: relative; z-index: 1; }
 .home-top { display: flex; flex-direction: column; gap: 8px; }
