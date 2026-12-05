@@ -98,6 +98,7 @@
       syncTextFields();
       syncPlayBtn();
       updateTimer();
+      setSel('title');
       R().resize();
       draw();
       checkTrackFiles();
@@ -142,6 +143,7 @@
 
     if (name === 'preview') {
       fitStage();
+      setSel(selId || 'title');
       startLoop();
       draw();
     } else {
@@ -957,6 +959,7 @@
 
     box.addEventListener('pointerdown', (e) => {
       if (current !== 'preview') return;
+      if (e.target.closest && e.target.closest('button')) return;   /* 재생 버튼은 손짓과 상관없이 눌리게 */
       box.setPointerCapture(e.pointerId);
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
