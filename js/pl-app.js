@@ -43,6 +43,8 @@
   let dragPhoto = null;
   let selId = 'title';
   let panZoom = false;
+  let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
+  let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
   const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
@@ -160,14 +162,16 @@
      화면 전환
      ============================================================ */
   const VIEW_NAMES = { home: '홈', gallery: '1. 사진선택', music: '2. 음악', lyrics: '3. 가사 업로드', effect: '4. 효과', preview: '미리보기' };
-  const STAGE_HOSTS = { home: 'stageHome', gallery: 'stageGallery', preview: 'stagePreview' };
+  const STAGE_HOSTS = { home: 'stageHome', preview: 'stagePreview' };
+  /* 1~4 메뉴로 들어가면 재생 중인 음악을 바로 멈춘다 */
+  const MENU_VIEWS = { gallery: 1, music: 1, lyrics: 1, effect: 1 };
 
   /** 가운데 편집화면은 하나뿐이다 — 화면이 바뀌면 그 화면 안으로 옮겨 담는다 */
   function placeStage(name) {
-    const box = $('#frameBox');
-    const host = $('#' + (STAGE_HOSTS[name] || 'stageHome'));
-    if (!box || !host) return;
-    if (box.parentElement !== host) host.appendChild(box);
+    const wrap = $('#stageWrap');
+    const host = $(STAGE_HOSTS[name] ? '#' + STAGE_HOSTS[name] : '#stagePark');
+    if (!wrap || !host) return;
+    if (wrap.parentElement !== host) host.appendChild(wrap);
     stageView = STAGE_HOSTS[name] ? name : stageView;
     requestAnimationFrame(() => { fitStage(); draw(); });
   }
@@ -185,7 +189,11 @@
       placeStage(name);
     } else {
       setBig(false);
+      placeStage(name);
     }
+
+    /* 1~4 메뉴에 들어가면 소리는 바로 멈춘다 */
+    if (MENU_VIEWS[name]) pauseAudio();
 
     if (name === 'preview') {
       const tr = activeTrack();
@@ -285,8 +293,8 @@
   /* 크게 보기에서 영상 밖(검은 여백)을 누르면 작게 돌아온다 */
   function bigOutside(e) {
     if (!big) return;
-    const box = $('#frameBox');
-    if (box && box.contains(e.target)) return;
+    const wrap = $('#stageWrap');
+    if (wrap && wrap.contains(e.target)) return;
     setBig(false);
   }
 
@@ -299,6 +307,10 @@
       try { URL.revokeObjectURL(customTrack.url); } catch (e) { /* ignore */ }
     }
     customTrack = null;
+    titleAuto = true;
+    panZoom = false;
+    const pz = $('#btnPanZoom');
+    if (pz) { pz.classList.remove('is-on'); pz.setAttribute('aria-pressed', 'false'); }
     try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
     photoSeq = 0;
     muted = false;
@@ -374,12 +386,6 @@
       draw();
       savePrefs();
     });
-    $('#opacityRange').addEventListener('input', (e) => {
-      st.bg.opacity = S.clamp(Number(e.target.value) / 100, 0.2, 1);
-      $('#opacityVal').textContent = Math.round(st.bg.opacity * 100) + '%';
-      draw();
-      savePrefsSoon();
-    });
     $('#durChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-dur]');
       if (!b) return;
@@ -413,9 +419,6 @@
     $$('#fitChips [data-fit]').forEach((b) => b.classList.toggle('is-on', b.dataset.fit === st.bg.fit));
     $$('#bgChips [data-bgkind]').forEach((b) => b.classList.toggle('is-on', b.dataset.bgkind === st.bg.bgKind));
     $$('#durChips [data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === Number(st.bg.photoDur)));
-    const pct = Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100);
-    $('#opacityRange').value = String(pct);
-    $('#opacityVal').textContent = pct + '%';
     renderGallery();
   }
 
@@ -647,30 +650,34 @@
       const state = on ? (playing ? '❚❚ 멈춤' : '▶ 재생') : (has ? '▶ 듣기' : '준비 중');
       const row = document.createElement('div');
       row.className = 'track-row' + (on ? ' is-on' : '');
+      /* ▶ 듣기까지 통째로 버튼 안에 넣는다 — '듣기' 글자를 눌러도 바로 재생된다 */
       row.innerHTML = `
         <button type="button" class="track-main" data-pick="${t.key}">
           <span class="track-ico">${t.emoji}</span>
           <span class="track-name">${t.name}</span>
+          <span class="track-state">${state}</span>
         </button>
-        <span class="track-state">${state}</span>
         <a class="track-dl${has ? '' : ' is-off'}" href="${trackSrc[t.key] || t.src}" download="${t.name}.mp3" aria-label="${t.name} 내려받기">⬇</a>`;
       wrap.appendChild(row);
     });
 
-    /* 내 음악 — 가져오면 이름과 '다시 선택'만 보여 준다 */
+    /* 내 음악 — 가져온 파일 이름만 보여 주고, 고른 곡에만 테두리를 준다 */
     const box = $('#btnImport');
     const name = $('#importName');
     const sub = $('#importSub');
     const act = $('#importAction');
     if (customTrack) {
+      const on = !!(st.activeId && st.tracks[0] && st.tracks[0].id === customTrack.id);
       box.classList.add('is-done');
-      $('#importIco').textContent = '✅';
-      name.textContent = '음악을 가져왔어요';
-      sub.textContent = customTrack.name;
-      sub.hidden = false;
+      box.classList.toggle('is-on', on);
+      box.classList.toggle('is-off', !on);
+      $('#importIco').textContent = on ? '🎵' : '🎧';
+      name.textContent = customTrack.name;
+      sub.hidden = true;
+      sub.textContent = '';
       act.textContent = '다시 선택';
     } else {
-      box.classList.remove('is-done');
+      box.classList.remove('is-done', 'is-on', 'is-off');
       $('#importIco').textContent = '📂';
       name.textContent = '내 음악 가져오기';
       sub.hidden = true;
@@ -733,19 +740,33 @@
         return;
       }
     }
+    const prev = activeTrack();
     setActiveTrack(tr);
-    applyTrackToLook(tr);
+    applyTrackToLook(tr, prev);
     syncMusic(); syncHome();
     startPlayback(0);
   }
 
-  function applyTrackToLook(tr) {
-    /* 제목을 아직 안 썼으면 곡 이름을 넣어 준다 */
+  function isAutoTitle(text) {
+    const s = String(text == null ? '' : text).trim();
+    if (!s) return true;
+    if (s === '나의 플레이리스트') return true;
+    if (DEFAULT_TRACKS.some((d) => d.name === s)) return true;
+    if (customTrack && customTrack.name === s) return true;
+    return false;
+  }
+
+  function applyTrackToLook(tr, prev) {
+    /* 제목이 자동으로 채워진 것이면 곡을 바꿀 때 그 곡 이름으로 같이 바꾼다.
+       (내 음악을 고른 뒤 기본곡을 누르면 제목이 내 파일 이름으로 남는 문제) */
     const ti = st.els.title;
-    if (!ti.text || ti.text === '나의 플레이리스트' || DEFAULT_TRACKS.some((d) => d.name === ti.text)) {
+    const auto = titleAuto || isAutoTitle(ti.text) || (prev && prev.name && ti.text === prev.name);
+    if (auto) {
       ti.text = tr.name;
+      titleAuto = true;
       syncTextFields();
     }
+    if (st.els.sub && isAutoTitle(st.els.sub.text)) st.els.sub.text = '';
     savePrefs();
     draw();
   }
@@ -821,14 +842,15 @@
     try {
       const url = URL.createObjectURL(file);
       const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0 };
+      const prev = activeTrack();
       customTrack = tr;
       setActiveTrack(tr);
-      applyTrackToLook(tr);
+      applyTrackToLook(tr, prev);
       syncMusic(); syncHome();
       draw();
       const dur = await S.engine.load(url);
       if (dur) { tr.duration = dur; S.recalc(); updateSaveUI(); updateTimer(); }
-      toast('음악을 가져왔어요');
+      toast(`${tr.name} 곡을 선택했어요`);
     } catch (err) {
       console.warn('[plshop] import audio', err);
       toast('이 음악 파일은 열 수 없어요', 'err');
@@ -926,23 +948,53 @@
     }
   }
 
+  /* 가사 수정 — 줄마다 입력칸(텍스트박스)으로 보여 준다 */
   function openLyricEdit() {
     if (!st.cues.length) { toast('먼저 가사를 올려 주세요', 'err'); return; }
-    $('#lyricEditArea').value = L.buildSRT(st.cues);
+    const rows = $('#lyricRows');
+    rows.innerHTML = '';
+    st.cues.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = 'lyric-row';
+      const ko = String(c.ko || c.en || '');
+      row.innerHTML = `<span class="ly-time">${i + 1} · ${clock(c.start)} → ${clock(c.end)}</span>
+        <textarea rows="2" data-i="${i}" spellcheck="false" aria-label="${i + 1}번째 가사">${escapeHtml(ko)}</textarea>`;
+      if (c.en && c.ko) {
+        const en = document.createElement('input');
+        en.type = 'text';
+        en.className = 'ly-en';
+        en.dataset.i = String(i);
+        en.dataset.en = '1';
+        en.value = c.en;
+        en.setAttribute('spellcheck', 'false');
+        en.setAttribute('aria-label', `${i + 1}번째 영어 가사`);
+        row.appendChild(en);
+      }
+      rows.appendChild(row);
+    });
     openModal('lyricEditModal');
   }
 
   function saveLyricEdit() {
-    const text = $('#lyricEditArea').value || '';
-    const cues = L.cuesFromSRT(text);
-    if (!cues.length) { toast('가사 코드를 읽지 못했어요. 시간과 글자를 확인해 주세요.', 'err'); return; }
-    st.cues = cues;
+    if (!st.cues.length) { closeModal('lyricEditModal'); return; }
+    const next = st.cues.map((c) => ({ start: c.start, end: c.end, ko: c.ko || '', en: c.en || '' }));
+    $$('#lyricRows [data-i]').forEach((el) => {
+      const i = Number(el.dataset.i);
+      if (!next[i]) return;
+      if (el.dataset.en) next[i].en = el.value.trim();
+      else next[i].ko = el.value.trim();
+    });
+    if (!next.some((c) => (c.ko || '').trim() || (c.en || '').trim())) {
+      toast('가사가 비었어요. 한 줄이라도 적어 주세요.', 'err');
+      return;
+    }
+    st.cues = next;
     if (!st.cueName) st.cueName = '가사';
     closeModal('lyricEditModal');
     syncLyrics();
     syncHome();
     draw();
-    toast(`${cues.length}줄 가사를 고쳤어요`);
+    toast(`${next.length}줄 가사를 고쳤어요`);
   }
 
   /* ============================================================
@@ -983,27 +1035,44 @@
     syncFonts();
     syncEq();
     syncAnim();
+    syncPreviewOpts();
     showView('preview');
+  }
+
+  /* 미리보기 조절 — 사진 투명도 · 이퀄라이저 크기 */
+  function syncPreviewOpts() {
+    const pct = Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100);
+    const op = $('#opacityRange');
+    const ov = $('#opacityVal');
+    if (op) op.value = String(pct);
+    if (ov) ov.textContent = pct + '%';
+    const eq = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
+    const er = $('#eqSizeRange');
+    const ev = $('#eqSizeVal');
+    if (er) er.value = String(eq);
+    if (ev) ev.textContent = eq + '%';
   }
 
   function bindPreview() {
     $('#btnPreviewBack').addEventListener('click', () => { showView('home', false); });
-    $('#btnReplay').addEventListener('click', () => {
-      st.time = 0;
-      if (playing) { S.engine.seek(0); }
-      draw(); updateTimer();
-    });
-    $('#btnPanZoom').addEventListener('click', () => {
-      panZoom = !panZoom;
-      $('#btnPanZoom').classList.toggle('is-on', panZoom);
-      $('#btnPanZoom').setAttribute('aria-pressed', panZoom ? 'true' : 'false');
-      R().showSel = !panZoom;
-      setSel(panZoom ? null : (selId || 'title'));
-      draw();
-      toast(panZoom ? '사진을 손가락으로 움직이고 키울 수 있어요' : '글자를 손가락으로 움직여 보세요');
-    });
+    $('#btnPanZoom').addEventListener('click', () => setPanZoom(!panZoom));
     $('#btnAddText').addEventListener('click', addExtra);
     $('#btnDelExtra').addEventListener('click', delExtra);
+
+    /* 투명도 — 사진선택에서 미리보기로 옮겼다 */
+    $('#opacityRange').addEventListener('input', (e) => {
+      st.bg.opacity = S.clamp(Number(e.target.value) / 100, 0.2, 1);
+      $('#opacityVal').textContent = Math.round(st.bg.opacity * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
+    /* 이퀄라이저 크기 */
+    $('#eqSizeRange').addEventListener('input', (e) => {
+      st.els.eq.scale = S.clamp(Number(e.target.value) / 100, 0.4, 1.8);
+      $('#eqSizeVal').textContent = Math.round(st.els.eq.scale * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
 
     $('#fontChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-font]');
@@ -1026,18 +1095,38 @@
       draw();
       savePrefs();
     });
-    $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); });
+    $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; titleAuto = false; draw(); savePrefsSoon(); preloadFontsSoon(); });
     $('#inputSub').addEventListener('input', (e) => { st.els.sub.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); });
     $('#inputExtra').addEventListener('input', (e) => {
       const ex = st.extras.find((x) => 'x-' + x.id === selId);
       if (ex) { ex.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); }
     });
     ['inputTitle', 'inputSub', 'inputExtra'].forEach((id) => {
-      $('#' + id).addEventListener('focus', () => {
+      const el = $('#' + id);
+      if (!el) return;
+      el.addEventListener('focus', () => {
         const map = { inputTitle: 'title', inputSub: 'sub', inputExtra: selId && selId.indexOf('x-') === 0 ? selId : null };
         if (map[id]) setSel(map[id]);
       });
     });
+  }
+
+  /* 팬줌 켜기 — 사진에 손가락이 닿는 순간 움직일 여유(살짝 확대)를 만들어 준다 */
+  function setPanZoom(on) {
+    panZoom = !!on;
+    const b = $('#btnPanZoom');
+    if (b) {
+      b.classList.toggle('is-on', panZoom);
+      b.setAttribute('aria-pressed', panZoom ? 'true' : 'false');
+    }
+    if (panZoom) {
+      const ph = currentPhotoView();
+      if (ph && (ph.view.s || 1) < 1.2) { ph.view.s = 1.25; savePrefsSoon(); }
+    }
+    R().showSel = !panZoom;
+    setSel(panZoom ? null : (selId || 'title'));
+    draw();
+    toast(panZoom ? '사진을 손가락으로 움직이고 키울 수 있어요' : '글자를 손가락으로 움직여 보세요');
   }
 
   /* 글꼴을 바꿀 때 글자가 튀지 않게 — 쓸 글자를 먼저 받아 두고 그린다 */
@@ -1098,14 +1187,13 @@
         /* 멈춰 있어도 이퀄라이저·효과는 살아 있게 */
         visualTime += 1 / fps;
       }
-      R().showSel = !panZoom && !playing && !!selId && current === 'preview';
+      /* 선택한 글자의 점선박스는 음악이 재생 중이어도 보여야 한다 */
+      const showSel = !panZoom && !!selId && current === 'preview';
+      R().showSel = showSel;
       const tag = $('#selTag');
-      if (tag) {
-        const show = R().showSel && current === 'preview';
-        if (show && tag.hidden) tag.hidden = false;
-        else if (!show && !tag.hidden) tag.hidden = true;
-      }
-      R().draw(visualTime);
+      if (tag) tag.hidden = !showSel;
+      /* 글자를 끄는 동안에는 화면 시간을 멈춰 배경 사진이 흔들리지 않게 한다 */
+      R().draw(dragFreezeT != null ? dragFreezeT : visualTime);
       updateTimer();
     };
     rafId = requestAnimationFrame(tick);
@@ -1142,40 +1230,33 @@
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
   }
 
+  /* 편집화면 크기 — 첫 화면과 미리보기가 똑같은 계산을 쓴다.
+     영상은 조작줄(28px)을 뺀 자리에 비율 그대로 꽉 맞춘다. */
   function fitStage() {
+    const wrap = $('#stageWrap');
     const box = $('#frameBox');
-    if (!box) return;
-    const host = box.parentElement;
+    if (!wrap || !box) return;
+    const host = wrap.parentElement;
     if (!host || !host.classList || !host.classList.contains('stage-host')) return;
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
+    const ratio = A.w / A.h;
+    const ctl = wrap.querySelector('.stage-ctl');
+    const ctlH = (ctl && !big ? ctl.offsetHeight + 6 : 0);
 
+    let availW, availH;
     if (big) {
-      host.style.width = Math.max(320, window.innerWidth) + 'px';
-      host.style.height = Math.max(240, window.innerHeight) + 'px';
-    } else if (host.dataset.shape === 'square') {
-      const wrap = host.parentElement;
-      const r = wrap ? wrap.getBoundingClientRect() : { width: 360, height: 360 };
-      const hint = wrap ? wrap.querySelector('.stage-hint') : null;
-      const hintH = hint && hint.offsetParent ? hint.offsetHeight + 5 : 0;
-      const side = Math.max(120, Math.min(r.width - 4, r.height - hintH - 4));
-      host.style.width = Math.floor(side) + 'px';
-      host.style.height = Math.floor(side) + 'px';
+      availW = Math.max(160, window.innerWidth);
+      availH = Math.max(120, window.innerHeight - 36);
     } else {
-      host.style.width = '';
-      host.style.height = '';
+      availW = Math.max(80, host.clientWidth);
+      availH = Math.max(60, (host.clientHeight || 0) - ctlH);
     }
 
-    const rect = host.getBoundingClientRect();
-    const padX = big ? 0 : 6;
-    const padY = big ? 0 : 6;
-    const availW = Math.max(80, rect.width - padX * 2);
-    const availH = Math.max(60, rect.height - padY * 2);
-    const ratio = A.w / A.h;
     let w = availW;
     let h = w / ratio;
     if (h > availH) { h = availH; w = h * ratio; }
-    box.style.width = Math.round(w) + 'px';
-    box.style.height = Math.round(h) + 'px';
+    box.style.width = Math.max(48, Math.round(w)) + 'px';
+    box.style.height = Math.max(48, Math.round(h)) + 'px';
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     R().setDisplayScale(Math.min(1, Math.max(0.3, (w * dpr) / A.w)));
   }
@@ -1283,16 +1364,7 @@
       return Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
     };
 
-    function photoUnderTime() {
-      const n = st.bg.photos.length;
-      if (!n) return null;
-      const idx = Math.floor(Math.max(0, st.time) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n;
-      const id = st.bg.photos[idx];
-      const rec = id ? S.images.get(id) : null;
-      if (!rec) return null;
-      const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
-      return { id, view };
-    }
+    function photoUnderTime() { return currentPhotoView(); }
 
     layer.addEventListener('pointerdown', (e) => {
       if (!isStageView()) return;
@@ -1306,8 +1378,8 @@
         tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id, guarded: false };
         if (current !== 'preview') { drag = null; return; }
         if (panZoom) {
-          const ph = photoUnderTime();
-          drag = ph ? { mode: 'photo', view: ph.view, start: p, startView: { s: ph.view.s, x: ph.view.x, y: ph.view.y }, startDist: 0 } : null;
+          const ph = currentPhotoView();
+          drag = ph ? { mode: 'photo', view: ph.view, start: p, startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: 0 } : null;
           return;
         }
         setSel(id || null);
@@ -1315,17 +1387,19 @@
         if (!id) { drag = null; return; }
         const el = elFor(id);
         drag = el ? { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y } } : null;
+        if (drag) dragFreezeT = visualTime;
         return;
       }
 
       if (pts.size === 2) {
         tap = null;
         if (panZoom) {
-          const ph = photoUnderTime();
-          drag = ph ? { mode: 'photo', view: ph.view, start: mid(), startView: { s: ph.view.s, x: ph.view.x, y: ph.view.y }, startDist: spread() } : null;
+          const ph = currentPhotoView();
+          drag = ph ? { mode: 'photo', view: ph.view, start: mid(), startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: spread() } : null;
         } else {
           const el = elFor(selId);
-          drag = el ? { mode: 'pinch', id: selId, startDist: spread(), startScale: el.scale, startMid: mid(), startPos: { x: el.x, y: el.y } } : null;
+          drag = el ? { mode: 'pinch', id: selId, startDist: spread(), startScale: el.scale || 1, startMid: mid(), startPos: { x: el.x, y: el.y } } : null;
+          if (drag) dragFreezeT = visualTime;
         }
       }
     });
@@ -1359,11 +1433,19 @@
         draw();
         savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
-        const r = box.getBoundingClientRect();
-        drag.view.x = S.clamp(drag.startView.x + ((p.x - drag.start.x) / Math.max(1, r.width)) * 2, -1, 1);
-        drag.view.y = S.clamp(drag.startView.y + ((p.y - drag.start.y) / Math.max(1, r.height)) * 2, -1, 1);
+        /* 사진만 움직인다 — x·y는 화면 폭에 대한 비율(1:1로 따라온다) */
+        const { W, H } = R().size();
+        const cur = pts.size > 1 ? mid() : p;
+        const lim = panLimit(drag.view.s || 1);
+        drag.view.x = S.clamp((drag.startView.x || 0) + (cur.x - drag.start.x) / W, -lim, lim);
+        drag.view.y = S.clamp((drag.startView.y || 0) + (cur.y - drag.start.y) / H, -lim, lim);
         const d = spread();
-        if (drag.startDist > 6 && d > 6) drag.view.s = S.clamp(drag.startView.s * (d / drag.startDist), 1, 3.5);
+        if (drag.startDist > 6 && d > 6) {
+          drag.view.s = S.clamp((drag.startView.s || 1) * (d / drag.startDist), 1, 4);
+          const lim2 = panLimit(drag.view.s);
+          drag.view.x = S.clamp(drag.view.x, -lim2, lim2);
+          drag.view.y = S.clamp(drag.view.y, -lim2, lim2);
+        }
         draw();
       }
     });
@@ -1375,8 +1457,10 @@
       pts.delete(e.pointerId);
       if (pts.size === 0) {
         drag = null;
-        if (tapped && noHit && current !== 'gallery') setBig(!big);
+        dragFreezeT = null;
+        if (tapped && noHit && !panZoom && current !== 'gallery') setBig(!big);
         tap = null;
+        savePrefsSoon();
       } else if (pts.size === 1 && drag && drag.mode === 'pinch') {
         const el = elFor(drag.id);
         const p = Array.from(pts.values())[0];
@@ -1393,6 +1477,24 @@
     if (id.indexOf('x-') === 0) return st.extras.find((x) => 'x-' + x.id === id) || null;
     if (id === 'eq') return st.els.eq;
     return st.els[id] || null;
+  }
+
+  /* 지금 화면에 나와 있는 사진과 그 이동/확대값 */
+  function currentPhotoView() {
+    const n = st.bg.photos.length;
+    if (!n) return null;
+    const tt = dragFreezeT != null ? dragFreezeT : (visualTime || st.time || 0);
+    const idx = Math.floor(Math.max(0, tt) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n;
+    const id = st.bg.photos[idx];
+    const rec = id ? S.images.get(id) : null;
+    if (!rec) return null;
+    const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
+    return { id, rec, view };
+  }
+
+  /* 사진을 움직일 수 있는 한계 — 확대한 만큼만 움직여 배경이 비지 않게 */
+  function panLimit(s) {
+    return Math.min(0.5, Math.max(0.02, ((s || 1) - 1) * 0.5 + 0.005));
   }
 
   /* ============================================================

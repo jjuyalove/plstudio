@@ -143,9 +143,9 @@
 
     const scale = base * zoom;
     const iw = iw0 * scale, ih = ih0 * scale;
-    const slackX = Math.max(0, iw - W), slackY = Math.max(0, ih - H);
-    const ox = ((view && view.x) || 0) * slackX / 2;
-    const oy = ((view && view.y) || 0) * slackY / 2;
+    /* x·y는 화면 폭에 대한 비율 — 끄는 만큼 1:1로 따라온다 */
+    const ox = ((view && view.x) || 0) * W;
+    const oy = ((view && view.y) || 0) * H;
     const px = (W - iw) / 2 + ox;
     const py = (H - ih) / 2 + oy;
 

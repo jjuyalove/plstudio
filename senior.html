@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="senior.css?v=20261205g" />
+<link rel="stylesheet" href="senior.css?v=20261206a" />
 </head>
 <body>
 
@@ -167,22 +167,23 @@
       </div>
     </div>
 
-    <!-- 가운데 편집화면 (1:1 영역 · 미리보기와 같은 화면을 쓴다) -->
+    <!-- 가운데 편집화면 (미리보기와 같은 크기·같은 화면을 쓴다) -->
     <div class="home-stage">
       <div class="stage-host" id="stageHome" data-shape="square">
-        <div class="frame-box" id="frameBox">
-          <canvas id="sceneCanvas" width="1920" height="1080"></canvas>
-          <div class="gesture-layer" id="gestureLayer" aria-hidden="true"></div>
-          <span class="sel-tag" id="selTag" hidden>선택</span>
-          <button type="button" class="btn-expand" id="btnExpand" aria-label="크게 보기" aria-pressed="false">⛶</button>
+        <div class="stage-wrap" id="stageWrap">
+          <div class="frame-box" id="frameBox">
+            <canvas id="sceneCanvas" width="1920" height="1080"></canvas>
+            <div class="gesture-layer" id="gestureLayer" aria-hidden="true"></div>
+            <span class="sel-tag" id="selTag" hidden>선택</span>
+          </div>
           <div class="stage-ctl">
-            <button type="button" class="btn-sound" id="btnSound" aria-label="소리" aria-pressed="true" hidden>🔊</button>
             <button type="button" class="btn-play" id="btnPlay" aria-label="재생">▶</button>
+            <button type="button" class="btn-sound" id="btnSound" aria-label="소리" aria-pressed="true" hidden>🔊</button>
             <span class="timer" id="timer">0:00 / 0:00</span>
+            <button type="button" class="btn-expand" id="btnExpand" aria-label="크게 보기" aria-pressed="false">⛶</button>
           </div>
         </div>
       </div>
-      <p class="stage-hint" id="stageHint">화면을 누르면 크게 볼 수 있어요</p>
     </div>
 
     <div class="home-bottom">
@@ -253,11 +254,6 @@
         </div>
       </div>
       <div class="subbar-row">
-        <span class="sb-label">💧 투명도</span>
-        <input type="range" class="pm-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="사진 투명도" />
-        <span class="sb-val" id="opacityVal">100%</span>
-      </div>
-      <div class="subbar-row">
         <span class="sb-label">⏱ 사진 1장당</span>
         <div class="sb-chips" id="durChips" role="group" aria-label="사진 1장당 시간">
           <button type="button" class="chip is-on" data-dur="4">4초</button>
@@ -268,7 +264,6 @@
     </div>
 
     <div class="view-body">
-      <div class="stage-host" id="stageGallery" data-shape="wide"></div>
       <div class="gallery-grid" id="galleryGrid"></div>
       <div class="gallery-empty" id="galleryEmpty">
         <p>🖼️</p>
@@ -309,6 +304,13 @@
           </span>
         </div>
         <span class="imp-r" id="importAction">파일 열기</span>
+      </div>
+
+      <!-- 제목·가수명은 여기서 정한다 -->
+      <div class="music-fields">
+        <span class="mf-label">✍️ 제목 · 가수명</span>
+        <input type="text" id="inputTitle" maxlength="40" placeholder="큰제목 (노래 제목)" autocomplete="off" aria-label="큰제목" />
+        <input type="text" id="inputSub" maxlength="40" placeholder="가수명 · 소제목" autocomplete="off" aria-label="가수명" />
       </div>
     </div>
 
@@ -391,7 +393,10 @@
         <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
         <span class="pt-title" id="previewTitle">미리보기</span>
       </div>
-      <button type="button" class="btn-panzoom" id="btnPanZoom" aria-pressed="false">팬줌</button>
+      <div class="pt-right">
+        <button type="button" class="btn-panzoom" id="btnPanZoom" aria-pressed="false">팬줌</button>
+        <button type="button" class="btn-addtext-top" id="btnAddText" aria-label="글자 추가">글자[+]</button>
+      </div>
     </div>
 
     <div class="preview-stage" id="previewStage">
@@ -399,9 +404,15 @@
     </div>
 
     <div class="preview-menu" id="previewMenu">
-      <div class="menu-row">
-        <button type="button" class="btn-addtext" id="btnAddText">＋ 글자추가</button>
-        <button type="button" class="btn-replay" id="btnReplay">↺ 처음부터</button>
+      <div class="p-slider-row">
+        <span class="p-slider-label">💧 투명도</span>
+        <input type="range" class="pm-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="사진 투명도" />
+        <span class="p-slider-val" id="opacityVal">100%</span>
+      </div>
+      <div class="p-slider-row">
+        <span class="p-slider-label">📊 이퀄 크기</span>
+        <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
+        <span class="p-slider-val" id="eqSizeVal">100%</span>
       </div>
 
       <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
@@ -409,11 +420,6 @@
         <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
         <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
         <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
-      </div>
-
-      <div class="text-fields">
-        <input type="text" id="inputTitle" maxlength="40" placeholder="큰제목" autocomplete="off" aria-label="큰제목" />
-        <input type="text" id="inputSub" maxlength="40" placeholder="소제목" autocomplete="off" aria-label="소제목" />
       </div>
 
       <div class="text-fields" id="extraRow" hidden>
@@ -493,7 +499,8 @@
         <h3>가사 수정</h3>
         <button type="button" class="btn-back" id="btnLyricEditClose">닫기</button>
       </div>
-      <textarea class="prompt-area lyric-area" id="lyricEditArea" spellcheck="false" aria-label="가사 코드"></textarea>
+      <p class="modal-note">고칠 가사를 칸에서 직접 고치세요. 시간은 그대로 둡니다.</p>
+      <div class="lyric-rows" id="lyricRows"></div>
       <div class="lyric-edit-btns">
         <button type="button" class="btn-ghost" id="btnLyricEditCancel">취소</button>
         <button type="button" class="btn-confirm" id="btnLyricEditSave">저장</button>
@@ -502,6 +509,9 @@
   </div>
 
   <!-- ============ 새로 시작 ============ -->
+  <!-- 편집화면이 잠시 쉬는 자리 (사진선택에서는 미리보기를 두지 않는다) -->
+  <div class="stage-park" id="stagePark" aria-hidden="true"></div>
+
   <div class="modal" id="resetModal" role="dialog" aria-modal="true" aria-label="새로 시작할까요">
     <div class="modal-card">
       <div class="modal-head"><h3>새로 시작할까요?</h3></div>
@@ -517,10 +527,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261205g"></script>
-<script src="js/lyrics.js?v=20261205g"></script>
-<script src="js/audio.js?v=20261205g"></script>
-<script src="js/pl-render.js?v=20261205g"></script>
-<script src="js/pl-app.js?v=20261205g"></script>
+<script src="js/core.js?v=20261206a"></script>
+<script src="js/lyrics.js?v=20261206a"></script>
+<script src="js/audio.js?v=20261206a"></script>
+<script src="js/pl-render.js?v=20261206a"></script>
+<script src="js/pl-app.js?v=20261206a"></script>
 </body>
 </html>

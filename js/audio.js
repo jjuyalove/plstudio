@@ -161,10 +161,42 @@
     this.offset = S.clamp(from == null ? this.offset : from, 0, tl.total || 0);
     if (!st_hasSource(this) || !S.state.tracks.length) { this.playing = false; return; }
     const a = this._el;
-    try { a.currentTime = this.offset; } catch (e) { /* ignore */ }
+    /* 처음부터 들을 때는 굳이 되감지 않는다 — 되감기에서 나는 '툭' 소리를 막는다 */
+    if (this.offset > 0.03 && Math.abs((a.currentTime || 0) - this.offset) > 0.06) {
+      try { a.currentTime = this.offset; } catch (e) { /* ignore */ }
+    } else if (this.offset <= 0.03 && (a.currentTime || 0) > 0.05) {
+      try { a.currentTime = 0; } catch (e) { /* ignore */ }
+    }
+    this._pauseToken = (this._pauseToken || 0) + 1;
+    /* 아주 짧게 소리를 키우며 시작한다 — 첫머리의 툭툭 튀는 소리 제거 */
+    this.fadeIn(0.03);
     this.playing = true;
     const pr = a.play();
     if (pr && pr.catch) pr.catch((e) => { console.warn('[audio] play', e); });
+  };
+
+  /** 15~30ms 페이드 인 (재생 시작 잡음 방지) */
+  AudioEngine.prototype.fadeIn = function (sec) {
+    if (!this.master || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const g = this.master.gain;
+    try {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(0.0001, now);
+      g.linearRampToValueAtTime(1, now + Math.max(0.015, sec || 0.03));
+    } catch (e) { /* ignore */ }
+  };
+
+  /** 아주 짧게 줄이고 나서 멈춘다 (멈출 때 나는 잡음 방지) */
+  AudioEngine.prototype.fadeOut = function (sec) {
+    if (!this.master || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const g = this.master.gain;
+    try {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0.0001, g.value), now);
+      g.linearRampToValueAtTime(0.0001, now + Math.max(0.012, sec || 0.02));
+    } catch (e) { /* ignore */ }
   };
 
   function st_hasSource(eng) { return !!eng._el && !!eng._el.src; }
@@ -181,7 +213,13 @@
   AudioEngine.prototype.pause = function () {
     if (this._el) {
       this.offset = this._el.currentTime || this.offset;
-      try { this._el.pause(); } catch (e) { /* ignore */ }
+      if (this.playing) this.fadeOut(0.02);
+      const el = this._el;
+      const token = (this._pauseToken = (this._pauseToken || 0) + 1);
+      setTimeout(() => {
+        if (this._pauseToken !== token) return;
+        try { el.pause(); } catch (e) { /* ignore */ }
+      }, 26);
     }
     this.playing = false;
     return this.offset;
@@ -202,8 +240,16 @@
   AudioEngine.prototype.stop = function () {
     this.playing = false;
     this.offset = 0;
+    this._pauseToken = (this._pauseToken || 0) + 1;
     if (this._el) {
       try { this._el.pause(); this._el.currentTime = 0; } catch (e) { /* ignore */ }
+    }
+    if (this.master) {
+      try {
+        const now = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(now);
+        this.master.gain.setValueAtTime(1, now);
+      } catch (e) { /* ignore */ }
     }
     this.stopNodes();
   };
