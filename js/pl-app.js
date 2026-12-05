@@ -17,9 +17,9 @@
   const ASPECTS = { '16:9': { w: 1920, h: 1080 }, '9:16': { w: 1080, h: 1920 }, '1:1': { w: 1080, h: 1080 } };
 
   const DEFAULT_TRACKS = [
-    { key: 'star', name: '별 헤는 밤', src: '1star_plimaker.mp3', emoji: '🌙' },
-    { key: 'story', name: '오래된 별 이야기', src: '2story_plimaker.mp3', emoji: '✨' },
-    { key: 'flower', name: '담장끝에 핀 능소화', src: '3flower_plimaker.mp3', emoji: '🌺' }
+    { key: 'star', name: '별 헤는 밤', src: 'music/1star_plimaker.mp3', alts: ['1star_plimaker.mp3'], emoji: '🌙' },
+    { key: 'story', name: '오래된 별 이야기', src: 'music/2story_plimaker.mp3', alts: ['music/2stroy_plimaker.mp3', '2story_plimaker.mp3'], emoji: '✨' },
+    { key: 'flower', name: '담장끝에 핀 능소화', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🌺' }
   ];
 
   const PROMPT_DEFAULT = '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘.';
@@ -41,6 +41,7 @@
   let selId = 'title';
   let panZoom = false;
   let avail = {};       // 기본 음악 파일이 실제로 있는지
+  let trackSrc = {};    // 실제로 찾은 파일 주소
   let busyMusic = false;
 
   /* ============================================================
@@ -446,10 +447,24 @@
   function checkTrackFiles() {
     DEFAULT_TRACKS.forEach((t) => {
       avail[t.key] = null;
-      fetch(t.src, { method: 'HEAD' })
-        .then((r) => { avail[t.key] = r.ok; syncMusic(); })
-        .catch(() => { avail[t.key] = false; syncMusic(); });
+      resolveTrackSrc(t).then((src) => {
+        trackSrc[t.key] = src;
+        avail[t.key] = !!src;
+        syncMusic();
+      });
     });
+  }
+
+  /** 저장소에 있는 실제 파일을 찾는다 (이름이 살짝 달라도 찾아 쓴다) */
+  async function resolveTrackSrc(def) {
+    const list = [def.src].concat(def.alts || []);
+    for (const url of list) {
+      try {
+        const r = await fetch(url, { method: 'HEAD' });
+        if (r.ok) return url;
+      } catch (e) { /* next */ }
+    }
+    return null;
   }
 
   function activeTrack() {
@@ -471,7 +486,7 @@
           <span class="track-name">${t.name}</span>
         </button>
         <span class="track-state">${on ? '▶ 선택됨' : (has ? '▶ 듣기' : '파일 준비 중')}</span>
-        <a class="track-dl${has ? '' : ' is-off'}" href="${t.src}" download="${t.name}.mp3" aria-label="${t.name} 내려받기">⬇</a>`;
+        <a class="track-dl${has ? '' : ' is-off'}" href="${trackSrc[t.key] || t.src}" download="${t.name}.mp3" aria-label="${t.name} 내려받기">⬇</a>`;
       wrap.appendChild(row);
     });
 
@@ -534,7 +549,10 @@
       if (avail[key] === false) { toast('이 곡의 음원 파일이 아직 없어요', 'err'); return; }
       toast(`${def.name} 불러오는 중…`);
       try {
-        const res = await fetch(def.src);
+        const url = trackSrc[key] || await resolveTrackSrc(def);
+        if (!url) throw new Error('파일 없음');
+        trackSrc[key] = url;
+        const res = await fetch(url);
         if (!res.ok) throw new Error('fetch ' + res.status);
         const blob = await res.blob();
         const file = new File([blob], def.name + '.mp3', { type: blob.type || 'audio/mpeg' });
@@ -629,18 +647,24 @@
     });
 
     /* AI 스튜디오에서 파일을 저장하고 돌아오면 프롬프트 창을 저절로 닫는다 */
-    const onBack = () => {
-      if (document.visibilityState === 'visible' && modalStack.includes('aiModal')) {
-        setTimeout(() => {
-          if (modalStack.includes('aiModal')) {
-            closeModal('aiModal');
-            toast('돌아왔네요. 만든 SRT 파일을 올려 주세요');
-          }
-        }, 250);
-      }
+    let awayAt = 0;
+    const markAway = () => { awayAt = Date.now(); };
+    const backAgain = () => {
+      if (!awayAt) return;
+      const away = Date.now() - awayAt;
+      awayAt = 0;
+      if (away < 250) return;
+      if (!modalStack.includes('aiModal')) return;
+      closeModal('aiModal');
+      toast('돌아왔네요. 만든 SRT 파일을 올려 주세요');
     };
-    document.addEventListener('visibilitychange', onBack);
-    window.addEventListener('focus', onBack);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') markAway();
+      else backAgain();
+    });
+    window.addEventListener('blur', markAway);
+    window.addEventListener('focus', backAgain);
+    window.addEventListener('pageshow', () => { if (modalStack.includes('aiModal')) backAgain(); });
   }
 
   function openAi() {
