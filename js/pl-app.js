@@ -1230,6 +1230,15 @@
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
   }
 
+  /* 무대 높이 기준 — 첫 화면과 미리보기의 영상 크기를 똑같이 맞춘다 */
+  function stageLimitH() {
+    try {
+      const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stage-h'));
+      if (v > 80) return v;
+    } catch (e) { /* ignore */ }
+    return Math.max(200, Math.round(window.innerHeight * 0.4));
+  }
+
   /* 편집화면 크기 — 첫 화면과 미리보기가 똑같은 계산을 쓴다.
      영상은 조작줄(28px)을 뺀 자리에 비율 그대로 꽉 맞춘다. */
   function fitStage() {
@@ -1249,7 +1258,7 @@
       availH = Math.max(120, window.innerHeight - 36);
     } else {
       availW = Math.max(80, host.clientWidth);
-      availH = Math.max(60, (host.clientHeight || 0) - ctlH);
+      availH = Math.max(60, stageLimitH() - ctlH);
     }
 
     let w = availW;
