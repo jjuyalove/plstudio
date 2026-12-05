@@ -222,6 +222,7 @@
     S.images.clear();
     builtinCache.clear();
     customTrack = null;
+    try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
     photoSeq = 0;
     applyDefaults();
     R().resize();
@@ -242,6 +243,8 @@
         bg.style.backgroundImage = '';
         bg.classList.remove('is-on');
       }
+      const mark = $('#homeMark');
+      if (mark) mark.classList.toggle('is-off', !!first);
     }
     const ph = $('#badge-photo');
     ph.textContent = st.bg.photos.length ? `${st.bg.photos.length}장 선택` : '사진 선택';

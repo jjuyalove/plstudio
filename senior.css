@@ -115,6 +115,20 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(180deg, rgba(255,251,240,0.42) 0%, rgba(255,251,240,0.16) 45%, rgba(236,242,248,0.62) 100%);
 }
 .home-top, .home-bottom { position: relative; z-index: 1; }
+/* 사진을 고르기 전, 빈 가운데를 은은하게 채우는 캐릭터 */
+.home-mark {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  width: 116px;
+  height: 116px;
+  opacity: 0.22;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.home-mark svg { width: 100%; height: 100%; animation: beanFloat 3.6s ease-in-out infinite; }
+.home-mark.is-off { opacity: 0; }
 .home-top { display: flex; flex-direction: column; gap: 8px; }
 
 .brand-card {
