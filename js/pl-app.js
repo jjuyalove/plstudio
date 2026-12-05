@@ -978,7 +978,9 @@
       const { W, H } = R().size();
 
       if (panZoom) {
-        const id = st.bg.photos[0];
+        const n = st.bg.photos.length;
+        const idx = n ? Math.floor(Math.max(0, st.time) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n : -1;
+        const id = idx >= 0 ? st.bg.photos[idx] : null;
         const rec = id ? S.images.get(id) : null;
         const view = rec ? (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 }) : null;
         drag = { mode: 'photo', id, view, start: p, startView: view ? { s: view.s, x: view.x, y: view.y } : null, startDist: dist() };
