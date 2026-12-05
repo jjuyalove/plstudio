@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="senior.css?v=20261206d" />
+<link rel="stylesheet" href="senior.css?v=20261206e" />
 </head>
 <body>
 
@@ -174,6 +174,13 @@
           <div class="frame-box" id="frameBox">
             <canvas id="sceneCanvas" width="1920" height="1080"></canvas>
             <div class="gesture-layer" id="gestureLayer" role="img" aria-label="영상 화면 — 글자를 끌어 옮기고, 두 손가락으로 키울 수 있어요"></div>
+            <div class="sel-box" id="selBox" hidden>
+              <span class="sel-h" data-h="nw"></span>
+              <span class="sel-h" data-h="ne"></span>
+              <span class="sel-h" data-h="sw"></span>
+              <span class="sel-h" data-h="se"></span>
+              <button type="button" class="sel-x" id="selDel" aria-label="이 글자 지우기" hidden>✕</button>
+            </div>
             <span class="sel-tag" id="selTag" hidden>선택</span>
           </div>
           <div class="stage-ctl">
@@ -292,10 +299,25 @@
     </div>
 
     <div class="view-body">
+      <button type="button" class="big-btn paste" id="btnPasteLyrics">
+        <span class="bb-ico">📋</span>
+        <span class="bb-text">
+          <span class="bb-title">가사 붙여넣기</span>
+        </span>
+      </button>
+
+      <div class="pl-box" id="playlistBox" hidden>
+        <div class="pl-head">
+          <span class="pl-title">🎼 플레이리스트 <b id="plCount">0곡</b></span>
+          <span class="pl-total" id="plTotal">0:00</span>
+        </div>
+        <div class="pl-list" id="playlistList"></div>
+      </div>
+
       <div class="track-list" id="trackList"></div>
 
       <div class="btn-import" id="btnImport">
-        <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" class="native-file-overlay" aria-label="내 음악 가져오기" />
+        <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple class="native-file-overlay" aria-label="내 음악 가져오기" />
         <div class="imp-l">
           <span class="track-ico" id="importIco">📂</span>
           <span class="imp-text">
@@ -414,17 +436,17 @@
         <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
         <span class="p-slider-val" id="eqSizeVal">100%</span>
       </div>
+      <div class="p-slider-row">
+        <span class="p-slider-label">🎤 가사 크기</span>
+        <input type="range" class="pm-range" id="lyricSizeRange" min="50" max="220" step="1" value="100" aria-label="가사 글자 크기" />
+        <span class="p-slider-val" id="lyricSizeVal">100%</span>
+      </div>
 
       <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
         <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name">단디체</span></button>
         <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
         <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
         <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
-      </div>
-
-      <div class="text-fields" id="extraRow" hidden>
-        <input type="text" id="inputExtra" maxlength="40" placeholder="추가 글자" autocomplete="off" aria-label="추가 글자" style="grid-column:1 / 2" />
-        <button type="button" class="btn-replay" id="btnDelExtra" style="grid-column:2 / 3;height:auto">✕ 이 글자 지우기</button>
       </div>
 
       <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
@@ -508,6 +530,40 @@
     </div>
   </div>
 
+  <!-- ============ 가사 붙여넣기 ============ -->
+  <div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-label="가사 붙여넣기">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>가사 붙여넣기</h3>
+        <button type="button" class="btn-back" id="btnPasteClose">닫기</button>
+      </div>
+      <p class="modal-note">가사를 그대로 붙여넣으면 노래 길이에 맞춰 줄마다 시간을 나눠 넣어요. SRT 코드를 붙여넣으면 그 시간을 그대로 써요.</p>
+      <textarea class="prompt-area" id="pasteArea" spellcheck="false" aria-label="가사 붙여넣기 칸" placeholder="가사를 줄마다 붙여넣으세요"></textarea>
+      <button type="button" class="btn-ghost" id="btnPasteClip">📋 클립보드에서 가져오기</button>
+      <div class="lyric-edit-btns">
+        <button type="button" class="btn-ghost" id="btnPasteCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnPasteApply">적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 글자 수정 (팝업) ============ -->
+  <div class="modal" id="textModal" role="dialog" aria-modal="true" aria-label="글자 수정">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>글자 수정</h3>
+        <button type="button" class="btn-back" id="btnTextClose">닫기</button>
+      </div>
+      <p class="modal-note">화면에 보일 글자를 고치세요.</p>
+      <textarea class="prompt-area" id="textEditArea" rows="2" maxlength="40" spellcheck="false" aria-label="글자 고치기" placeholder="글자를 입력하세요"></textarea>
+      <div class="text-edit-btns">
+        <button type="button" class="btn-ghost" id="btnTextDelete">🗑 지우기</button>
+        <button type="button" class="btn-ghost" id="btnTextCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnTextSave">확인</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ 새로 시작 ============ -->
   <!-- 편집화면이 잠시 쉬는 자리 (사진선택에서는 미리보기를 두지 않는다) -->
   <div class="stage-park" id="stagePark" aria-hidden="true"></div>
@@ -527,10 +583,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261206d"></script>
-<script src="js/lyrics.js?v=20261206d"></script>
-<script src="js/audio.js?v=20261206d"></script>
-<script src="js/pl-render.js?v=20261206d"></script>
-<script src="js/pl-app.js?v=20261206d"></script>
+<script src="js/core.js?v=20261206e"></script>
+<script src="js/lyrics.js?v=20261206e"></script>
+<script src="js/audio.js?v=20261206e"></script>
+<script src="js/pl-render.js?v=20261206e"></script>
+<script src="js/pl-app.js?v=20261206e"></script>
 </body>
 </html>

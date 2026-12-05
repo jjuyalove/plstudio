@@ -11,6 +11,7 @@
 
   let cv = null, ctx = null, W = 1920, H = 1080;
   let fullRes = false, displayScale = 1;
+  let lastT = 0;   // 마지막으로 그린 시간 — 캔버스 크기가 바뀌어 다시 그릴 때 같은 순간을 그린다
 
   const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
 
@@ -35,7 +36,7 @@
     const ph = Math.max(90, Math.round(H * s));
     if (cv.width !== pw || cv.height !== ph) {
       cv.width = pw; cv.height = ph;
-      if (R.draw) R.draw((S.state && S.state.time) || 0);
+      if (R.draw) R.draw(lastT);
     }
     ctx.setTransform(pw / W, 0, 0, ph / H, 0, 0);
   }
@@ -214,7 +215,8 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    const zoomCur = 1 + 0.06 * (local / dur);
+    /* 팬줌(자동 확대·이동)은 켰을 때만 — 기본은 사진이 가만히 있다 */
+    const zoomCur = bg.kenBurns ? 1 + 0.06 * (local / dur) : 1;
     drawOnePhoto(list[i], t, alpha, withZoom(view(list[i]), zoomCur));
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
@@ -726,15 +728,20 @@
 
   /* ---------- 선택 표시 ---------- */
   function drawSelection(rect, label) {
-    if (!rect) return;
+    if (!rect) return null;
     const pad = Math.max(6, Math.min(W, H) * 0.006);
+    const frame = {
+      x0: rect.x0 - pad, y0: rect.y0 - pad,
+      x1: rect.x1 + pad, y1: rect.y1 + pad
+    };
     ctx.save();
     ctx.setLineDash([Math.max(8, W * 0.008), Math.max(6, W * 0.006)]);
     ctx.lineWidth = Math.max(2, W * 0.0035);
     ctx.strokeStyle = 'rgba(251,194,70,0.95)';
-    rr(rect.x0 - pad, rect.y0 - pad, (rect.x1 - rect.x0) + pad * 2, (rect.y1 - rect.y0) + pad * 2, pad * 1.6);
+    rr(frame.x0, frame.y0, frame.x1 - frame.x0, frame.y1 - frame.y0, pad * 1.6);
     ctx.stroke();
     ctx.restore();
+    return frame;
   }
 
   /* ---------- 그리기 ---------- */
@@ -742,6 +749,7 @@
     if (!ctx) return;
     const st = S.state;
     t = Math.max(0, t || 0);
+    lastT = t;
     ctx.save();
     try {
       ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
@@ -771,7 +779,8 @@
       });
 
       R.rects = rects;
-      if (R.showSel && R.selId && rects[R.selId] && !fullRes) drawSelection(rects[R.selId]);
+      R.selFrame = null;
+      if (R.showSel && R.selId && rects[R.selId] && !fullRes) R.selFrame = drawSelection(rects[R.selId]);
     } catch (e) {
       console.error('[pl-render] draw', e);
     } finally {
@@ -779,6 +788,7 @@
     }
   };
 
+  R.getLastT = () => lastT;
   R.eqRect = eqRect;
   R.titleSize = titleSize;
   R.subSize = subSize;

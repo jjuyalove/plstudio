@@ -1154,3 +1154,146 @@ body.stage-big .view-foot { visibility: hidden; }
   .home-card { padding: 6px 2px 7px; }
   :root { --stage-h: clamp(170px, 36dvh, 300px); }
 }
+
+/* ============================================================
+   4차 수정 — 선택 점선박스 손잡이 · 플레이리스트 · 팝업
+   ============================================================ */
+
+/* 글자 선택 손잡이 (점선박스는 캔버스, 모서리 점은 여기서) */
+.sel-box {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.sel-h {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #FBC246;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+.sel-h.is-drag { background: #F97316; transform: translate(-50%, -50%) scale(1.12); }
+.sel-x {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: translate(calc(-50% + 17px), calc(-50% - 17px));
+  border-radius: 50%;
+  background: #EF4444;
+  border: 2.5px solid #FFFFFF;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+}
+.sel-x:active { transform: translate(calc(-50% + 17px), calc(-50% - 17px)) scale(0.92); }
+
+/* 2. 음악 — 가사 붙여넣기 · 플레이리스트 */
+.big-btn.paste {
+  padding: 11px 14px;
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+}
+.big-btn.paste .bb-ico { background: #DBEAFE; font-size: 18px; }
+.pl-box {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 18px;
+  background: #FFFDF5;
+  border: 2px solid #FDE68A;
+}
+.pl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 6px;
+}
+.pl-title { font-size: 13px; font-weight: 900; color: #78350F; }
+.pl-title b { color: #B45309; }
+.pl-total {
+  font-size: 12px;
+  font-weight: 900;
+  color: #92400E;
+  font-variant-numeric: tabular-nums;
+  background: #FEF3C7;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.pl-list { display: flex; flex-direction: column; gap: 6px; }
+.pl-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 2px solid #F1F5F9;
+}
+.pl-row.is-on { border-color: #F59E0B; background: #FFFBEB; }
+.pl-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 4px 2px;
+}
+.pl-no {
+  flex: 0 0 auto;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: #FDE68A;
+  color: #92400E;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.pl-row.is-on .pl-no { background: #F59E0B; color: #FFFFFF; }
+.pl-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1F2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-dur {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+.pl-btn {
+  flex: 0 0 auto;
+  width: 26px; height: 26px;
+  border-radius: 9px;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.pl-btn:active { transform: scale(0.92); }
+.pl-btn.pl-rm { background: #FEF2F2; color: #DC2626; }
+.pl-btn[disabled] { opacity: 0.3; }
+
+/* 글자 수정 팝업 버튼 */
+.text-edit-btns { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
+.text-edit-btns .btn-ghost, .text-edit-btns .btn-confirm { padding: 11px 6px; font-size: 15px; }

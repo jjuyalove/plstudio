@@ -41,10 +41,14 @@
   let photoSeq = 0;
   let holdTimer = 0;
   let dragPhoto = null;
-  let selId = 'title';
+  let selId = null;
   let panZoom = false;
   let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
+  let playIdx = 0;        // 지금 재생 중인 곡 번호 (플레이리스트)
+  let selDrag = null;     // 모서리 점으로 글자 크기를 바꾸는 중
+  let selAtDown = null;   // 누른 순간 이미 선택돼 있던 글자 (한 번 더 톡 → 글자 고치기)
+  let editingExtraId = null;
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
   const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
@@ -61,7 +65,7 @@
     st.activeId = null;
     st.crossfade = 0;
     st.imageFallback = null;
-    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null };
+    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false };
     st.fx = { kind: 'none', amount: 0.6 };
     st.eq = { style: 'progress' };
     st.font = 'dandi';
@@ -84,12 +88,7 @@
     try {
       applyDefaults();
       S.engine = new S.AudioEngine();
-      S.engine.onEnded = () => {
-        playing = false;
-        st.time = S.tl.total || 0;
-        syncPlayBtn();
-        syncMusic();
-      };
+      S.engine.onEnded = onTrackEnded;
       S.Renderer.init($('#sceneCanvas'));
 
       bindHome();
@@ -99,6 +98,7 @@
       bindEffect();
       bindPreview();
       bindGestures();
+      bindSelBox();
       bindSave();
       bindHistory();
       restorePrefs();
@@ -115,7 +115,8 @@
       syncPlayBtn();
       syncSoundBtn();
       updateTimer();
-      setSel('title');
+      setSel(null);
+      updateSelHandles();
       R().resize();
       placeStage('home');
       fitStage();
@@ -150,7 +151,14 @@
   }
 
   function R() { return S.Renderer; }
-  function draw() { R().draw(st.time || 0); }
+  /* 화면 시간 — 글자를 끄는 동안에는 멈춰서 배경·사진이 흔들리지 않게 한다.
+     재생 중이면 노래 시간, 멈춰 있으면 이퀄라이저가 살아 있게 흐르는 시간을 쓴다.
+     (그리는 곳이 여러 곳이라 시간을 한 군데로 모아야 화면이 떨리지 않는다) */
+  function nowT() {
+    if (dragFreezeT != null) return dragFreezeT;
+    return playing ? (st.time || 0) : (visualTime || 0);
+  }
+  function draw() { R().draw(nowT()); }
 
   function toast(msg, kind) { S.toast(msg, kind); }
   function clock(sec) {
@@ -199,9 +207,8 @@
       const tr = activeTrack();
       const pt = $('#previewTitle');
       if (pt) pt.textContent = tr ? tr.name : '미리보기';
-      setSel(selId || 'title');
+      setSel(selId || null);
     }
-
     if (STAGE_HOSTS[name]) startLoop(); else stopLoop();
     if (name === 'saving' || name === 'complete') pauseAudio();
     if (name === 'home') syncHome();
@@ -306,9 +313,18 @@
     if (customTrack && customTrack.objectUrl && customTrack.url) {
       try { URL.revokeObjectURL(customTrack.url); } catch (e) { /* ignore */ }
     }
+    st.tracks.forEach((t) => {
+      if (t.objectUrl && t.url && (!customTrack || t.url !== customTrack.url)) {
+        try { URL.revokeObjectURL(t.url); } catch (e) { /* ignore */ }
+      }
+    });
     customTrack = null;
     titleAuto = true;
     panZoom = false;
+    playIdx = 0;
+    dragFreezeT = null;
+    selDrag = null;
+    if (st.bg) st.bg.kenBurns = false;
     const pz = $('#btnPanZoom');
     if (pz) { pz.classList.remove('is-on'); pz.setAttribute('aria-pressed', 'false'); }
     try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
@@ -318,7 +334,8 @@
     applyDefaults();
     R().resize();
     syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn();
-    setSel('title');
+    setSel(null);
+    syncPreviewOpts();
     fitStage();
     draw();
     toast('처음 상태로 돌아갔어요');
@@ -341,8 +358,9 @@
     $('#card-photo').classList.toggle('is-filled', st.bg.photos.length > 0);
 
     const tr = activeTrack();
-    $('#badge-music').textContent = tr ? tr.name : '음악 없음';
-    $('#card-music').classList.toggle('is-filled', !!tr);
+    const n = st.tracks.length;
+    $('#badge-music').textContent = n ? (n > 1 ? `${n}곡` : tr.name) : '음악 없음';
+    $('#card-music').classList.toggle('is-filled', n > 0);
 
     $('#badge-lyrics').textContent = st.cues.length ? `${st.cues.length}줄` : '가사 없음';
     $('#card-lyrics').classList.toggle('is-filled', st.cues.length > 0);
@@ -630,27 +648,125 @@
     return st.tracks.find((t) => t.id === st.activeId) || st.tracks[0] || null;
   }
 
-  /** 영상에 쓰는 곡은 늘 한 곡 — 고른 곡만 남긴다 */
-  function setActiveTrack(tr) {
-    if (playing || (S.engine && S.engine.playing)) { try { stopAudio(); } catch (e) { /* ignore */ } }
-    st.tracks = [tr];
-    st.activeId = tr.id;
-    st.time = 0;
+  /** 이 시간에 재생되는 곡 번호 */
+  function trackIndexAt(t) {
+    if (!st.tracks.length) return -1;
+    const starts = S.tl.starts || [];
+    for (let i = st.tracks.length - 1; i >= 0; i--) {
+      if (t >= (starts[i] || 0) - 0.001) return i;
+    }
+    return 0;
+  }
+
+  /** 플레이리스트에 한 곡 담기 (이미 있으면 그대로) */
+  function addTrack(tr) {
+    if (!tr) return;
+    if (!st.tracks.some((t) => t.id === tr.id)) st.tracks.push(tr);
+    /* 듣고 있는 곡이 있으면 그 곡 표시는 그대로 두고, 없으면 새로 담은 곡을 골라 둔다 */
+    if (!playing) st.activeId = tr.id;
     S.recalc();
     updateSaveUI();
   }
 
+  function removeTrack(id) {
+    const i = st.tracks.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    const wasPlaying = playing && playIdx === i;
+    const playingId = playing && st.tracks[playIdx] ? st.tracks[playIdx].id : null;
+    const local = playingId ? Math.max(0, S.engine.currentTime() || 0) : 0;
+    st.tracks.splice(i, 1);
+    if (customTrack && customTrack.id === id) {
+      const rest = st.tracks.filter((t) => !t.builtin);
+      customTrack = rest.length ? rest[rest.length - 1] : null;
+    }
+    if (wasPlaying) stopAudio();
+    if (st.tracks.length && !st.tracks.some((t) => t.id === st.activeId)) st.activeId = st.tracks[0].id;
+    if (!st.tracks.length) { st.activeId = null; stopAudio(); }
+    S.recalc();
+    /* 듣던 곡이 남아 있으면 그 곡을 계속 듣게 자리를 다시 잡는다 */
+    if (playingId && !wasPlaying) {
+      const ni = st.tracks.findIndex((t) => t.id === playingId);
+      if (ni >= 0) {
+        playIdx = ni;
+        st.time = ((S.tl.starts && S.tl.starts[ni]) || 0) + local;
+        visualTime = st.time;
+      }
+    } else if (playIdx > st.tracks.length - 1) {
+      playIdx = Math.max(0, st.tracks.length - 1);
+    }
+    updateSaveUI();
+    syncMusic(); syncHome(); updateTimer(); draw();
+  }
+
+  function moveTrack(id, dir) {
+    const i = st.tracks.findIndex((t) => t.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= st.tracks.length) return;
+    const playingId = playing && st.tracks[playIdx] ? st.tracks[playIdx].id : null;
+    const local = playingId ? Math.max(0, S.engine.currentTime() || 0) : 0;
+    const [m] = st.tracks.splice(i, 1);
+    st.tracks.splice(j, 0, m);
+    S.recalc();
+    if (playingId) {
+      const ni = st.tracks.findIndex((t) => t.id === playingId);
+      if (ni >= 0) {
+        playIdx = ni;
+        st.time = ((S.tl.starts && S.tl.starts[ni]) || 0) + local;
+        visualTime = st.time;
+      }
+    }
+    syncMusic(); updateSaveUI(); updateTimer();
+  }
+
+  /** 한 곡만 듣기 — 플레이리스트에서 그 곡 처음부터 */
+  function playTrack(tr) {
+    if (!tr) return;
+    S.recalc();
+    const i = st.tracks.indexOf(tr);
+    const start = (S.tl.starts && S.tl.starts[i]) || 0;
+    if (playing && playIdx === i) { pauseAudio(); syncMusic(); return; }
+    startPlayback(start);
+  }
+
   function syncMusic() {
+    /* ---- 플레이리스트 ---- */
+    const box = $('#playlistBox');
+    const list = $('#playlistList');
+    if (box && list) {
+      box.hidden = !st.tracks.length;
+      const cnt = $('#plCount');
+      if (cnt) cnt.textContent = `${st.tracks.length}곡`;
+      const tot = $('#plTotal');
+      if (tot) tot.textContent = clock(S.tl.total || 0);
+      list.innerHTML = '';
+      st.tracks.forEach((tr, i) => {
+        const live = playing && playIdx === i;
+        const on = st.activeId === tr.id || live;
+        const row = document.createElement('div');
+        row.className = 'pl-row' + (on ? ' is-on' : '');
+        row.innerHTML = `
+          <button type="button" class="pl-main" data-play="${tr.id}" aria-label="${escapeHtml(tr.name)} ${live ? '멈춤' : '재생'}">
+            <span class="pl-no">${live ? '❚❚' : i + 1}</span>
+            <span class="pl-name">${escapeHtml(tr.name)}</span>
+            <span class="pl-dur">${tr.duration ? clock(tr.duration) : '–'}</span>
+          </button>
+          <button type="button" class="pl-btn" data-mv="${tr.id}" data-dir="-1"${i === 0 ? ' disabled' : ''} aria-label="한 칸 위로">▲</button>
+          <button type="button" class="pl-btn" data-mv="${tr.id}" data-dir="1"${i === st.tracks.length - 1 ? ' disabled' : ''} aria-label="한 칸 아래로">▼</button>
+          <button type="button" class="pl-btn pl-rm" data-rm="${tr.id}" aria-label="${escapeHtml(tr.name)} 빼기">✕</button>`;
+        list.appendChild(row);
+      });
+    }
+
+    /* ---- 기본 곡 ---- */
     const wrap = $('#trackList');
     wrap.innerHTML = '';
     DEFAULT_TRACKS.forEach((t) => {
       const tr = st.tracks.find((x) => x.builtin === t.key);
-      const on = !!tr && st.activeId === tr.id;
+      const live = !!tr && playing && st.tracks[playIdx] === tr;
       const has = avail[t.key] !== false;
-      const state = on ? (playing ? '❚❚ 멈춤' : '▶ 재생') : (has ? '▶ 듣기' : '준비 중');
+      const state = live ? '❚❚ 멈춤' : (tr ? '담김' : (has ? '＋ 담기' : '준비 중'));
       const row = document.createElement('div');
-      row.className = 'track-row' + (on ? ' is-on' : '');
-      /* ▶ 듣기까지 통째로 버튼 안에 넣는다 — '듣기' 글자를 눌러도 바로 재생된다 */
+      row.className = 'track-row' + (live ? ' is-on' : '');
       row.innerHTML = `
         <button type="button" class="track-main" data-pick="${t.key}">
           <span class="track-ico">${t.emoji}</span>
@@ -661,28 +777,25 @@
       wrap.appendChild(row);
     });
 
-    /* 내 음악 — 가져온 파일 이름만 보여 주고, 고른 곡에만 테두리를 준다 */
-    const box = $('#btnImport');
+    /* ---- 내 음악 (마지막으로 가져온 파일 이름만 보여 주고, 고른 곡에만 테두리) ---- */
+    const imp = $('#btnImport');
     const name = $('#importName');
     const sub = $('#importSub');
     const act = $('#importAction');
-    if (customTrack) {
-      const on = !!(st.activeId && st.tracks[0] && st.tracks[0].id === customTrack.id);
-      box.classList.add('is-done');
-      box.classList.toggle('is-on', on);
-      box.classList.toggle('is-off', !on);
-      $('#importIco').textContent = on ? '🎵' : '🎧';
-      name.textContent = customTrack.name;
-      sub.hidden = true;
-      sub.textContent = '';
-      act.textContent = '다시 선택';
-    } else {
-      box.classList.remove('is-done', 'is-on', 'is-off');
-      $('#importIco').textContent = '📂';
-      name.textContent = '내 음악 가져오기';
-      sub.hidden = true;
-      sub.textContent = '';
-      act.textContent = '파일 열기';
+    if (imp && name && act) {
+      const mine = st.tracks.filter((t) => !t.builtin);
+      const on = !!customTrack && (st.activeId === customTrack.id || (playing && st.tracks[playIdx] === customTrack));
+      imp.classList.toggle('is-done', mine.length > 0);
+      imp.classList.toggle('is-on', on);
+      imp.classList.toggle('is-off', mine.length > 0 && !on);
+      const ico = $('#importIco');
+      if (ico) ico.textContent = on ? '🎵' : (mine.length ? '🎧' : '📂');
+      name.textContent = customTrack ? customTrack.name : '내 음악 가져오기';
+      if (sub) {
+        sub.hidden = !(mine.length > 1);
+        sub.textContent = mine.length > 1 ? `내 음악 ${mine.length}곡 담김` : '';
+      }
+      act.textContent = mine.length ? '더 담기' : '파일 열기';
     }
     updateSaveUI();
   }
@@ -701,27 +814,36 @@
       }
       const pick = e.target.closest('[data-pick]');
       if (!pick) return;
-      const key = pick.dataset.pick;
       if (busyMusic) return;
       busyMusic = true;
       try {
-        await pickTrack(key);
+        await pickTrack(pick.dataset.pick);
       } finally { busyMusic = false; }
     });
+
+    const pl = $('#playlistList');
+    if (pl) {
+      pl.addEventListener('click', (e) => {
+        const rm = e.target.closest('[data-rm]');
+        if (rm) { removeTrack(rm.dataset.rm); return; }
+        const mv = e.target.closest('[data-mv]');
+        if (mv) { moveTrack(mv.dataset.mv, Number(mv.dataset.dir)); return; }
+        const go = e.target.closest('[data-play]');
+        if (go) {
+          const tr = st.tracks.find((t) => t.id === go.dataset.play);
+          if (tr) { playTrack(tr); syncMusic(); syncHome(); }
+        }
+      });
+    }
   }
 
   async function pickTrack(key) {
     const def = DEFAULT_TRACKS.find((t) => t.key === key);
     if (!def) return;
 
-    /* 이미 고른 곡을 다시 누르면 재생/멈춤 */
-    const same = st.tracks.find((t) => t.builtin === key && st.activeId === t.id);
-    if (same) {
-      if (playing) { pauseAudio(); toast('음악을 멈췄어요'); }
-      else { startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time); }
-      syncMusic(); syncHome();
-      return;
-    }
+    /* 이미 담은 곡을 다시 누르면 그 곡을 듣거나 멈춘다 */
+    const existing = st.tracks.find((t) => t.builtin === key);
+    if (existing) { playTrack(existing); syncMusic(); syncHome(); return; }
 
     let tr = builtinCache.get(key);
     if (!tr) {
@@ -740,11 +862,11 @@
         return;
       }
     }
-    const prev = activeTrack();
-    setActiveTrack(tr);
-    applyTrackToLook(tr, prev);
+    const first = st.tracks.length === 0;
+    addTrack(tr);
+    applyTrackToLook(tr, first);
     syncMusic(); syncHome();
-    startPlayback(0);
+    playTrack(tr);
   }
 
   function isAutoTitle(text) {
@@ -752,16 +874,16 @@
     if (!s) return true;
     if (s === '나의 플레이리스트') return true;
     if (DEFAULT_TRACKS.some((d) => d.name === s)) return true;
+    if (st.tracks.some((t) => !t.builtin && t.name === s)) return true;
     if (customTrack && customTrack.name === s) return true;
     return false;
   }
 
-  function applyTrackToLook(tr, prev) {
-    /* 제목이 자동으로 채워진 것이면 곡을 바꿀 때 그 곡 이름으로 같이 바꾼다.
-       (내 음악을 고른 뒤 기본곡을 누르면 제목이 내 파일 이름으로 남는 문제) */
+  /** 제목을 자동으로 채운 것이면 곡 이름을 따라간다 — 여러 곡이면 첫 곡 이름을 그대로 둔다 */
+  function applyTrackToLook(tr, first) {
     const ti = st.els.title;
-    const auto = titleAuto || isAutoTitle(ti.text) || (prev && prev.name && ti.text === prev.name);
-    if (auto) {
+    const auto = titleAuto || isAutoTitle(ti.text);
+    if ((first || st.tracks.length <= 1) && auto) {
       ti.text = tr.name;
       titleAuto = true;
       syncTextFields();
@@ -771,22 +893,37 @@
     draw();
   }
 
-  /** 누른 순간 바로 소리가 나야 하니, 기다리는 동작 없이 play까지 간다 */
+  /** 누른 순간 바로 소리가 나야 하니, 기다리는 동작 없이 play까지 간다.
+      from은 플레이리스트 전체 시간(초) — 그 시간이 속한 곡을 찾아 그 곡 안 위치로 튼다. */
   function startPlayback(from) {
-    const tr = activeTrack();
+    if (!st.tracks.length) return;
+    S.recalc();
+    const total = S.tl.total || 0;
+    const t = S.clamp(from == null ? 0 : from, 0, total);
+    let i = trackIndexAt(t);
+    if (i < 0) i = 0;
+    const tr = st.tracks[i];
     if (!tr) return;
+    playIdx = i;
+    st.activeId = tr.id;
+    const local = Math.max(0, t - ((S.tl.starts && S.tl.starts[i]) || 0));
     try { S.engine.resume(); } catch (e) { /* ignore */ }
     if (tr.url) S.engine.load(tr.url);
     if (muted) S.engine.setMuted(true);
-    st.time = S.clamp(from || 0, 0, S.tl.total || 0);
+    st.time = t;
+    visualTime = t;
     try {
-      S.engine.play(st.time);
+      S.engine.play(local);
       playing = true;
     } catch (e) { console.warn('[plshop] play', e); }
     if (isStageView()) startLoop();
+    /* 미리보기 제목도 지금 듣는 곡 이름을 따라간다 */
+    const pt = $('#previewTitle');
+    if (pt && current === 'preview') pt.textContent = tr.name;
     syncPlayBtn();
     syncSoundBtn();
     syncMusic();
+    syncHome();
     updateSaveUI();
     updateTimer();
 
@@ -799,15 +936,32 @@
           S.recalc();
           updateSaveUI();
           updateTimer();
+          syncMusic();
         }
       }).catch(() => {});
     }
   }
 
+  function onTrackEnded() {
+    if (playIdx + 1 < st.tracks.length) {
+      startPlayback((S.tl.starts && S.tl.starts[playIdx + 1]) || 0);
+      return;
+    }
+    playing = false;
+    st.time = S.tl.total || 0;
+    visualTime = st.time;
+    syncPlayBtn();
+    syncMusic();
+    syncHome();
+    updateTimer();
+  }
+
   function stopAudio() {
     try { S.engine.stop(); } catch (e) { /* ignore */ }
     playing = false;
+    playIdx = 0;
     st.time = 0;
+    visualTime = 0;
     syncPlayBtn();
   }
 
@@ -822,7 +976,7 @@
   function syncSoundBtn() {
     const b = $('#btnSound');
     if (!b) return;
-    b.hidden = !activeTrack();
+    b.hidden = !st.tracks.length;
     b.textContent = muted ? '🔇' : '🔊';
     b.classList.toggle('is-off', muted);
     b.setAttribute('aria-pressed', muted ? 'false' : 'true');
@@ -832,29 +986,31 @@
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (!files.length) return;
-    const file = files[0];
-    if (!/^audio\//.test(file.type) && !/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name)) {
-      toast('음악 파일이 아니에요', 'err');
-      return;
-    }
     toast('음악을 불러오는 중…');
-    try { await S.engine.resume(); } catch (err) { /* ignore */ }
-    try {
-      const url = URL.createObjectURL(file);
-      const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0 };
-      const prev = activeTrack();
-      customTrack = tr;
-      setActiveTrack(tr);
-      applyTrackToLook(tr, prev);
-      syncMusic(); syncHome();
-      draw();
-      const dur = await S.engine.load(url);
-      if (dur) { tr.duration = dur; S.recalc(); updateSaveUI(); updateTimer(); }
-      toast(`${tr.name} 곡을 선택했어요`);
-    } catch (err) {
-      console.warn('[plshop] import audio', err);
-      toast('이 음악 파일은 열 수 없어요', 'err');
+    let added = 0;
+    for (const file of files) {
+      if (!/^audio\//.test(file.type) && !/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name)) continue;
+      try { await S.engine.resume(); } catch (err) { /* ignore */ }
+      try {
+        const url = URL.createObjectURL(file);
+        const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0 };
+        const first = st.tracks.length === 0;
+        customTrack = tr;
+        addTrack(tr);
+        applyTrackToLook(tr, first);
+        syncMusic(); syncHome();
+        draw();
+        const dur = await S.engine.load(url);
+        if (dur) { tr.duration = dur; S.recalc(); updateSaveUI(); updateTimer(); }
+        added++;
+        if (added === 1) playTrack(tr);
+      } catch (err) {
+        console.warn('[plshop] import audio', err);
+        toast('이 음악 파일은 열 수 없어요', 'err');
+      }
     }
+    syncMusic();
+    if (added) toast(`${added === 1 ? customTrack.name : added + '곡'} 플레이리스트에 담았어요`);
   }
 
   /* ============================================================
@@ -863,6 +1019,24 @@
   function bindLyrics() {
     $('#btnLyricsOk').addEventListener('click', () => { syncHome(); showView('home'); });
     $('#srtInput').addEventListener('change', onSrtFile);
+
+    /* 2. 음악 맨 위 — 가사 붙여넣기 */
+    const closePaste = () => closeModal('pasteModal');
+    $('#btnPasteLyrics').addEventListener('click', openPaste);
+    $('#btnPasteClose').addEventListener('click', closePaste);
+    $('#btnPasteCancel').addEventListener('click', closePaste);
+    $('#btnPasteApply').addEventListener('click', applyPaste);
+    $('#btnPasteClip').addEventListener('click', async () => {
+      const ta = $('#pasteArea');
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) { toast('클립보드가 비어 있어요', 'err'); return; }
+        ta.value = text;
+        toast('클립보드에서 가져왔어요');
+      } catch (e) {
+        toast('클립보드를 읽을 수 없어요. 칸에 직접 붙여넣어 주세요', 'err');
+      }
+    });
     $('#btnAiPrompt').addEventListener('click', openAi);
     $('#btnAiClose').addEventListener('click', () => closeModal('aiModal'));
     $('#btnAiCopy').addEventListener('click', async () => {
@@ -907,6 +1081,41 @@
       else $('#aiPrompt').value = PROMPT_DEFAULT;
     } catch (e) { /* ignore */ }
     openModal('aiModal');
+  }
+
+  function openPaste() {
+    const ta = $('#pasteArea');
+    if (ta) ta.value = '';
+    openModal('pasteModal');
+    setTimeout(() => { try { if (ta) ta.focus(); } catch (e) { /* ignore */ } }, 80);
+  }
+
+  /* 붙여넣은 가사 — SRT 코드면 그 시간을, 그냥 가사면 노래 길이에 맞춰 줄마다 나눈다 */
+  function applyPaste() {
+    const ta = $('#pasteArea');
+    const text = ta ? String(ta.value || '') : '';
+    if (!text.trim()) { toast('붙여넣을 가사를 넣어 주세요', 'err'); return; }
+    let cues = [];
+    let name = '붙여넣은 가사';
+    if (/-->/.test(text)) {
+      cues = L.cuesFromSRT(text);
+      name = '붙여넣은 SRT';
+    }
+    if (!cues.length) {
+      const lines = L.splitLines(text);
+      const dur = S.tl.total || (activeTrack() && activeTrack().duration) || 0;
+      if (!lines.length) { toast('가사를 읽지 못했어요', 'err'); return; }
+      if (!dur) { toast('노래를 먼저 골라 주세요 — 가사 시간을 맞출 수 없어요', 'err'); return; }
+      cues = L.autoDistribute(lines, [], dur);
+    }
+    if (!cues.length) { toast('가사를 읽지 못했어요', 'err'); return; }
+    st.cues = cues;
+    st.cueName = name;
+    closeModal('pasteModal');
+    syncLyrics();
+    syncHome();
+    draw();
+    toast(`${cues.length}줄 가사를 넣었어요`);
   }
 
   async function onSrtFile(e) {
@@ -1030,16 +1239,22 @@
      미리보기
      ============================================================ */
   function openPreview() {
-    if (!activeTrack()) toast('2. 음악에서 노래를 먼저 골라 주세요');
     syncTextFields();
     syncFonts();
     syncEq();
     syncAnim();
     syncPreviewOpts();
     showView('preview');
+    /* 미리보기는 늘 처음(0초)부터 — 앞에서 듣던 위치와 상관없이 */
+    if (st.tracks.length) {
+      stopAudio();
+      startPlayback(0);
+    } else {
+      toast('2. 음악에서 노래를 먼저 골라 주세요');
+    }
   }
 
-  /* 미리보기 조절 — 사진 투명도 · 이퀄라이저 크기 */
+  /* 미리보기 조절 — 사진 투명도 · 이퀄라이저 크기 · 가사 글자 크기 */
   function syncPreviewOpts() {
     const pct = Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100);
     const op = $('#opacityRange');
@@ -1051,13 +1266,28 @@
     const ev = $('#eqSizeVal');
     if (er) er.value = String(eq);
     if (ev) ev.textContent = eq + '%';
+    const ly = Math.round(((st.els.lyrics && st.els.lyrics.scale) || 1) * 100);
+    const lr = $('#lyricSizeRange');
+    const lv = $('#lyricSizeVal');
+    if (lr) lr.value = String(S.clamp(ly, 50, 220));
+    if (lv) lv.textContent = ly + '%';
+  }
+
+  /* 슬라이더를 만지는 동안에는 화면 시간을 멈춰 배경이 떨리지 않게 한다 */
+  function freezeWhileDrag(range) {
+    if (!range) return;
+    const start = () => { dragFreezeT = nowT(); };
+    const end = () => { dragFreezeT = null; draw(); };
+    range.addEventListener('pointerdown', start);
+    range.addEventListener('touchstart', start, { passive: true });
+    ['pointerup', 'pointercancel', 'touchend', 'blur'].forEach((ev) => range.addEventListener(ev, end));
+    range.addEventListener('change', end);
   }
 
   function bindPreview() {
     $('#btnPreviewBack').addEventListener('click', () => { showView('home', false); });
     $('#btnPanZoom').addEventListener('click', () => setPanZoom(!panZoom));
     $('#btnAddText').addEventListener('click', addExtra);
-    $('#btnDelExtra').addEventListener('click', delExtra);
 
     /* 투명도 — 사진선택에서 미리보기로 옮겼다 */
     $('#opacityRange').addEventListener('input', (e) => {
@@ -1073,6 +1303,15 @@
       draw();
       savePrefsSoon();
     });
+    /* 가사 글자 크기 */
+    $('#lyricSizeRange').addEventListener('input', (e) => {
+      const v = S.clamp(Number(e.target.value) / 100, 0.5, 2.2);
+      st.els.lyrics.scale = v;
+      $('#lyricSizeVal').textContent = Math.round(v * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
+    ['#opacityRange', '#eqSizeRange', '#lyricSizeRange'].forEach((s) => freezeWhileDrag($(s)));
 
     $('#fontChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-font]');
@@ -1097,21 +1336,24 @@
     });
     $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; titleAuto = false; draw(); savePrefsSoon(); preloadFontsSoon(); });
     $('#inputSub').addEventListener('input', (e) => { st.els.sub.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); });
-    $('#inputExtra').addEventListener('input', (e) => {
-      const ex = st.extras.find((x) => 'x-' + x.id === selId);
-      if (ex) { ex.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); }
-    });
-    ['inputTitle', 'inputSub', 'inputExtra'].forEach((id) => {
+    ['inputTitle', 'inputSub'].forEach((id) => {
       const el = $('#' + id);
       if (!el) return;
       el.addEventListener('focus', () => {
-        const map = { inputTitle: 'title', inputSub: 'sub', inputExtra: selId && selId.indexOf('x-') === 0 ? selId : null };
+        const map = { inputTitle: 'title', inputSub: 'sub' };
         if (map[id]) setSel(map[id]);
       });
     });
+
+    /* 글자 고치기 팝업 */
+    $('#btnTextClose').addEventListener('click', () => { editingExtraId = null; closeModal('textModal'); });
+    $('#btnTextCancel').addEventListener('click', () => { editingExtraId = null; closeModal('textModal'); });
+    $('#btnTextSave').addEventListener('click', saveTextEdit);
+    $('#btnTextDelete').addEventListener('click', deleteEditingText);
   }
 
-  /* 팬줌 켜기 — 사진에 손가락이 닿는 순간 움직일 여유(살짝 확대)를 만들어 준다 */
+  /* 팬줌 켜기 — 사진이 천천히 확대·이동(자동)하고, 손가락으로 사진을 직접 옮기고 키울 수 있다.
+     기본은 꺼짐 — 사진은 가만히 있고, 손가락은 글자를 다룬다. */
   function setPanZoom(on) {
     panZoom = !!on;
     const b = $('#btnPanZoom');
@@ -1119,14 +1361,17 @@
       b.classList.toggle('is-on', panZoom);
       b.setAttribute('aria-pressed', panZoom ? 'true' : 'false');
     }
+    st.bg.kenBurns = panZoom;
     if (panZoom) {
       const ph = currentPhotoView();
-      if (ph && (ph.view.s || 1) < 1.2) { ph.view.s = 1.25; savePrefsSoon(); }
+      if (ph && (ph.view.s || 1) < 1.2) { ph.view.s = 1.25; }
     }
-    R().showSel = !panZoom;
+    R().showSel = !panZoom && !!selId && isStageView(current);
     setSel(panZoom ? null : (selId || 'title'));
+    updateSelHandles();
     draw();
-    toast(panZoom ? '사진을 손가락으로 움직이고 키울 수 있어요' : '글자를 손가락으로 움직여 보세요');
+    savePrefs();
+    toast(panZoom ? '사진을 손가락으로 움직이고 키울 수 있어요' : '팬줌을 껐어요 — 사진이 가만히 있어요');
   }
 
   /* 글꼴을 바꿀 때 글자가 튀지 않게 — 쓸 글자를 먼저 받아 두고 그린다 */
@@ -1180,23 +1425,38 @@
       if (now - lastFrameAt < 1000 / fps) return;
       lastFrameAt = now;
       if (playing) {
-        st.time = S.engine.currentTime();
-        if (st.time >= (S.tl.total || 0) - 0.03) { st.time = S.tl.total || 0; pauseAudio(); }
-        visualTime = st.time;
-      } else {
-        /* 멈춰 있어도 이퀄라이저·효과는 살아 있게 */
+        advancePlayback();
+      } else if (dragFreezeT == null) {
+        /* 멈춰 있어도 이퀄라이저·효과는 살아 있게 (끄는 동안에는 멈춤) */
         visualTime += 1 / fps;
       }
-      /* 선택한 글자의 점선박스는 음악이 재생 중이어도 보여야 한다 */
-      const showSel = !panZoom && !!selId && current === 'preview';
+      /* 선택한 글자의 점선박스는 첫 화면·미리보기 어디서나, 재생 중에도 보인다 */
+      const showSel = !panZoom && !!selId && isStageView(current);
       R().showSel = showSel;
       const tag = $('#selTag');
       if (tag) tag.hidden = !showSel;
-      /* 글자를 끄는 동안에는 화면 시간을 멈춰 배경 사진이 흔들리지 않게 한다 */
-      R().draw(dragFreezeT != null ? dragFreezeT : visualTime);
+      R().draw(nowT());
+      updateSelHandles();
       updateTimer();
     };
     rafId = requestAnimationFrame(tick);
+  }
+
+  /** 재생 중 시간 따라가기 — 곡이 끝나면 다음 곡으로 넘어간다 */
+  function advancePlayback() {
+    const total = S.tl.total || 0;
+    const tr = st.tracks[playIdx];
+    if (!tr) { playing = false; return; }
+    const starts = S.tl.starts || [];
+    const local = Math.max(0, S.engine.currentTime() || 0);
+    const dur = tr.duration || 0;
+    st.time = (starts[playIdx] || 0) + (dur ? Math.min(local, dur) : local);
+    if (dur > 0 && local >= dur - 0.06 && playIdx + 1 < st.tracks.length) {
+      startPlayback(starts[playIdx + 1] || 0);
+      return;
+    }
+    if (st.time >= total - 0.03) { st.time = total; pauseAudio(); return; }
+    visualTime = st.time;
   }
 
   function stopLoop() {
@@ -1205,7 +1465,7 @@
   }
 
   async function togglePlay() {
-    if (!activeTrack()) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
+    if (!st.tracks.length) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
     if (playing) { pauseAudio(); return; }
     startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time);
   }
@@ -1213,6 +1473,7 @@
   function pauseAudio() {
     if (playing) { st.time = S.engine.currentTime(); S.engine.pause(); }
     playing = false;
+    visualTime = st.time;
     syncPlayBtn();
     syncMusic();
   }
@@ -1268,30 +1529,135 @@
     box.style.height = Math.max(48, Math.round(h)) + 'px';
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     R().setDisplayScale(Math.min(1, Math.max(0.3, (w * dpr) / A.w)));
+    updateSelHandles();
   }
 
   /* ---------- 글자 선택 / 추가 ---------- */
   function setSel(id) {
     selId = id;
     R().selId = id;
-    R().showSel = !panZoom && !!id && current === 'preview';
-    const extra = id && id.indexOf('x-') === 0;
-    $('#extraRow').hidden = !extra;
-    $$('#fontChips .font-chip').forEach(() => {});
+    R().showSel = !panZoom && !!id && isStageView(current);
     $('#inputTitle').classList.toggle('is-active', id === 'title');
     $('#inputSub').classList.toggle('is-active', id === 'sub');
-    if (extra) {
-      const ex = st.extras.find((x) => 'x-' + x.id === id);
-      $('#inputExtra').value = ex ? ex.text : '';
-      $('#inputExtra').classList.add('is-active');
-    } else {
-      $('#inputExtra').classList.remove('is-active');
-    }
     const tag = $('#selTag');
-    if (id && !panZoom) {
-      tag.hidden = false;
-      tag.textContent = { title: '큰제목', sub: '소제목', eq: '이퀄라이저', lyrics: '가사' }[id] || '추가 글자';
-    } else tag.hidden = true;
+    if (tag) {
+      if (id && !panZoom) {
+        tag.hidden = false;
+        tag.textContent = { title: '큰제목', sub: '소제목', eq: '이퀄라이저', lyrics: '가사' }[id] || '추가 글자';
+      } else tag.hidden = true;
+    }
+    updateSelHandles();
+  }
+
+  /* 선택한 글자의 모서리 점·X 버튼 자리 잡기 (캔버스 좌표 → 화면 비율) */
+  let handleKey = '';
+  function updateSelHandles() {
+    const box = $('#selBox');
+    if (!box) return;
+    const frame = R().selFrame;
+    const show = !!frame && !panZoom && isStageView(current) && !!selId && R().showSel;
+    if (!show) {
+      if (!box.hidden) box.hidden = true;
+      handleKey = '';
+      return;
+    }
+    const { W, H } = R().size();
+    const key = [selId, frame.x0, frame.y0, frame.x1, frame.y1, W, H].map((v) => (typeof v === 'number' ? v.toFixed(1) : v)).join(',');
+    if (key === handleKey) return;
+    handleKey = key;
+    box.hidden = false;
+    const px = (v, s) => (v / s) * 100;
+    /* 점이 글자를 가리지 않게 상자 모서리에서 조금 바깥으로 */
+    const fb = $('#frameBox');
+    const fw = fb ? Math.max(1, fb.getBoundingClientRect().width) : 1;
+    const fh = fb ? Math.max(1, fb.getBoundingClientRect().height) : 1;
+    const ox = (7 / fw) * 100;
+    const oy = (7 / fh) * 100;
+    const pos = {
+      nw: [px(frame.x0, W) - ox, px(frame.y0, H) - oy],
+      ne: [px(frame.x1, W) + ox, px(frame.y0, H) - oy],
+      sw: [px(frame.x0, W) - ox, px(frame.y1, H) + oy],
+      se: [px(frame.x1, W) + ox, px(frame.y1, H) + oy]
+    };
+    $$('.sel-h', box).forEach((h) => {
+      const p = pos[h.dataset.h];
+      if (!p) return;
+      h.style.left = p[0].toFixed(2) + '%';
+      h.style.top = p[1].toFixed(2) + '%';
+    });
+    const del = $('#selDel');
+    if (del) {
+      const isExtra = !!selId && selId.indexOf('x-') === 0;
+      del.hidden = !isExtra;
+      del.style.left = pos.ne[0].toFixed(2) + '%';
+      del.style.top = pos.ne[1].toFixed(2) + '%';
+    }
+  }
+
+  function bindSelBox() {
+    const box = $('#selBox');
+    if (!box) return;
+    const canvasPt = (clientX, clientY) => {
+      const fb = $('#frameBox');
+      if (!fb) return { x: 0, y: 0 };
+      const r = fb.getBoundingClientRect();
+      const { W, H } = R().size();
+      return {
+        x: ((clientX - r.left) / Math.max(1, r.width)) * W,
+        y: ((clientY - r.top) / Math.max(1, r.height)) * H
+      };
+    };
+
+    /* 모서리 점을 당기면 글자 크기만 바뀐다 (위치·사진은 그대로) */
+    $$('.sel-h', box).forEach((h) => {
+      h.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = elFor(selId);
+        const rect = R().rects && R().rects[selId];
+        if (!el || !rect) return;
+        const p = canvasPt(e.clientX, e.clientY);
+        const cx = (rect.x0 + rect.x1) / 2;
+        const cy = (rect.y0 + rect.y1) / 2;
+        selDrag = { el, cx, cy, d0: Math.max(1, Math.hypot(p.x - cx, p.y - cy)), s0: el.scale || 1 };
+        dragFreezeT = nowT();
+        h.classList.add('is-drag');
+        try { h.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      });
+      h.addEventListener('pointermove', (e) => {
+        if (!selDrag) return;
+        e.preventDefault();
+        const p = canvasPt(e.clientX, e.clientY);
+        const d = Math.hypot(p.x - selDrag.cx, p.y - selDrag.cy);
+        selDrag.el.scale = S.clamp(selDrag.s0 * (d / selDrag.d0), 0.2, 5);
+        draw();
+      });
+      const endH = () => {
+        if (!selDrag) return;
+        selDrag = null;
+        dragFreezeT = null;
+        h.classList.remove('is-drag');
+        savePrefsSoon();
+        draw();
+      };
+      h.addEventListener('pointerup', endH);
+      h.addEventListener('pointercancel', endH);
+      h.addEventListener('lostpointercapture', endH);
+    });
+
+    const del = $('#selDel');
+    if (del) {
+      del.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      del.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        delSelected();
+      });
+    }
+  }
+
+  function delSelected() {
+    if (selId && selId.indexOf('x-') === 0) delExtra();
   }
 
   function addExtra() {
@@ -1301,7 +1667,7 @@
     syncTextFields();
     draw();
     savePrefsSoon();
-    setTimeout(() => { try { $('#inputExtra').focus(); $('#inputExtra').select(); } catch (e) { /* ignore */ } }, 30);
+    openTextEdit('x-' + ex.id);
   }
 
   function delExtra() {
@@ -1313,11 +1679,45 @@
     savePrefsSoon();
   }
 
+  function openTextEdit(id) {
+    const ex = st.extras.find((x) => 'x-' + x.id === id);
+    if (!ex) return;
+    editingExtraId = ex.id;
+    const ta = $('#textEditArea');
+    if (ta) ta.value = ex.text || '';
+    openModal('textModal');
+    setTimeout(() => { try { if (ta) { ta.focus(); ta.select(); } } catch (e) { /* ignore */ } }, 80);
+  }
+
+  function saveTextEdit() {
+    const ex = st.extras.find((x) => x.id === editingExtraId);
+    editingExtraId = null;
+    closeModal('textModal');
+    if (!ex) return;
+    const ta = $('#textEditArea');
+    const v = ta ? String(ta.value || '').trim() : '';
+    ex.text = v || '글자를 입력하세요';
+    draw();
+    savePrefsSoon();
+    preloadFontsSoon();
+    toast('글자를 고쳤어요');
+  }
+
+  function deleteEditingText() {
+    const ex = st.extras.find((x) => x.id === editingExtraId);
+    editingExtraId = null;
+    closeModal('textModal');
+    if (!ex) return;
+    st.extras = st.extras.filter((x) => x !== ex);
+    if (selId === 'x-' + ex.id) setSel('title');
+    draw();
+    savePrefsSoon();
+    toast('글자를 지웠어요');
+  }
+
   function syncTextFields() {
     $('#inputTitle').value = st.els.title.text || '';
     $('#inputSub').value = st.els.sub.text || '';
-    const ex = st.extras.find((x) => 'x-' + x.id === selId);
-    if (ex) $('#inputExtra').value = ex.text || '';
   }
 
   function syncFonts() {
@@ -1373,8 +1773,6 @@
       return Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
     };
 
-    function photoUnderTime() { return currentPhotoView(); }
-
     layer.addEventListener('pointerdown', (e) => {
       if (!isStageView()) return;
       e.preventDefault();
@@ -1384,11 +1782,14 @@
 
       if (pts.size === 1) {
         const id = panZoom ? null : hit(p);
-        tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id, guarded: false };
-        if (current !== 'preview') { drag = null; return; }
+        tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id };
+        selAtDown = selId;
         if (panZoom) {
           const ph = currentPhotoView();
-          drag = ph ? { mode: 'photo', view: ph.view, start: p, startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: 0 } : null;
+          drag = ph ? {
+            mode: 'photo', view: ph.view, start: p,
+            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: 0
+          } : null;
           return;
         }
         setSel(id || null);
@@ -1396,7 +1797,7 @@
         if (!id) { drag = null; return; }
         const el = elFor(id);
         drag = el ? { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y } } : null;
-        if (drag) dragFreezeT = visualTime;
+        if (drag) dragFreezeT = nowT();
         return;
       }
 
@@ -1404,11 +1805,14 @@
         tap = null;
         if (panZoom) {
           const ph = currentPhotoView();
-          drag = ph ? { mode: 'photo', view: ph.view, start: mid(), startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: spread() } : null;
+          drag = ph ? {
+            mode: 'photo', view: ph.view, start: mid(),
+            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: spread()
+          } : null;
         } else {
           const el = elFor(selId);
           drag = el ? { mode: 'pinch', id: selId, startDist: spread(), startScale: el.scale || 1, startMid: mid(), startPos: { x: el.x, y: el.y } } : null;
-          if (drag) dragFreezeT = visualTime;
+          if (drag) dragFreezeT = nowT();
         }
       }
     });
@@ -1443,7 +1847,6 @@
         savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
         /* 사진만 움직인다 — x·y는 화면 폭에 대한 비율(1:1로 따라온다) */
-        const { W, H } = R().size();
         const cur = pts.size > 1 ? mid() : p;
         const lim = panLimit(drag.view.s || 1);
         drag.view.x = S.clamp((drag.startView.x || 0) + (cur.x - drag.start.x) / W, -lim, lim);
@@ -1463,13 +1866,20 @@
       const wasSingle = pts.size === 1;
       const tapped = tap && !tap.moved && wasSingle && (performance.now() - tap.t) < 400;
       const noHit = tap && !tap.hitId;
+      const tapId = tap ? tap.hitId : null;
+      const alreadySelected = !!tapId && selAtDown === tapId;
       pts.delete(e.pointerId);
       if (pts.size === 0) {
         drag = null;
         dragFreezeT = null;
-        if (tapped && noHit && !panZoom && current !== 'gallery') setBig(!big);
+        if (tapped) {
+          /* 이미 선택된 글자를 한 번 더 톡 누르면 글자 고치기 팝업 */
+          if (tapId && tapId.indexOf('x-') === 0 && alreadySelected) openTextEdit(tapId);
+          else if (noHit && !panZoom) setBig(!big);
+        }
         tap = null;
         savePrefsSoon();
+        draw();
       } else if (pts.size === 1 && drag && drag.mode === 'pinch') {
         const el = elFor(drag.id);
         const p = Array.from(pts.values())[0];
@@ -1478,7 +1888,6 @@
     };
     layer.addEventListener('pointerup', end);
     layer.addEventListener('pointercancel', end);
-    layer.addEventListener('pointerleave', (e) => { if (!pts.has(e.pointerId)) return; });
   }
 
   function elFor(id) {
@@ -1523,12 +1932,14 @@
 
   function updateSaveUI() {
     const tr = activeTrack();
-    const total = tr ? (S.tl.total || (tr.duration || 0)) : 0;
+    const n = st.tracks.length;
+    const total = n ? (S.tl.total || (tr && tr.duration) || 0) : 0;
     const btn = $('#btnSave');
-    if (tr) {
+    if (!btn) return;
+    if (n) {
       btn.disabled = false;
       $('#saveLabel').textContent = '영상 저장';
-      $('#saveSub').textContent = `${clock(total)} · ${tr.name}`;
+      $('#saveSub').textContent = n > 1 ? `${clock(total)} · ${n}곡 이어서` : `${clock(total)} · ${tr.name}`;
     } else {
       btn.disabled = true;
       $('#saveLabel').textContent = '영상 저장';
@@ -1573,19 +1984,6 @@
     $('#savePct').textContent = Math.round(p.pct) + '%';
     $('#saveBar').style.width = S.clamp(p.pct, 0, 100) + '%';
     if (p.note) $('#saveNote').textContent = p.note;
-  }
-
-  /* 저장할 때만 음원을 통째로 디코딩한다 (미리보기는 <audio>로 바로 듣는다) */
-  async function ensureTrackBuffers() {
-    for (const tr of st.tracks) {
-      if (tr.buffer) continue;
-      if (!tr.url) throw new Error('음원 주소가 없어요');
-      const res = await fetch(tr.url);
-      if (!res.ok) throw new Error('음원을 읽지 못했어요');
-      tr.buffer = await S.engine.decodeArray(await res.arrayBuffer());
-      tr.duration = tr.buffer.duration || tr.duration;
-    }
-    S.recalc();
   }
 
   function showComplete(out) {
@@ -1704,52 +2102,6 @@
     return null;
   }
 
-  async function renderMixOffline(range) {
-    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!AC) throw new Error('OfflineAudioContext 없음');
-    const sr = 48000;
-    const dur = Math.max(0.1, range.to - range.from);
-    const octx = new AC(2, Math.ceil(dur * sr), sr);
-    const master = octx.createGain();
-    master.gain.value = 1;
-    master.connect(octx.destination);
-
-    const tl = S.tl, list = st.tracks, cf = tl.cf || 0;
-    list.forEach((tr, i) => {
-      if (!tr.buffer) return;
-      const ts = tl.starts[i];
-      const durTr = tr.duration || tr.buffer.duration;
-      const a = Math.max(range.from, ts);
-      const b = Math.min(range.to, ts + durTr);
-      if (b - a < 0.005) return;
-      const src = octx.createBufferSource();
-      src.buffer = tr.buffer;
-      const g = octx.createGain();
-      src.connect(g); g.connect(master);
-      const t0 = a - range.from;
-      const t1 = b - range.from;
-      const ls = a - ts;
-      const fi = i > 0 ? cf : 0;
-      const fo = i < list.length - 1 ? cf : 0;
-      let v = 1;
-      if (fi > 0 && ls < fi) v = Math.max(0.0001, ls / fi);
-      g.gain.setValueAtTime(v, 0);
-      if (fi > 0 && ls < fi) g.gain.linearRampToValueAtTime(1, t0 + (fi - ls));
-      if (fo > 0) {
-        const fadeStart = ts + durTr - fo;
-        if (fadeStart < b) {
-          const at = Math.max(t0, fadeStart - range.from);
-          g.gain.setValueAtTime(Math.max(0.0001, 1 - (at - (fadeStart - range.from)) / fo), at);
-          g.gain.linearRampToValueAtTime(0.0001, t1);
-        }
-      }
-      try { src.start(t0, ls, b - a); } catch (e) { /* ignore */ }
-    });
-
-    const rendered = await octx.startRendering();
-    return { buffer: rendered, sampleRate: rendered.sampleRate };
-  }
-
   function buildSpectrum(buffer, sampleRate) {
     const ch0 = buffer.getChannelData(0);
     const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
@@ -1819,33 +2171,47 @@
     };
   }
 
+  /** 곡 길이를 먼저 확실히 알아 둔다 — 영상 길이·곡 순서가 여기서 정해진다 */
+  async function ensureTrackDurations() {
+    for (const tr of st.tracks) {
+      if (!tr.url) continue;
+      if (tr.duration && isFinite(tr.duration) && tr.duration > 0) continue;
+      try {
+        const d = await S.engine.load(tr.url);
+        if (d) tr.duration = d;
+      } catch (e) { /* ignore */ }
+    }
+    S.recalc();
+  }
+
   async function runFastExport() {
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
     const W = A.w, H = A.h;
     const outScale = Math.min(1, 1280 / Math.max(W, H));
     const OW = Math.max(2, Math.round((W * outScale) / 2) * 2);
     const OH = Math.max(2, Math.round((H * outScale) / 2) * 2);
-    const range = { from: 0, to: S.tl.total };
-    const duration = Math.max(0.1, range.to - range.from);
     const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
 
     setProgress({ pct: 3, note: '음악을 담을 준비 중…' });
-    try { await ensureTrackBuffers(); }
-    catch (e) { console.warn('[plshop] buffer', e); toast('음악을 읽지 못해 무음으로 저장해요', 'err'); }
+    await ensureTrackDurations();
     if (!exporting || exporting.cancelled) return null;
-    let mix = null;
-    try { mix = await renderMixOffline(range); }
-    catch (e) { console.warn('[plshop] offline mix failed', e); mix = null; }
-    if (!exporting || exporting.cancelled) return null;
+    const duration = Math.max(0.1, S.tl.total || 0);
 
-    const needAudio = st.tracks.some((t) => t.buffer);
-    let acodec = null;
-    if (mix) acodec = await pickAudioCodec(mix.sampleRate, mix.buffer.numberOfChannels);
-    if (needAudio && (!mix || !acodec)) throw new Error('오디오 인코더를 쓸 수 없어요');
+    /* 음원은 한 곡씩만 풀어서 쓰고 바로 버린다 — 5곡을 한꺼번에 메모리에 올리지 않는다 */
+    const SR = 48000;
+    let decCtx = null;
+    try {
+      const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (OC) decCtx = new OC(2, SR, SR);
+    } catch (e) { decCtx = null; }
 
     const codec = await pickVideoCodec(OW, OH, bitrate);
     if (!codec) throw new Error('영상 인코더를 쓸 수 없어요');
     if (!exporting || exporting.cancelled) return null;
+
+    let acodec = null;
+    if (st.tracks.some((t) => t.url)) acodec = await pickAudioCodec(SR, 2);
+    if (st.tracks.some((t) => t.url) && !acodec) throw new Error('오디오 인코더를 쓸 수 없어요');
 
     const muxerOptions = {
       target: new window.Mp4Muxer.ArrayBufferTarget(),
@@ -1853,7 +2219,7 @@
       fastStart: 'in-memory',
       firstTimestampBehavior: 'offset'
     };
-    if (acodec && mix) muxerOptions.audio = { codec: acodec.mux, sampleRate: mix.sampleRate, numberOfChannels: mix.buffer.numberOfChannels };
+    if (acodec) muxerOptions.audio = { codec: acodec.mux, sampleRate: SR, numberOfChannels: 2 };
     const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
 
     let encErr = null;
@@ -1863,6 +2229,16 @@
     });
     videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' } });
 
+    let aErr = null;
+    let audioEncoder = null;
+    if (acodec) {
+      audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => { try { muxer.addAudioChunk(chunk, meta); } catch (e) { aErr = aErr || e; } },
+        error: (e) => { aErr = e; }
+      });
+      audioEncoder.configure({ codec: acodec.enc, sampleRate: SR, numberOfChannels: 2, bitrate: acodec.bitrate });
+    }
+
     let fit = null;
     if (OW !== W || OH !== H) {
       fit = document.createElement('canvas');
@@ -1870,80 +2246,114 @@
     }
     const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
 
-    const spec = mix ? buildSpectrum(mix.buffer, mix.sampleRate) : null;
-    let frameTime = 0;
-    S.engine.levelOverride = () => (spec ? spec.at(frameTime) : null);
-
     R().showSel = false;
     R().setFullRes(true);
     const cv = R().getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
+    let doneFrames = 0;
+    const CH = 4096;
+    const segTotal = Math.max(1, st.tracks.length);
+
+    const decodeInto = async (url) => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('음원을 읽지 못했어요');
+      const ab = await res.arrayBuffer();
+      if (!decCtx) return S.engine.decodeArray(ab);
+      return await new Promise((resolve, reject) => {
+        try {
+          const p = decCtx.decodeAudioData(ab, resolve, reject);
+          if (p && p.then) p.then(resolve, reject);
+        } catch (e) { reject(e); }
+      });
+    };
 
     try {
-      for (let i = 0; i < totalFrames; i++) {
-        if (!exporting || exporting.cancelled || encErr) break;
-        let guard = 0;
-        while (videoEncoder.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
-          await nextTask(); guard++;
-        }
-        if (!exporting || exporting.cancelled || encErr) break;
+      for (let ti = 0; ti < st.tracks.length; ti++) {
+        if (!exporting || exporting.cancelled || encErr || aErr) break;
+        const tr = st.tracks[ti];
+        const starts = S.tl.starts || [];
+        const segStart = Math.max(0, starts[ti] || 0);
+        const segEnd = ti + 1 < st.tracks.length
+          ? Math.min(duration, starts[ti + 1] || segStart)
+          : duration;
+        if (segEnd - segStart < 0.001) continue;
 
-        frameTime = i / FPS;
-        R().draw(range.from + frameTime);
-        let src = cv;
-        if (fitCtx) { fitCtx.drawImage(cv, 0, 0, OW, OH); src = fit; }
-        const frame = new VideoFrame(src, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
-        try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
-        finally { frame.close(); }
-
-        if (i % 4 === 0 || i === totalFrames - 1) {
-          setProgress({ pct: 4 + (i / totalFrames) * 82, note: `영상 만드는 중 ${i + 1}/${totalFrames}` });
-          await nextTask();
+        let buf = null;
+        if (tr.url) {
+          setProgress({ pct: 4 + (ti / segTotal) * 2, note: `${tr.name} 준비 중…` });
+          try { buf = await decodeInto(tr.url); }
+          catch (e) { console.warn('[plshop] decode', tr.name, e); buf = null; }
         }
+        if (!exporting || exporting.cancelled) { buf = null; break; }
+
+        /* 이 곡의 소리로 이퀄라이저를 움직인다 */
+        const spec = buf ? buildSpectrum(buf, buf.sampleRate) : null;
+        let localT = 0;
+        S.engine.levelOverride = () => (spec ? spec.at(localT) : null);
+
+        const firstFrame = Math.round(segStart * FPS);
+        const lastFrame = ti + 1 < st.tracks.length ? Math.min(totalFrames, Math.round(segEnd * FPS)) : totalFrames;
+        for (let i = firstFrame; i < lastFrame; i++) {
+          if (!exporting || exporting.cancelled || encErr) break;
+          let guard = 0;
+          while (videoEncoder.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
+            await nextTask(); guard++;
+          }
+          if (!exporting || exporting.cancelled || encErr) break;
+
+          const gtime = i / FPS;
+          localT = Math.max(0, gtime - segStart);
+          R().draw(gtime);
+          let src = cv;
+          if (fitCtx) { fitCtx.drawImage(cv, 0, 0, OW, OH); src = fit; }
+          const frame = new VideoFrame(src, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
+          finally { frame.close(); }
+
+          doneFrames++;
+          if (i % 4 === 0 || i === totalFrames - 1) {
+            setProgress({ pct: 6 + (doneFrames / totalFrames) * 76, note: `영상 만드는 중 ${doneFrames}/${totalFrames}` });
+            await nextTask();
+          }
+        }
+
+        /* 이 곡의 소리를 차례로 담는다 (여러 곡이면 그대로 이어 붙는다) */
+        if (buf && audioEncoder) {
+          const n = buf.length;
+          const c0 = buf.getChannelData(0);
+          const c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : c0;
+          for (let at = 0; at < n; at += CH) {
+            if (!exporting || exporting.cancelled || aErr) break;
+            const cnt = Math.min(CH, n - at);
+            if (cnt < 128) break;
+            const planar = new Float32Array(cnt * 2);
+            planar.set(c0.subarray(at, at + cnt), 0);
+            planar.set(c1.subarray(at, at + cnt), cnt);
+            const ad = new AudioData({
+              format: 'f32-planar', sampleRate: buf.sampleRate,
+              numberOfFrames: cnt, numberOfChannels: 2,
+              timestamp: Math.round((segStart + at / buf.sampleRate) * 1000000), data: planar
+            });
+            try { audioEncoder.encode(ad); } finally { ad.close(); }
+            if (at % (CH * 40) === 0) {
+              setProgress({ pct: 84 + (ti / segTotal) * 12, note: '음악을 담는 중…' });
+              await nextTask();
+            }
+          }
+        }
+        buf = null;
       }
       if (!exporting || exporting.cancelled) return null;
       if (encErr) throw encErr;
+      if (aErr) throw aErr;
       await videoEncoder.flush();
+      if (audioEncoder) await audioEncoder.flush();
     } finally {
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
+      try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
       R().setFullRes(false);
       R().showSel = !panZoom;
-    }
-
-    if (acodec && mix) {
-      setProgress({ pct: 88, note: '음악을 담는 중…' });
-      let aErr = null;
-      const audioEncoder = new AudioEncoder({
-        output: (chunk, meta) => { try { muxer.addAudioChunk(chunk, meta); } catch (e) { aErr = aErr || e; } },
-        error: (e) => { aErr = e; }
-      });
-      audioEncoder.configure({
-        codec: acodec.enc, sampleRate: mix.sampleRate,
-        numberOfChannels: mix.buffer.numberOfChannels, bitrate: acodec.bitrate
-      });
-      const buf = mix.buffer;
-      const numCh = buf.numberOfChannels, rate = buf.sampleRate, total = buf.length;
-      const CH = 4096;
-      for (let at = 0; at < total; at += CH) {
-        if (!exporting || exporting.cancelled || aErr) break;
-        const n = Math.min(CH, total - at);
-        if (n < 128) break;
-        const planar = new Float32Array(n * numCh);
-        for (let ch = 0; ch < numCh; ch++) planar.set(buf.getChannelData(ch).subarray(at, at + n), ch * n);
-        const ad = new AudioData({
-          format: 'f32-planar', sampleRate: rate, numberOfFrames: n,
-          numberOfChannels: numCh, timestamp: Math.round((at / rate) * 1000000), data: planar
-        });
-        try { audioEncoder.encode(ad); } finally { ad.close(); }
-        if (at % (CH * 40) === 0) {
-          setProgress({ pct: 88 + (at / total) * 10, note: '음악을 담는 중…' });
-          await nextTask();
-        }
-      }
-      if (aErr) throw aErr;
-      await audioEncoder.flush();
-      try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
     }
 
     if (!exporting || exporting.cancelled) return null;
@@ -2009,9 +2419,7 @@
         resolve(blob.size > 800 ? { blob, filename: exportFileName().replace(/\.mp4$/, '.' + chosen.ext) } : null);
       };
 
-      st.time = 0;
-      try { S.engine.play(0); } catch (e) { /* ignore */ }
-      playing = true;
+      startPlayback(0);
       if (!rafId) startLoop();
       const startedAt = performance.now();
       const total = Math.max(0.1, S.tl.total);
