@@ -27,7 +27,10 @@
   const PREFS_KEY = 'plshop.prefs.v1';
 
   let current = 'home';
+  let stageView = 'home';
+  let big = false;
   let playing = false;
+  let muted = false;
   let rafId = 0;
   let lastFrameAt = 0;
   let visualTime = 0;
@@ -43,6 +46,7 @@
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
   const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
+  const warmCache = new Map();      // 음악 파일 미리 받기 (누르면 바로 들리게)
   let customTrack = null;           // 내가 가져온 음악 (기본 곡을 골라도 남아 있게)
   let busyMusic = false;
 
@@ -55,10 +59,11 @@
     st.activeId = null;
     st.crossfade = 0;
     st.imageFallback = null;
-    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, imageId: null };
-    st.fx = { kind: 'none' };
-    st.eq = { style: 'bar' };
+    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null };
+    st.fx = { kind: 'none', amount: 0.6 };
+    st.eq = { style: 'progress' };
     st.font = 'dandi';
+    st.anim = 'fade';
     st.cues = [];
     st.cueName = '';
     st.els = {
@@ -77,6 +82,12 @@
     try {
       applyDefaults();
       S.engine = new S.AudioEngine();
+      S.engine.onEnded = () => {
+        playing = false;
+        st.time = S.tl.total || 0;
+        syncPlayBtn();
+        syncMusic();
+      };
       S.Renderer.init($('#sceneCanvas'));
 
       bindHome();
@@ -97,19 +108,27 @@
       syncEffect();
       syncFonts();
       syncEq();
+      syncAnim();
       syncTextFields();
       syncPlayBtn();
+      syncSoundBtn();
       updateTimer();
       setSel('title');
       R().resize();
+      placeStage('home');
+      fitStage();
       draw();
+      startLoop();
       checkTrackFiles();
+      warmFirstTrackSoon();
 
       window.addEventListener('resize', () => { fitStage(); draw(); });
       window.addEventListener('orientationchange', () => setTimeout(() => { fitStage(); draw(); }, 260));
       if (window.ResizeObserver) {
-        const ro = new ResizeObserver(() => { if (current === 'preview') { fitStage(); draw(); } });
-        ro.observe($('#previewStage'));
+        const ro = new ResizeObserver(() => { fitStage(); draw(); });
+        ['.home-stage', '#previewStage'].forEach((sel) => {
+          const n = $(sel); if (n) ro.observe(n);
+        });
       }
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => draw()).catch(() => {});
@@ -141,6 +160,19 @@
      화면 전환
      ============================================================ */
   const VIEW_NAMES = { home: '홈', gallery: '1. 사진선택', music: '2. 음악', lyrics: '3. 가사 업로드', effect: '4. 효과', preview: '미리보기' };
+  const STAGE_HOSTS = { home: 'stageHome', gallery: 'stageGallery', preview: 'stagePreview' };
+
+  /** 가운데 편집화면은 하나뿐이다 — 화면이 바뀌면 그 화면 안으로 옮겨 담는다 */
+  function placeStage(name) {
+    const box = $('#frameBox');
+    const host = $('#' + (STAGE_HOSTS[name] || 'stageHome'));
+    if (!box || !host) return;
+    if (box.parentElement !== host) host.appendChild(box);
+    stageView = STAGE_HOSTS[name] ? name : stageView;
+    requestAnimationFrame(() => { fitStage(); draw(); });
+  }
+
+  function isStageView(name) { return !!STAGE_HOSTS[name || current]; }
 
   function showView(name, push) {
     $$('.view').forEach((v) => v.classList.remove('is-open'));
@@ -148,19 +180,25 @@
     if (v) v.classList.add('is-open');
     current = name;
 
+    if (STAGE_HOSTS[name]) {
+      if (big && name !== 'preview' && stageView !== name) setBig(false);
+      placeStage(name);
+    } else {
+      setBig(false);
+    }
+
     if (name === 'preview') {
       const tr = activeTrack();
       const pt = $('#previewTitle');
       if (pt) pt.textContent = tr ? tr.name : '미리보기';
-      fitStage();
       setSel(selId || 'title');
-      startLoop();
-      draw();
-    } else {
-      stopLoop();
-      if (playing) stopAudio();
     }
+
+    if (STAGE_HOSTS[name]) startLoop(); else stopLoop();
+    if (name === 'saving' || name === 'complete') pauseAudio();
     if (name === 'home') syncHome();
+    requestAnimationFrame(() => { fitStage(); draw(); });
+
     if (push !== false && name !== 'saving') {
       try { history.pushState({ view: name }, ''); } catch (e) { /* ignore */ }
     }
@@ -168,6 +206,7 @@
 
   function goHome() {
     closeAllModals();
+    setBig(false);
     showView('home', false);
     try { history.replaceState({ view: 'home' }, ''); } catch (e) { /* ignore */ }
   }
@@ -210,7 +249,7 @@
      ============================================================ */
   function bindHome() {
     $('#card-photo').addEventListener('click', () => { syncGallery(); showView('gallery'); });
-    $('#card-music').addEventListener('click', () => { syncMusic(); showView('music'); });
+    $('#card-music').addEventListener('click', () => { syncMusic(); showView('music'); warmAllTracks(); });
     $('#card-lyrics').addEventListener('click', () => { syncLyrics(); showView('lyrics'); });
     $('#card-effect').addEventListener('click', () => { syncEffect(); showView('effect'); });
     $('#btnOpenPreview').addEventListener('click', openPreview);
@@ -220,19 +259,55 @@
       closeModal('resetModal');
       resetAll();
     });
+
+    /* 편집화면 위의 버튼 — 홈과 미리보기가 같은 화면을 쓴다 */
+    $('#btnExpand').addEventListener('click', () => setBig(!big));
+    $('#btnPlay').addEventListener('click', togglePlay);
+    $('#btnSound').addEventListener('click', toggleSound);
+  }
+
+  function setBig(on) {
+    const want = !!on;
+    if (want === big) return;
+    big = want;
+    document.body.classList.toggle('stage-big', big);
+    const b = $('#btnExpand');
+    if (b) {
+      b.textContent = big ? '✕' : '⛶';
+      b.setAttribute('aria-pressed', big ? 'true' : 'false');
+      b.setAttribute('aria-label', big ? '작게 보기' : '크게 보기');
+    }
+    if (big) document.addEventListener('pointerdown', bigOutside, true);
+    else document.removeEventListener('pointerdown', bigOutside, true);
+    requestAnimationFrame(() => { fitStage(); draw(); });
+  }
+
+  /* 크게 보기에서 영상 밖(검은 여백)을 누르면 작게 돌아온다 */
+  function bigOutside(e) {
+    if (!big) return;
+    const box = $('#frameBox');
+    if (box && box.contains(e.target)) return;
+    setBig(false);
   }
 
   function resetAll() {
     stopAudio();
     S.images.clear();
     builtinCache.clear();
+    warmCache.clear();
+    if (customTrack && customTrack.objectUrl && customTrack.url) {
+      try { URL.revokeObjectURL(customTrack.url); } catch (e) { /* ignore */ }
+    }
     customTrack = null;
     try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
     photoSeq = 0;
+    muted = false;
+    try { if (S.engine && S.engine.setMuted) S.engine.setMuted(false); } catch (e) { /* ignore */ }
     applyDefaults();
     R().resize();
-    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncTextFields();
+    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn();
     setSel('title');
+    fitStage();
     draw();
     toast('처음 상태로 돌아갔어요');
   }
@@ -248,11 +323,9 @@
         bg.style.backgroundImage = '';
         bg.classList.remove('is-on');
       }
-      const mark = $('#homeMark');
-      if (mark) mark.classList.toggle('is-off', !!first);
     }
     const ph = $('#badge-photo');
-    ph.textContent = st.bg.photos.length ? `${st.bg.photos.length}장 선택` : '사진 선택';
+    ph.textContent = st.bg.photos.length ? `${st.bg.photos.length}장` : '사진 선택';
     $('#card-photo').classList.toggle('is-filled', st.bg.photos.length > 0);
 
     const tr = activeTrack();
@@ -265,6 +338,9 @@
     const fxName = { none: '없음', snow: '하얀 눈', sparkle: '반짝이', bokeh: '빛망울' }[st.fx.kind] || '없음';
     $('#badge-effect').textContent = fxName;
     $('#card-effect').classList.toggle('is-filled', st.fx.kind !== 'none');
+
+    syncSoundBtn();
+    updateTimer();
   }
 
   /* ============================================================
@@ -280,6 +356,29 @@
       const b = e.target.closest('[data-ratio]');
       if (!b) return;
       setAspect(b.dataset.ratio);
+    });
+    $('#fitChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fit]');
+      if (!b) return;
+      st.bg.fit = b.dataset.fit;
+      if (st.bg.fit !== 'cover') toast(st.bg.fit === 'contain' ? '사진을 틀 안에 맞춰 넣었어요' : '사진을 가운데에 놓았어요');
+      syncGallery();
+      draw();
+      savePrefs();
+    });
+    $('#bgChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bgkind]');
+      if (!b) return;
+      st.bg.bgKind = b.dataset.bgkind;
+      syncGallery();
+      draw();
+      savePrefs();
+    });
+    $('#opacityRange').addEventListener('input', (e) => {
+      st.bg.opacity = S.clamp(Number(e.target.value) / 100, 0.2, 1);
+      $('#opacityVal').textContent = Math.round(st.bg.opacity * 100) + '%';
+      draw();
+      savePrefsSoon();
     });
     $('#durChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-dur]');
@@ -311,7 +410,12 @@
   function syncGallery() {
     $('#galleryCount').textContent = `${st.bg.photos.length} / ${PHOTO_MAX}`;
     $$('#ratioChips [data-ratio]').forEach((b) => b.classList.toggle('is-on', b.dataset.ratio === st.aspect));
+    $$('#fitChips [data-fit]').forEach((b) => b.classList.toggle('is-on', b.dataset.fit === st.bg.fit));
+    $$('#bgChips [data-bgkind]').forEach((b) => b.classList.toggle('is-on', b.dataset.bgkind === st.bg.bgKind));
     $$('#durChips [data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === Number(st.bg.photoDur)));
+    const pct = Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100);
+    $('#opacityRange').value = String(pct);
+    $('#opacityVal').textContent = pct + '%';
     renderGallery();
   }
 
@@ -464,12 +568,6 @@
   function bindMusic() {
     $('#btnMusicOk').addEventListener('click', () => { syncHome(); showView('home'); });
     $('#audioInput').addEventListener('change', onImportAudio);
-    $('#btnImportedOk').addEventListener('click', () => {
-      closeModal('importedModal');
-      syncMusic();
-      syncHome();
-      goHome();
-    });
   }
 
   function checkTrackFiles() {
@@ -495,14 +593,46 @@
     return null;
   }
 
+  /* 기본 곡은 화면에 들어오는 순간 미리 받아 둔다 → 누르면 바로 들린다 */
+  function warmTrack(key) {
+    if (warmCache.has(key)) return warmCache.get(key);
+    const def = DEFAULT_TRACKS.find((t) => t.key === key);
+    if (!def) return Promise.resolve(null);
+    const p = (async () => {
+      const url = trackSrc[key] || (await resolveTrackSrc(def));
+      if (!url) return null;
+      trackSrc[key] = url;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return { url, ab: await res.arrayBuffer() };
+    })().catch(() => null);
+    warmCache.set(key, p);
+    return p;
+  }
+
+  function warmAllTracks() {
+    const conn = navigator.connection || {};
+    if (conn.saveData) return;
+    DEFAULT_TRACKS.forEach((t) => { warmTrack(t.key); });
+  }
+
+  /* 첫 곡 하나는 미리 받아 둔다 — 음악 화면을 열자마자 눌러도 바로 들리게 */
+  function warmFirstTrackSoon() {
+    const conn = navigator.connection || {};
+    if (conn.saveData) return;
+    setTimeout(() => { warmTrack('star'); }, 1500);
+  }
+
   function activeTrack() {
     return st.tracks.find((t) => t.id === st.activeId) || st.tracks[0] || null;
   }
 
   /** 영상에 쓰는 곡은 늘 한 곡 — 고른 곡만 남긴다 */
   function setActiveTrack(tr) {
+    if (playing || (S.engine && S.engine.playing)) { try { stopAudio(); } catch (e) { /* ignore */ } }
     st.tracks = [tr];
     st.activeId = tr.id;
+    st.time = 0;
     S.recalc();
     updateSaveUI();
   }
@@ -510,10 +640,11 @@
   function syncMusic() {
     const wrap = $('#trackList');
     wrap.innerHTML = '';
-    DEFAULT_TRACKS.forEach((t, i) => {
+    DEFAULT_TRACKS.forEach((t) => {
       const tr = st.tracks.find((x) => x.builtin === t.key);
       const on = !!tr && st.activeId === tr.id;
       const has = avail[t.key] !== false;
+      const state = on ? (playing ? '❚❚ 멈춤' : '▶ 재생') : (has ? '▶ 듣기' : '준비 중');
       const row = document.createElement('div');
       row.className = 'track-row' + (on ? ' is-on' : '');
       row.innerHTML = `
@@ -521,26 +652,31 @@
           <span class="track-ico">${t.emoji}</span>
           <span class="track-name">${t.name}</span>
         </button>
-        <span class="track-state">${on ? '▶ 선택됨' : (has ? '▶ 듣기' : '파일 준비 중')}</span>
+        <span class="track-state">${state}</span>
         <a class="track-dl${has ? '' : ' is-off'}" href="${trackSrc[t.key] || t.src}" download="${t.name}.mp3" aria-label="${t.name} 내려받기">⬇</a>`;
       wrap.appendChild(row);
     });
 
-    const custom = customTrack;
-    if (custom) {
-      const on = st.activeId === custom.id;
-      const row = document.createElement('div');
-      row.className = 'track-row' + (on ? ' is-on' : '');
-      row.innerHTML = `
-        <button type="button" class="track-main" data-pick="custom">
-          <span class="track-ico">🎧</span>
-          <span class="track-name">${escapeHtml(custom.name)}</span>
-        </button>
-        <span class="track-state">${on ? '▶ 선택됨' : '내 음악'}</span>`;
-      wrap.appendChild(row);
+    /* 내 음악 — 가져오면 이름과 '다시 선택'만 보여 준다 */
+    const box = $('#btnImport');
+    const name = $('#importName');
+    const sub = $('#importSub');
+    const act = $('#importAction');
+    if (customTrack) {
+      box.classList.add('is-done');
+      $('#importIco').textContent = '✅';
+      name.textContent = '음악을 가져왔어요';
+      sub.textContent = customTrack.name;
+      sub.hidden = false;
+      act.textContent = '다시 선택';
+    } else {
+      box.classList.remove('is-done');
+      $('#importIco').textContent = '📂';
+      name.textContent = '내 음악 가져오기';
+      sub.hidden = true;
+      sub.textContent = '';
+      act.textContent = '파일 열기';
     }
-
-    $('#importName').textContent = custom ? custom.name : '내 음악 가져오기';
     updateSaveUI();
   }
 
@@ -568,32 +704,25 @@
   }
 
   async function pickTrack(key) {
-    try { await S.engine.resume(); } catch (e) { /* ignore */ }
-    if (key === 'custom') {
-      const tr = customTrack;
-      if (!tr) { toast('내 음악을 먼저 가져와 주세요', 'err'); return; }
-      setActiveTrack(tr);
-      applyTrackToLook(tr);
-      syncMusic(); syncHome();
-      playTrack(tr);
-      return;
-    }
     const def = DEFAULT_TRACKS.find((t) => t.key === key);
     if (!def) return;
+
+    /* 이미 고른 곡을 다시 누르면 재생/멈춤 */
+    const same = st.tracks.find((t) => t.builtin === key && st.activeId === t.id);
+    if (same) {
+      if (playing) { pauseAudio(); toast('음악을 멈췄어요'); }
+      else { startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time); }
+      syncMusic(); syncHome();
+      return;
+    }
+
     let tr = builtinCache.get(key);
     if (!tr) {
       if (avail[key] === false) { toast('이 곡의 음원 파일이 아직 없어요', 'err'); return; }
-      toast(`${def.name} 불러오는 중…`);
       try {
-        const url = trackSrc[key] || await resolveTrackSrc(def);
-        if (!url) throw new Error('파일 없음');
-        trackSrc[key] = url;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('fetch ' + res.status);
-        const blob = await res.blob();
-        const file = new File([blob], def.name + '.mp3', { type: blob.type || 'audio/mpeg' });
-        const buffer = await S.engine.decode(file);
-        tr = { id: 'd-' + key, name: def.name, builtin: key, buffer, duration: buffer.duration };
+        const got = await warmTrack(key);
+        const url = (got && got.url) || trackSrc[key] || def.src;
+        tr = { id: 'd-' + key, name: def.name, builtin: key, url, duration: 0 };
         builtinCache.set(key, tr);
         avail[key] = true;
       } catch (e) {
@@ -607,7 +736,7 @@
     setActiveTrack(tr);
     applyTrackToLook(tr);
     syncMusic(); syncHome();
-    playTrack(tr);
+    startPlayback(0);
   }
 
   function applyTrackToLook(tr) {
@@ -621,18 +750,61 @@
     draw();
   }
 
-  function playTrack(tr) {
+  /** 누른 순간 바로 소리가 나야 하니, 기다리는 동작 없이 play까지 간다 */
+  function startPlayback(from) {
+    const tr = activeTrack();
+    if (!tr) return;
+    try { S.engine.resume(); } catch (e) { /* ignore */ }
+    if (tr.url) S.engine.load(tr.url);
+    if (muted) S.engine.setMuted(true);
+    st.time = S.clamp(from || 0, 0, S.tl.total || 0);
     try {
-      S.recalc();
-      S.engine.play(0);
+      S.engine.play(st.time);
       playing = true;
-      updateSaveUI();
     } catch (e) { console.warn('[plshop] play', e); }
+    if (isStageView()) startLoop();
+    syncPlayBtn();
+    syncSoundBtn();
+    syncMusic();
+    updateSaveUI();
+    updateTimer();
+
+    /* 곡 길이는 곧 이어받아 영상 길이를 다시 계산 */
+    if (tr.url) {
+      S.engine.load(tr.url).then((dur) => {
+        if (!dur) return;
+        if (Math.abs((tr.duration || 0) - dur) > 0.05) {
+          tr.duration = dur;
+          S.recalc();
+          updateSaveUI();
+          updateTimer();
+        }
+      }).catch(() => {});
+    }
   }
 
   function stopAudio() {
     try { S.engine.stop(); } catch (e) { /* ignore */ }
     playing = false;
+    st.time = 0;
+    syncPlayBtn();
+  }
+
+  function toggleSound() {
+    if (!activeTrack()) return;
+    muted = !muted;
+    try { S.engine.setMuted(muted); } catch (e) { /* ignore */ }
+    syncSoundBtn();
+    toast(muted ? '소리를 껐어요' : '소리를 켰어요');
+  }
+
+  function syncSoundBtn() {
+    const b = $('#btnSound');
+    if (!b) return;
+    b.hidden = !activeTrack();
+    b.textContent = muted ? '🔇' : '🔊';
+    b.classList.toggle('is-off', muted);
+    b.setAttribute('aria-pressed', muted ? 'false' : 'true');
   }
 
   async function onImportAudio(e) {
@@ -647,15 +819,16 @@
     toast('음악을 불러오는 중…');
     try { await S.engine.resume(); } catch (err) { /* ignore */ }
     try {
-      const buffer = await S.engine.decode(file);
-      const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, buffer, duration: buffer.duration };
+      const url = URL.createObjectURL(file);
+      const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0 };
       customTrack = tr;
       setActiveTrack(tr);
       applyTrackToLook(tr);
       syncMusic(); syncHome();
-      $('#importedName').textContent = tr.name;
-      openModal('importedModal');
       draw();
+      const dur = await S.engine.load(url);
+      if (dur) { tr.duration = dur; S.recalc(); updateSaveUI(); updateTimer(); }
+      toast('음악을 가져왔어요');
     } catch (err) {
       console.warn('[plshop] import audio', err);
       toast('이 음악 파일은 열 수 없어요', 'err');
@@ -677,6 +850,12 @@
     $('#aiPrompt').addEventListener('input', () => {
       try { localStorage.setItem(PROMPT_KEY, $('#aiPrompt').value); } catch (e) { /* ignore */ }
     });
+
+    /* 가사 수정 — 기본 가사 코드(SRT)로 보여 주고 고쳐서 저장 */
+    $('#btnLyricEdit').addEventListener('click', openLyricEdit);
+    $('#btnLyricEditClose').addEventListener('click', () => closeModal('lyricEditModal'));
+    $('#btnLyricEditCancel').addEventListener('click', () => closeModal('lyricEditModal'));
+    $('#btnLyricEditSave').addEventListener('click', saveLyricEdit);
 
     /* AI 스튜디오에서 파일을 저장하고 돌아오면 프롬프트 창을 저절로 닫는다 */
     let awayAt = 0;
@@ -731,15 +910,39 @@
 
   function syncLyrics() {
     const box = $('#lyricStatus');
+    const edit = $('#btnLyricEdit');
     if (st.cues.length) {
+      box.hidden = false;
       box.classList.add('is-on');
-      box.textContent = `✅ ${st.cueName || '가사'} · ${st.cues.length}줄을 올렸어요. 미리보기에서 노래에 맞춰 보여요.`;
+      box.textContent = `✅ ${st.cueName || '가사'} · ${st.cues.length}줄`;
       $('#btnSrtUpload').classList.add('is-done');
+      edit.hidden = false;
     } else {
+      box.hidden = true;
       box.classList.remove('is-on');
-      box.textContent = '아직 가사 파일이 없어요.';
+      box.textContent = '';
       $('#btnSrtUpload').classList.remove('is-done');
+      edit.hidden = true;
     }
+  }
+
+  function openLyricEdit() {
+    if (!st.cues.length) { toast('먼저 가사를 올려 주세요', 'err'); return; }
+    $('#lyricEditArea').value = L.buildSRT(st.cues);
+    openModal('lyricEditModal');
+  }
+
+  function saveLyricEdit() {
+    const text = $('#lyricEditArea').value || '';
+    const cues = L.cuesFromSRT(text);
+    if (!cues.length) { toast('가사 코드를 읽지 못했어요. 시간과 글자를 확인해 주세요.', 'err'); return; }
+    st.cues = cues;
+    if (!st.cueName) st.cueName = '가사';
+    closeModal('lyricEditModal');
+    syncLyrics();
+    syncHome();
+    draw();
+    toast(`${cues.length}줄 가사를 고쳤어요`);
   }
 
   /* ============================================================
@@ -755,11 +958,20 @@
       draw();
       savePrefs();
     });
+    $('#fxAmount').addEventListener('input', (e) => {
+      st.fx.amount = S.clamp(Number(e.target.value) / 100, 0, 1);
+      $('#fxAmountVal').textContent = Math.round(st.fx.amount * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
     $('#btnEffectOk').addEventListener('click', () => { syncHome(); showView('home'); });
   }
 
   function syncEffect() {
     $$('#effectGrid [data-fx]').forEach((b) => b.classList.toggle('is-on', b.dataset.fx === st.fx.kind));
+    const pct = Math.round((st.fx.amount == null ? 0.6 : st.fx.amount) * 100);
+    $('#fxAmount').value = String(pct);
+    $('#fxAmountVal').textContent = pct + '%';
   }
 
   /* ============================================================
@@ -767,12 +979,15 @@
      ============================================================ */
   function openPreview() {
     if (!activeTrack()) toast('2. 음악에서 노래를 먼저 골라 주세요');
+    syncTextFields();
+    syncFonts();
+    syncEq();
+    syncAnim();
     showView('preview');
   }
 
   function bindPreview() {
     $('#btnPreviewBack').addEventListener('click', () => { showView('home', false); });
-    $('#btnPlay').addEventListener('click', togglePlay);
     $('#btnReplay').addEventListener('click', () => {
       st.time = 0;
       if (playing) { S.engine.seek(0); }
@@ -793,10 +1008,7 @@
     $('#fontChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-font]');
       if (!b) return;
-      st.font = b.dataset.font;
-      syncFonts();
-      draw();
-      savePrefs();
+      applyFont(b.dataset.font);
     });
     $('#eqChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-eq]');
@@ -806,19 +1018,67 @@
       draw();
       savePrefs();
     });
-    $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; draw(); savePrefsSoon(); });
-    $('#inputSub').addEventListener('input', (e) => { st.els.sub.text = e.target.value; draw(); savePrefsSoon(); });
+    $('#animChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-anim]');
+      if (!b) return;
+      st.anim = b.dataset.anim;
+      syncAnim();
+      draw();
+      savePrefs();
+    });
+    $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); });
+    $('#inputSub').addEventListener('input', (e) => { st.els.sub.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); });
     $('#inputExtra').addEventListener('input', (e) => {
       const ex = st.extras.find((x) => 'x-' + x.id === selId);
-      if (ex) { ex.text = e.target.value; draw(); savePrefsSoon(); }
+      if (ex) { ex.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); }
     });
     ['inputTitle', 'inputSub', 'inputExtra'].forEach((id) => {
       $('#' + id).addEventListener('focus', () => {
         const map = { inputTitle: 'title', inputSub: 'sub', inputExtra: selId && selId.indexOf('x-') === 0 ? selId : null };
         if (map[id]) setSel(map[id]);
-        $('#previewMenu').style.transform = '';
       });
     });
+  }
+
+  /* 글꼴을 바꿀 때 글자가 튀지 않게 — 쓸 글자를 먼저 받아 두고 그린다 */
+  function collectText() {
+    const out = [st.els.title.text, st.els.sub.text];
+    (st.extras || []).forEach((x) => out.push(x.text));
+    return out.filter(Boolean).join(' ').trim();
+  }
+  let fontWarmKey = '';
+  let fontWarmTimer = 0;
+  function preloadFontsSoon() { clearTimeout(fontWarmTimer); fontWarmTimer = setTimeout(preloadFontsForText, 250); }
+  function preloadFontsForText() {
+    if (!document.fonts || !document.fonts.load) return;
+    const text = collectText();
+    if (!text) return;
+    if (text === fontWarmKey) return;
+    fontWarmKey = text;
+    Object.keys(R().FONT).forEach((k) => {
+      const f = R().FONT[k];
+      try {
+        const p = document.fonts.load(`${f.weight} 40px ${f.family}`, text);
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    });
+  }
+  async function applyFont(next) {
+    const f = R().FONT[next];
+    if (!f || next === st.font) return;
+    const text = collectText();
+    if (document.fonts && document.fonts.load && text) {
+      try {
+        await Promise.race([
+          document.fonts.load(`${f.weight} 40px ${f.family}`, text),
+          new Promise((r) => setTimeout(r, 800))
+        ]);
+      } catch (e) { /* ignore */ }
+    }
+    st.font = next;
+    syncFonts();
+    draw();
+    savePrefs();
   }
 
   function startLoop() {
@@ -838,10 +1098,13 @@
         /* 멈춰 있어도 이퀄라이저·효과는 살아 있게 */
         visualTime += 1 / fps;
       }
-      R().showSel = !panZoom && !playing && !!selId;
+      R().showSel = !panZoom && !playing && !!selId && current === 'preview';
       const tag = $('#selTag');
-      if (tag && !tag.hidden && playing) tag.hidden = true;
-      else if (tag && tag.hidden && !playing && selId && !panZoom) tag.hidden = false;
+      if (tag) {
+        const show = R().showSel && current === 'preview';
+        if (show && tag.hidden) tag.hidden = false;
+        else if (!show && !tag.hidden) tag.hidden = true;
+      }
       R().draw(visualTime);
       updateTimer();
     };
@@ -856,35 +1119,55 @@
   async function togglePlay() {
     if (!activeTrack()) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
     if (playing) { pauseAudio(); return; }
-    try { await S.engine.resume(); } catch (e) { /* ignore */ }
-    if (st.time >= (S.tl.total || 0) - 0.05) st.time = 0;
-    S.engine.play(st.time);
-    playing = true;
-    syncPlayBtn();
+    startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time);
   }
 
   function pauseAudio() {
     if (playing) { st.time = S.engine.currentTime(); S.engine.pause(); }
     playing = false;
     syncPlayBtn();
+    syncMusic();
   }
 
   function syncPlayBtn() {
-    $('#btnPlay').textContent = playing ? '❚❚' : '▶';
+    const b = $('#btnPlay');
+    if (!b) return;
+    b.textContent = playing ? '❚❚' : '▶';
+    b.setAttribute('aria-label', playing ? '멈춤' : '재생');
   }
 
   function updateTimer() {
     const total = S.tl.total || 0;
-    $('#timer').textContent = `${clock(st.time)} / ${clock(total)}`;
+    const t = $('#timer');
+    if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
   }
 
   function fitStage() {
-    const stage = $('#previewStage');
     const box = $('#frameBox');
-    if (!stage || !box) return;
+    if (!box) return;
+    const host = box.parentElement;
+    if (!host || !host.classList || !host.classList.contains('stage-host')) return;
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
-    const rect = stage.getBoundingClientRect();
-    const padX = 12, padY = 8;
+
+    if (big) {
+      host.style.width = Math.max(320, window.innerWidth) + 'px';
+      host.style.height = Math.max(240, window.innerHeight) + 'px';
+    } else if (host.dataset.shape === 'square') {
+      const wrap = host.parentElement;
+      const r = wrap ? wrap.getBoundingClientRect() : { width: 360, height: 360 };
+      const hint = wrap ? wrap.querySelector('.stage-hint') : null;
+      const hintH = hint && hint.offsetParent ? hint.offsetHeight + 5 : 0;
+      const side = Math.max(120, Math.min(r.width - 4, r.height - hintH - 4));
+      host.style.width = Math.floor(side) + 'px';
+      host.style.height = Math.floor(side) + 'px';
+    } else {
+      host.style.width = '';
+      host.style.height = '';
+    }
+
+    const rect = host.getBoundingClientRect();
+    const padX = big ? 0 : 6;
+    const padY = big ? 0 : 6;
     const availW = Math.max(80, rect.width - padX * 2);
     const availH = Math.max(60, rect.height - padY * 2);
     const ratio = A.w / A.h;
@@ -901,7 +1184,7 @@
   function setSel(id) {
     selId = id;
     R().selId = id;
-    R().showSel = !panZoom && !!id;
+    R().showSel = !panZoom && !!id && current === 'preview';
     const extra = id && id.indexOf('x-') === 0;
     $('#extraRow').hidden = !extra;
     $$('#fontChips .font-chip').forEach(() => {});
@@ -953,17 +1236,26 @@
   function syncEq() {
     $$('#eqChips [data-eq]').forEach((b) => b.classList.toggle('is-on', b.dataset.eq === st.eq.style));
   }
+  function syncAnim() {
+    $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', b.dataset.anim === (st.anim || 'fade')));
+  }
 
-  /* ---------- 미리보기 손짓: 끌어서 옮기기 · 두 손가락으로 크기 ---------- */
+  /* ---------- 미리보기 손짓: 끌어서 옮기기 · 두 손가락으로 크기 · 톡 누르면 크게/작게 ---------- */
   function bindGestures() {
     const box = $('#frameBox');
+    const layer = $('#gestureLayer');
+    if (!box || !layer) return;
     const pts = new Map();
     let drag = null;
+    let tap = null;
 
     const toCanvas = (clientX, clientY) => {
       const r = box.getBoundingClientRect();
       const { W, H } = R().size();
-      return { x: ((clientX - r.left) / r.width) * W, y: ((clientY - r.top) / r.height) * H };
+      return {
+        x: ((clientX - r.left) / Math.max(1, r.width)) * W,
+        y: ((clientY - r.top) / Math.max(1, r.height)) * H
+      };
     };
 
     const hit = (p) => {
@@ -985,52 +1277,68 @@
       const s = arr.reduce((a, p) => ({ x: a.x + p.x, y: a.y + p.y }), { x: 0, y: 0 });
       return { x: s.x / arr.length, y: s.y / arr.length };
     };
-    const dist = () => {
+    const spread = () => {
       const arr = Array.from(pts.values());
       if (arr.length < 2) return 0;
       return Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
     };
 
-    box.addEventListener('pointerdown', (e) => {
-      if (current !== 'preview') return;
-      if (e.target.closest && e.target.closest('button')) return;   /* 재생 버튼은 손짓과 상관없이 눌리게 */
-      box.setPointerCapture(e.pointerId);
+    function photoUnderTime() {
+      const n = st.bg.photos.length;
+      if (!n) return null;
+      const idx = Math.floor(Math.max(0, st.time) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n;
+      const id = st.bg.photos[idx];
+      const rec = id ? S.images.get(id) : null;
+      if (!rec) return null;
+      const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
+      return { id, view };
+    }
+
+    layer.addEventListener('pointerdown', (e) => {
+      if (!isStageView()) return;
+      e.preventDefault();
+      try { layer.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
-      const { W, H } = R().size();
 
-      if (panZoom) {
-        const n = st.bg.photos.length;
-        const idx = n ? Math.floor(Math.max(0, st.time) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n : -1;
-        const id = idx >= 0 ? st.bg.photos[idx] : null;
-        const rec = id ? S.images.get(id) : null;
-        const view = rec ? (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 }) : null;
-        drag = { mode: 'photo', id, view, start: p, startView: view ? { s: view.s, x: view.x, y: view.y } : null, startDist: dist() };
-        return;
-      }
-
-      if (pts.size >= 2) {
-        const id = selId;
-        const el = elFor(id);
-        if (el && el.scale != null) {
-          drag = { mode: 'pinch', id, startDist: dist(), startScale: el.scale, startMid: mid(), startPos: { x: el.x, y: el.y } };
+      if (pts.size === 1) {
+        const id = panZoom ? null : hit(p);
+        tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id, guarded: false };
+        if (current !== 'preview') { drag = null; return; }
+        if (panZoom) {
+          const ph = photoUnderTime();
+          drag = ph ? { mode: 'photo', view: ph.view, start: p, startView: { s: ph.view.s, x: ph.view.x, y: ph.view.y }, startDist: 0 } : null;
+          return;
         }
+        setSel(id || null);
+        draw();
+        if (!id) { drag = null; return; }
+        const el = elFor(id);
+        drag = el ? { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y } } : null;
         return;
       }
 
-      const id = hit(p);
-      setSel(id || null);
-      draw();
-      if (!id) { drag = null; return; }
-      const el = elFor(id);
-      if (!el) { drag = null; return; }
-      drag = { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y }, W, H };
+      if (pts.size === 2) {
+        tap = null;
+        if (panZoom) {
+          const ph = photoUnderTime();
+          drag = ph ? { mode: 'photo', view: ph.view, start: mid(), startView: { s: ph.view.s, x: ph.view.x, y: ph.view.y }, startDist: spread() } : null;
+        } else {
+          const el = elFor(selId);
+          drag = el ? { mode: 'pinch', id: selId, startDist: spread(), startScale: el.scale, startMid: mid(), startPos: { x: el.x, y: el.y } } : null;
+        }
+      }
     });
 
-    box.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+    layer.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
       const p = toCanvas(e.clientX, e.clientY);
-      if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
+      pts.set(e.pointerId, p);
+      if (tap) {
+        if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap.moved = true;
+        if (tap.moved) e.preventDefault();
+      }
+      if (!drag) return;
       const { W, H } = R().size();
 
       if (drag.mode === 'move') {
@@ -1043,10 +1351,8 @@
       } else if (drag.mode === 'pinch' && drag.id) {
         const el = elFor(drag.id);
         if (!el) return;
-        const d = dist();
-        if (drag.startDist > 6 && d > 6) {
-          el.scale = S.clamp(drag.startScale * (d / drag.startDist), 0.25, 4);
-        }
+        const d = spread();
+        if (drag.startDist > 6 && d > 6) el.scale = S.clamp(drag.startScale * (d / drag.startDist), 0.25, 4);
         const m = mid();
         el.x = S.clamp(drag.startPos.x + (m.x - drag.startMid.x) / W, 0.04, 0.96);
         el.y = S.clamp(drag.startPos.y + (m.y - drag.startMid.y) / H, 0.04, 0.96);
@@ -1054,28 +1360,32 @@
         savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
         const r = box.getBoundingClientRect();
-        drag.view.x = S.clamp(drag.startView.x + ((p.x - drag.start.x) / (r.width || 1)) * 2, -1, 1);
-        drag.view.y = S.clamp(drag.startView.y + ((p.y - drag.start.y) / (r.height || 1)) * 2, -1, 1);
-        const d = dist();
-        if (drag.startDist > 6 && d > 6) {
-          drag.view.s = S.clamp(drag.startView.s * (d / drag.startDist), 1, 3.5);
-        }
+        drag.view.x = S.clamp(drag.startView.x + ((p.x - drag.start.x) / Math.max(1, r.width)) * 2, -1, 1);
+        drag.view.y = S.clamp(drag.startView.y + ((p.y - drag.start.y) / Math.max(1, r.height)) * 2, -1, 1);
+        const d = spread();
+        if (drag.startDist > 6 && d > 6) drag.view.s = S.clamp(drag.startView.s * (d / drag.startDist), 1, 3.5);
         draw();
       }
     });
 
     const end = (e) => {
+      const wasSingle = pts.size === 1;
+      const tapped = tap && !tap.moved && wasSingle && (performance.now() - tap.t) < 400;
+      const noHit = tap && !tap.hitId;
       pts.delete(e.pointerId);
-      if (pts.size === 0) drag = null;
-      else if (drag && drag.mode === 'pinch' && pts.size === 1) {
-        const id = drag.id;
-        const el = elFor(id);
+      if (pts.size === 0) {
+        drag = null;
+        if (tapped && noHit && current !== 'gallery') setBig(!big);
+        tap = null;
+      } else if (pts.size === 1 && drag && drag.mode === 'pinch') {
+        const el = elFor(drag.id);
         const p = Array.from(pts.values())[0];
-        drag = el ? { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y } } : null;
+        drag = el ? { mode: 'move', id: drag.id, start: p, startPos: { x: el.x, y: el.y } } : null;
       }
     };
-    box.addEventListener('pointerup', end);
-    box.addEventListener('pointercancel', end);
+    layer.addEventListener('pointerup', end);
+    layer.addEventListener('pointercancel', end);
+    layer.addEventListener('pointerleave', (e) => { if (!pts.has(e.pointerId)) return; });
   }
 
   function elFor(id) {
@@ -1152,6 +1462,19 @@
     $('#savePct').textContent = Math.round(p.pct) + '%';
     $('#saveBar').style.width = S.clamp(p.pct, 0, 100) + '%';
     if (p.note) $('#saveNote').textContent = p.note;
+  }
+
+  /* 저장할 때만 음원을 통째로 디코딩한다 (미리보기는 <audio>로 바로 듣는다) */
+  async function ensureTrackBuffers() {
+    for (const tr of st.tracks) {
+      if (tr.buffer) continue;
+      if (!tr.url) throw new Error('음원 주소가 없어요');
+      const res = await fetch(tr.url);
+      if (!res.ok) throw new Error('음원을 읽지 못했어요');
+      tr.buffer = await S.engine.decodeArray(await res.arrayBuffer());
+      tr.duration = tr.buffer.duration || tr.duration;
+    }
+    S.recalc();
   }
 
   function showComplete(out) {
@@ -1396,6 +1719,9 @@
     const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
 
     setProgress({ pct: 3, note: '음악을 담을 준비 중…' });
+    try { await ensureTrackBuffers(); }
+    catch (e) { console.warn('[plshop] buffer', e); toast('음악을 읽지 못해 무음으로 저장해요', 'err'); }
+    if (!exporting || exporting.cancelled) return null;
     let mix = null;
     try { mix = await renderMixOffline(range); }
     catch (e) { console.warn('[plshop] offline mix failed', e); mix = null; }
@@ -1595,7 +1921,8 @@
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
-        aspect: st.aspect, font: st.font, eq: st.eq.style, fx: st.fx.kind,
+        aspect: st.aspect, font: st.font, eq: st.eq.style, fx: st.fx.kind, fxAmount: st.fx.amount,
+        anim: st.anim, fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur
       }));
     } catch (e) { /* ignore */ }
@@ -1607,8 +1934,17 @@
       const d = JSON.parse(raw);
       if (ASPECTS[d.aspect]) st.aspect = d.aspect;
       if (d.font && R().FONT[d.font]) st.font = d.font;
-      if (d.eq) st.eq.style = d.eq;
+      if (d.eq) st.eq.style = (d.eq === 'bar' || d.eq === 'ring') ? 'progress' : d.eq;
       if (d.fx) st.fx.kind = d.fx;
+      if (typeof d.fxAmount === 'number') st.fx.amount = S.clamp(d.fxAmount, 0, 1);
+      if (d.anim) st.anim = d.anim;
+      if (d.fit) st.bg.fit = d.fit;
+      if (d.bgKind) st.bg.bgKind = d.bgKind;
+      if (typeof d.opacity === 'number') st.bg.opacity = S.clamp(d.opacity, 0.2, 1);
+      if (d.muted) {
+        muted = true;
+        try { if (S.engine && S.engine.setMuted) S.engine.setMuted(true); } catch (e) { /* ignore */ }
+      }
       if (d.photoDur) st.bg.photoDur = d.photoDur;
       if (d.els) {
         ['title', 'sub', 'lyrics'].forEach((k) => {

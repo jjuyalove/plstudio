@@ -128,21 +128,60 @@
     return list.length ? list : null;
   }
 
-  function drawOnePhoto(rec, t, alpha, view) {
+  function drawOnePhoto(rec, t, alpha, view, opts) {
     const img = rec.img;
     if (!img || !img.naturalWidth) return;
-    const zoom = Math.max(1, (view && view.s) || 1);
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight) * zoom;
-    const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-    const ox = ((view && view.x) || 0) * (iw - W) / 2;
-    const oy = ((view && view.y) || 0) * (ih - H) / 2;
-    const px = S.clamp((W - iw) / 2 + ox, W - iw, 0);
-    const py = S.clamp((H - ih) / 2 + oy, H - ih, 0);
+    const bg = S.state.bg || {};
+    const fit = (opts && opts.fit) || bg.fit || 'cover';
+    const zoom = Math.max(0.4, (view && view.s) || 1);
+    const iw0 = img.naturalWidth, ih0 = img.naturalHeight;
+
+    let base;
+    if (fit === 'contain') base = Math.min(W / iw0, H / ih0);
+    else if (fit === 'center') base = Math.min(1, Math.min(W / iw0, H / ih0));
+    else base = Math.max(W / iw0, H / ih0);
+
+    const scale = base * zoom;
+    const iw = iw0 * scale, ih = ih0 * scale;
+    const slackX = Math.max(0, iw - W), slackY = Math.max(0, ih - H);
+    const ox = ((view && view.x) || 0) * slackX / 2;
+    const oy = ((view && view.y) || 0) * slackY / 2;
+    const px = (W - iw) / 2 + ox;
+    const py = (H - ih) / 2 + oy;
+
     ctx.save();
     ctx.globalAlpha = alpha == null ? 1 : alpha;
     try { ctx.drawImage(img, px, py, iw, ih); }
     catch (e) { /* ignore */ }
     ctx.restore();
+  }
+
+  /* 끼우기·가운데일 때 사진 뒤를 채우는 바탕 (흰색 · 검정 · 블러) */
+  function drawBackdrop(rec) {
+    const kind = (S.state.bg && S.state.bg.bgKind) || 'black';
+    if (kind === 'white') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    if (kind === 'blur' && rec && rec.img && rec.img.naturalWidth) {
+      const img = rec.img;
+      const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+      const pad = Math.min(W, H) * 0.08;
+      ctx.save();
+      try {
+        if ('filter' in ctx) ctx.filter = `blur(${Math.max(10, Math.min(W, H) * 0.035)}px)`;
+        ctx.drawImage(img, (W - iw) / 2 - pad, (H - ih) / 2 - pad, iw + pad * 2, ih + pad * 2);
+        ctx.filter = 'none';
+      } catch (e) { /* ignore */ }
+      ctx.restore();
+      ctx.fillStyle = 'rgba(8,12,20,0.35)';
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    ctx.fillStyle = '#111418';
+    ctx.fillRect(0, 0, W, H);
   }
 
   function drawBackground(t) {
@@ -166,13 +205,20 @@
     const local = tt - round * dur;
     const fade = n < 2 ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
     const view = (rec) => (bg.view && bg.view[rec.id]) || null;
+    const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
 
-    /* 배경은 늘 꽉 채우고, 사진마다 아주 천천히 다가가는 느낌 */
+    /* 바탕(흰색·검정·블러)을 먼저 그리고 그 위에 사진을 앉힌다 */
+    if (bg.fit !== 'cover') drawBackdrop(list[i]);
+    else {
+      ctx.fillStyle = '#111418';
+      ctx.fillRect(0, 0, W, H);
+    }
+
     const zoomCur = 1 + 0.06 * (local / dur);
-    drawOnePhoto(list[i], t, 1, withZoom(view(list[i]), zoomCur));
+    drawOnePhoto(list[i], t, alpha, withZoom(view(list[i]), zoomCur));
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
-      drawOnePhoto(list[(i + 1) % n], t, k, withZoom(view(list[(i + 1) % n]), 1));
+      drawOnePhoto(list[(i + 1) % n], t, k * alpha, withZoom(view(list[(i + 1) % n]), 1));
     }
   }
 
@@ -182,12 +228,20 @@
     return { s: (base.s || 1) * extra, x: base.x || 0, y: base.y || 0 };
   }
 
-  /* 어두운 결 — 글자가 잘 읽히게 */
+  /* 어두운 결 — 글자가 잘 읽히게 (흰 바탕일 때는 아주 옅게) */
   function drawDim() {
+    const bg = S.state.bg || {};
+    const light = bg.fit !== 'cover' && bg.bgKind === 'white';
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, 'rgba(10,14,24,0.30)');
-    g.addColorStop(0.45, 'rgba(10,14,24,0.12)');
-    g.addColorStop(1, 'rgba(10,14,24,0.38)');
+    if (light) {
+      g.addColorStop(0, 'rgba(10,14,24,0.10)');
+      g.addColorStop(0.45, 'rgba(10,14,24,0.03)');
+      g.addColorStop(1, 'rgba(10,14,24,0.14)');
+    } else {
+      g.addColorStop(0, 'rgba(10,14,24,0.30)');
+      g.addColorStop(0.45, 'rgba(10,14,24,0.12)');
+      g.addColorStop(1, 'rgba(10,14,24,0.38)');
+    }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
@@ -198,29 +252,87 @@
     return x - Math.floor(x);
   }
 
-  function drawSnow(t) {
-    const N = 70;
-    for (let i = 0; i < N; i++) {
-      const r = 1.2 + hash(i + 3) * 3.4;
-      const sp = 26 + hash(i + 9) * 54;
-      const sway = 18 + hash(i + 5) * 40;
-      const x = (hash(i) * W + Math.sin(t * 0.7 + i) * sway + t * 9) % (W + 40) - 20;
-      const y = (hash(i + 1) * H + t * sp) % (H + 40) - 20;
-      ctx.beginPath();
-      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.5 * hash(i + 7)})`;
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+  function fxAmount() {
+    const a = S.state.fx && S.state.fx.amount;
+    return S.clamp(a == null ? 0.6 : a, 0, 1);
+  }
+
+  /* 눈발 — 굵기·속도·투명도를 제각각으로 (프레임공방처럼 진짜 눈 날리듯) */
+  const snowCache = { key: '', list: [] };
+  let flakeSprite = null;
+  function getFlakeSprite() {
+    if (flakeSprite) return flakeSprite;
+    const s = 64;
+    const c = document.createElement('canvas');
+    c.width = s; c.height = s;
+    const g = c.getContext('2d');
+    const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.38, 'rgba(255,255,255,0.95)');
+    grd.addColorStop(0.62, 'rgba(255,255,255,0.42)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
+    g.fill();
+    flakeSprite = c;
+    return c;
+  }
+
+  function snowParticles() {
+    const amt = fxAmount();
+    const key = `${W}x${H}x${amt.toFixed(2)}`;
+    if (snowCache.key === key) return snowCache.list;
+    const n = Math.round(16 + 120 * amt);
+    let seed = 20261205;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const S0 = Math.min(W, H) / 1080;
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      const depth = rnd();                       // 0 = 멀리 작은 눈, 1 = 가까이 굵은 눈
+      const big = depth * depth;
+      list.push({
+        x0: rnd() * (W + 60),
+        y0: rnd() * (H + 60),
+        r: (1.5 + big * 9.5) * S0 * (0.75 + rnd() * 0.6),
+        speed: (14 + depth * 74) * S0 * (0.8 + rnd() * 0.5),
+        sway: (5 + depth * 26) * S0,
+        swayFreq: 0.25 + rnd() * 0.85,
+        phase: rnd() * Math.PI * 2,
+        drift: (rnd() - 0.5) * 26 * S0,
+        alpha: 0.28 + depth * 0.55 + rnd() * 0.17
+      });
     }
+    snowCache.key = key;
+    snowCache.list = list;
+    return list;
+  }
+
+  function drawSnow(t) {
+    const list = snowParticles();
+    const sp = getFlakeSprite();
+    const spanX = W + 60, spanY = H + 60;
+    ctx.save();
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const y = ((p.y0 + t * p.speed) % spanY) - 30;
+      const x = (((p.x0 + Math.sin(t * p.swayFreq + p.phase) * p.sway + t * p.drift) % spanX) + spanX) % spanX - 30;
+      const size = Math.max(1.6, p.r * 2.5);
+      ctx.globalAlpha = S.clamp(p.alpha, 0, 1);
+      ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
+    }
+    ctx.restore();
   }
 
   function drawSparkle(t) {
-    const N = 34;
+    const amt = fxAmount();
+    const N = Math.round(10 + 44 * amt);
     for (let i = 0; i < N; i++) {
       const x = hash(i + 21) * W;
       const y = hash(i + 33) * H;
       const tw = 0.5 + 0.5 * Math.sin(t * (1.6 + hash(i) * 1.6) + hash(i + 2) * 6.28);
-      const r = (6 + hash(i + 4) * 16) * (0.55 + 0.45 * tw);
-      const a = 0.25 + 0.7 * tw;
+      const r = (5 + hash(i + 4) * 14) * (0.55 + 0.45 * tw) * (0.7 + amt * 0.6) * (Math.min(W, H) / 1080);
+      const a = (0.2 + 0.7 * tw) * (0.45 + amt * 0.55);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(255,248,214,${a})`);
       g.addColorStop(0.4, `rgba(255,236,170,${a * 0.5})`);
@@ -229,9 +341,8 @@
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      /* 십자 반짝임 */
       ctx.strokeStyle = `rgba(255,255,255,${a * 0.8})`;
-      ctx.lineWidth = Math.max(1, r * 0.09);
+      ctx.lineWidth = Math.max(1, r * 0.07);
       ctx.beginPath();
       ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
       ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
@@ -240,12 +351,13 @@
   }
 
   function drawBokeh(t) {
-    const N = 16;
+    const amt = fxAmount();
+    const N = Math.round(6 + 22 * amt);
     for (let i = 0; i < N; i++) {
-      const r = 40 + hash(i + 3) * 110;
-      const x = (hash(i) * W + Math.sin(t * 0.25 + i * 2) * 40) % W;
+      const r = (38 + hash(i + 3) * 110) * (Math.min(W, H) / 1080);
+      const x = (((hash(i) * W + Math.sin(t * 0.25 + i * 2) * 40) % W) + W) % W;
       const y = H + 120 - ((hash(i + 1) * (H + 260) + t * (14 + hash(i + 5) * 22)) % (H + 260));
-      const a = 0.07 + hash(i + 8) * 0.12;
+      const a = (0.06 + hash(i + 8) * 0.11) * (0.5 + amt * 0.8);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(255,214,140,${a})`);
       g.addColorStop(1, 'rgba(255,214,140,0)');
@@ -270,12 +382,26 @@
     const lv = S.engine ? S.engine.levels() : null;
     if (lv && lv.freq && lv.freq.length) {
       const n = lv.freq.length;
+      const sr = (S.engine && S.engine.ctx && S.engine.ctx.sampleRate) || 48000;
+      const fmin = 45;
+      const fmax = Math.min(12000, sr / 2 - 500);
+      let peak = 0;
       for (let i = 0; i < 64; i++) {
-        /* 저음~고음 사이를 고르게 뽑고, 낮은 대역에 조금 더 힘을 준다 */
-        const p = i / 63;
-        const idx = Math.min(n - 1, Math.round(Math.pow(p, 1.7) * (n * 0.62)));
-        bands[i] = lv.freq[idx] / 255;
+        /* 낮은음→높은음을 사람 귀에 고르게 (로그) 펼친다 */
+        const f = fmin * Math.pow(fmax / fmin, i / 63);
+        const bin = Math.min(n - 1, Math.max(1, Math.round((f / sr) * n)));
+        let acc = 0, cnt = 0;
+        for (let k = -1; k <= 1; k++) {
+          const j = bin + k;
+          if (j >= 0 && j < n) { acc += lv.freq[j]; cnt++; }
+        }
+        const v = cnt ? (acc / cnt) / 255 : 0;
+        bands[i] = v;
+        if (v > peak) peak = v;
       }
+      /* 프레임마다 가장 큰 소리에 맞춰 펼쳐 준다 (조용한 곡도 막대가 살아 있게) */
+      const gain = peak > 0.02 ? Math.min(2.8, 0.94 / peak) : 1.5;
+      for (let i = 0; i < 64; i++) bands[i] = S.clamp(Math.pow(bands[i] * gain, 0.9), 0, 1);
       return bands;
     }
     for (let i = 0; i < 64; i++) {
@@ -290,82 +416,151 @@
   function eqRect() {
     const st = S.state;
     const el = st.els && st.els.eq ? st.els.eq : { x: 0.5, y: 0.62, scale: 1 };
-    const wide = st.aspect === '9:16' ? 0.78 : st.aspect === '1:1' ? 0.62 : 0.46;
+    const wide = st.aspect === '9:16' ? 0.80 : st.aspect === '1:1' ? 0.66 : 0.50;
     const w = W * wide * (el.scale || 1);
-    const h = w * (st.aspect === '16:9' ? 0.20 : 0.17);
+    const h = w * (st.aspect === '16:9' ? 0.15 : 0.14);
     return { cx: el.x * W, cy: el.y * H, w, h };
+  }
+
+  const ACCENT = '#FF7FA8';   // 재생된 구간 (참고 이미지의 분홍)
+
+  function bar(x, cy, bw, hh, color) {
+    ctx.fillStyle = color;
+    rr(x, cy - hh, bw, hh * 2, bw / 2);
+    ctx.fill();
   }
 
   function drawEq(t) {
     const st = S.state;
-    const style = (st.eq && st.eq.style) || 'bar';
+    let style = (st.eq && st.eq.style) || 'progress';
+    if (style === 'bar' || style === 'ring') style = 'progress';
     const b = levels(t);
     const { cx, cy, w, h } = eqRect();
+    const total = S.tl.total || 0;
+    const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = Math.max(4, h * 0.16);
+    ctx.shadowColor = 'rgba(0,0,0,0.32)';
+    ctx.shadowBlur = Math.max(2, h * 0.10);
 
-    if (style === 'wave') {
-      const N = 96;
-      const amp = h * 0.5;
-      const x0 = cx - w / 2;
-      const stepX = w / (N - 1);
-      const gp = levels(t);
-      ctx.beginPath();
-      for (let i = 0; i < N; i++) {
-        const p = i / (N - 1);
-        const k = Math.round(Math.abs(p - 0.5) * 2 * 63);
-        const v = Math.sin(p * Math.PI) * (0.25 + gp[k] * 0.95);
-        const y = cy - v * amp + Math.sin(p * Math.PI * 8 + t * 2.6) * amp * 0.16 * gp[k];
-        if (i === 0) ctx.moveTo(x0, y); else ctx.lineTo(x0 + stepX * i, y);
-      }
-      for (let i = N - 1; i >= 0; i--) {
-        const p = i / (N - 1);
-        const k = Math.round(Math.abs(p - 0.5) * 2 * 63);
-        const v = Math.sin(p * Math.PI) * (0.25 + gp[k] * 0.95);
-        const y = cy + v * amp - Math.sin(p * Math.PI * 8 + t * 2.6) * amp * 0.16 * gp[k];
-        ctx.lineTo(x0 + stepX * i, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fill();
-    } else if (style === 'ring') {
-      const r0 = Math.max(24, Math.min(w * 0.2, h * 0.78));
-      const N = 40;
-      const thick = Math.max(3, r0 * 0.22);
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2 - Math.PI / 2;
-        const v = b[Math.round(Math.abs(Math.sin(i / N * Math.PI)) * 63)];
-        const len = thick + v * r0 * 0.95;
-        const x0 = cx + Math.cos(a) * r0;
-        const y0 = cy + Math.sin(a) * r0;
-        const x1 = cx + Math.cos(a) * (r0 + len);
-        const y1 = cy + Math.sin(a) * (r0 + len);
-        ctx.strokeStyle = `rgba(255,255,255,${0.55 + v * 0.45})`;
-        ctx.lineWidth = thick;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-      }
-    } else {
-      /* 막대 — 가운데가 가장 낮고 양쪽이 올라가는 모양 */
-      const N = 42;
+    if (style === 'block') {
+      /* ④ 블록 스펙트럼 — 작은 네모를 쌓아 올린다 */
+      const N = 16;
+      const rows = 8;
       const slot = w / N;
-      const bw = Math.max(2, slot * 0.56);
+      const bw = Math.max(3, slot * 0.66);
+      const rowH = (h * 1.8) / rows;
+      const bh = Math.max(2, rowH * 0.64);
+      for (let i = 0; i < N; i++) {
+        const from = Math.round((i / N) * 63);
+        const to = Math.max(from + 1, Math.round(((i + 1) / N) * 63));
+        let acc = 0, cnt = 0;
+        for (let k = from; k <= to && k < 64; k++) { acc += b[k]; cnt++; }
+        const v = cnt ? acc / cnt : 0;
+        const lit = Math.max(1, Math.round(v * rows));
+        const x = cx - w / 2 + slot * i + (slot - bw) / 2;
+        for (let r = 0; r < lit; r++) {
+          const yy = cy + h * 0.80 - r * rowH;
+          const k = r / Math.max(1, rows - 1);
+          ctx.fillStyle = `rgba(${Math.round(244 - 40 * k)},${Math.round(150 - 20 * k)},${Math.round(210 + 30 * k)},0.96)`;
+          rr(x, yy - bh, bw, bh, Math.min(3, bh / 2));
+          ctx.fill();
+        }
+      }
+    } else if (style === 'baseline') {
+      /* ③ 바닥 막대 — 바닥선 위로 얇게 솓는다 */
+      const N = 88;
+      const slot = w / N;
+      const bw = Math.max(1.4, slot * 0.40);
+      const baseY = cy + h * 0.55;
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const v = b[Math.round(p * 63)];
+        const hh = h * (0.04 + v * 1.05);
+        const x = cx - w / 2 + slot * i + (slot - bw) / 2;
+        ctx.fillStyle = p <= prog ? `rgba(255,255,255,${0.65 + v * 0.35})` : `rgba(255,255,255,${0.3 + v * 0.35})`;
+        rr(x, baseY - hh, bw, hh, bw / 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1, h * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, baseY + h * 0.03);
+      ctx.lineTo(cx + w / 2, baseY + h * 0.03);
+      ctx.stroke();
+    } else if (style === 'player') {
+      /* ⑤ 플레이어 — 얇은 막대 + 재생바·동그라미 */
+      const N = 64;
+      const slot = w / N;
+      const bw = Math.max(1.4, slot * 0.34);
+      const midY = cy - h * 0.05;
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const v = b[Math.round(p * 63)];
+        const shape = 0.35 + 0.65 * Math.sin(p * Math.PI);
+        const hh = (h * 0.78) * (0.06 + v * 0.94) * shape;
+        const x = cx - w / 2 + slot * i + (slot - bw) / 2;
+        ctx.fillStyle = `rgba(255,255,255,${0.5 + v * 0.45})`;
+        rr(x, midY - hh, bw, hh * 2, bw / 2);
+        ctx.fill();
+      }
+      const lineY = cy + h * 0.92;
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = Math.max(1.5, h * 0.035);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, lineY);
+      ctx.lineTo(cx + w / 2, lineY);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, lineY);
+      ctx.lineTo(cx - w / 2 + w * prog, lineY);
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(cx - w / 2 + w * prog, lineY, Math.max(3, h * 0.075), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === 'wave') {
+      /* ② 얇은 파형 — 가는 선으로 그린 파도 */
+      const N = 110;
+      const step = w / (N - 1);
+      const x0 = cx - w / 2;
+      const amp = h * 0.62;
+      const shape = (p) => Math.sin(p * Math.PI);
+      const yTop = [], yBot = [];
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const v = b[Math.round(Math.abs(p - 0.5) * 2 * 63)];
+        const a = amp * (0.10 + v * 0.9) * (0.35 + 0.65 * Math.pow(shape(p), 1.4));
+        yTop.push(cy - a);
+        yBot.push(cy + a);
+      }
+      ctx.beginPath();
+      ctx.moveTo(x0, yTop[0]);
+      for (let i = 1; i < N; i++) ctx.lineTo(x0 + step * i, yTop[i]);
+      for (let i = N - 1; i >= 0; i--) ctx.lineTo(x0 + step * i, yBot[i]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = Math.max(2, Math.min(W, H) * 0.0026);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    } else {
+      /* ① 진행 파형 — 재생된 곳은 분홍, 남은 곳은 흰색 */
+      const N = 72;
+      const slot = w / N;
+      const bw = Math.max(2, slot * 0.34);
       const c = (N - 1) / 2;
       for (let i = 0; i < N; i++) {
-        const win = 0.5 + 0.5 * Math.pow(Math.cos(((i - c) / c) * Math.PI * 0.5), 2);
-        const k = Math.round((Math.abs(i - c) / c) * 63);
-        const v = S.clamp(b[k] * 1.15, 0, 1.2) * win;
-        const hh = Math.max(h * 0.04, v * h);
+        const p = i / (N - 1);
+        const v = b[Math.round(Math.abs(i - c) / c * 63)];
+        const shape = 0.30 + 0.70 * Math.sin(p * Math.PI);
+        const hh = (h * 0.85) * (0.08 + v * 0.95) * shape + h * 0.04;
         const x = cx - w / 2 + slot * i + (slot - bw) / 2;
-        ctx.fillStyle = `rgba(255,255,255,${0.55 + 0.42 * win})`;
-        rr(x, cy - hh, bw, hh * 2, bw / 2);
-        ctx.fill();
+        bar(x, cy, bw, hh, p <= prog ? ACCENT : 'rgba(255,255,255,0.92)');
       }
     }
     ctx.restore();
@@ -442,6 +637,7 @@
     const hit = cueAt(t);
     if (!hit || !el) return null;
     const cue = hit.cue;
+    const anim = st.anim || 'fade';
     const f = fontOf();
     const px = Math.max(10, lyricSize() * f.sizeScale * (el.scale || 1));
     const maxW = W * 0.9;
@@ -451,29 +647,74 @@
     const cx = (el.x == null ? 0.5 : el.x) * W;
     const cy = (el.y == null ? 0.8 : el.y) * H;
 
-    /* 나타날 때 살짝 떠오르고, 끝날 때 부드럽게 사라진다 */
+    const span = Math.max(0.2, cue.end - cue.start);
+    const prog = S.clamp((t - cue.start) / span, 0, 1);
     const inT = Math.min(1, Math.max(0, (t - cue.start) / 0.28));
     const outT = Math.min(1, Math.max(0, (cue.end - t) / 0.32));
-    const alpha = Math.min(inT, outT);
-    const lift = (1 - inT) * px * 0.35;
+    const fade = Math.min(inT, outT);
 
+    let alpha = fade;
+    let lift = 0;
+    let bob = 0;
+    if (anim === 'updown') {
+      /* 상하 — 위아래로 살짝 떠다니며 올라온다 */
+      bob = Math.sin((t - cue.start) * 2.1) * px * 0.20;
+      lift = (1 - inT) * px * 0.5;
+      alpha = Math.min(1, Math.max(0, fade * 1.15));
+    } else if (anim === 'karaoke') {
+      lift = 0;
+      alpha = Math.min(1, inT * 1.2, outT * 1.2);
+    } else {
+      lift = (1 - inT) * px * 0.35;
+    }
+
+    const top = cy - ((lines.length - 1) * lh) / 2 + lift + bob;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     setFont(px);
-    ctx.fillStyle = el.color || '#FFFFFF';
+    const color = el.color || '#FFFFFF';
+    ctx.fillStyle = color;
     ctx.globalAlpha = alpha;
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
     ctx.shadowBlur = px * 0.3;
-    const top = cy - ((lines.length - 1) * lh) / 2 + lift;
     let widest = 0;
     lines.forEach((ln, i) => {
       ctx.fillText(ln, cx, top + i * lh);
       widest = Math.max(widest, ctx.measureText(ln).width);
     });
+
+    /* 노래방 — 지나간 글자를 노란색으로 채운다 */
+    if (anim === 'karaoke') {
+      const kColor = (st.els.lyrics && st.els.lyrics.karaokeColor) || '#FFE066';
+      const totalChars = lines.reduce((a, ln) => a + ln.length, 0);
+      let need = Math.round(totalChars * prog);
+      if (need > 0) {
+        ctx.save();
+        ctx.fillStyle = kColor;
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < lines.length && need > 0; i++) {
+          const ln = lines[i];
+          const take = Math.min(ln.length, need);
+          if (take > 0) {
+            const lw = ctx.measureText(ln).width;
+            const partW = ctx.measureText(ln.slice(0, take)).width;
+            const y = top + i * lh;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(cx - lw / 2, y - px * 0.95, Math.max(0.5, partW), px * 1.9);
+            ctx.clip();
+            ctx.fillText(ln, cx, y);
+            ctx.restore();
+            need -= take;
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     if (cue.en && cue.en.trim() && cue.en !== cue.ko) {
       const ep = px * 0.56;
-      setFont(ep);
       ctx.font = `${f.weight} ${Math.max(8, ep)}px ${f.family}`;
       ctx.globalAlpha = alpha * 0.85;
       ctx.fillText(cue.en, cx, top + (lines.length - 1) * lh + lh * 0.62);

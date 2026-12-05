@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="senior.css?v=20261205f" />
+<link rel="stylesheet" href="senior.css?v=20261205g" />
 </head>
 <body>
 
@@ -156,7 +156,6 @@
   <!-- ============ 첫 화면 ============ -->
   <div id="view-home" class="view home is-open">
     <div class="home-bg" id="homeBg" aria-hidden="true"></div>
-    <div class="home-mark" id="homeMark" aria-hidden="true"><svg><use href="#char-clapper"/></svg></div>
     <div class="home-top">
       <div class="brand-card">
         <svg class="brand-char" aria-hidden="true"><use href="#char-music"/></svg>
@@ -166,6 +165,24 @@
         </div>
         <button type="button" class="brand-reset" id="btnReset" aria-label="처음부터">＋</button>
       </div>
+    </div>
+
+    <!-- 가운데 편집화면 (1:1 영역 · 미리보기와 같은 화면을 쓴다) -->
+    <div class="home-stage">
+      <div class="stage-host" id="stageHome" data-shape="square">
+        <div class="frame-box" id="frameBox">
+          <canvas id="sceneCanvas" width="1920" height="1080"></canvas>
+          <div class="gesture-layer" id="gestureLayer" aria-hidden="true"></div>
+          <span class="sel-tag" id="selTag" hidden>선택</span>
+          <button type="button" class="btn-expand" id="btnExpand" aria-label="크게 보기" aria-pressed="false">⛶</button>
+          <div class="stage-ctl">
+            <button type="button" class="btn-sound" id="btnSound" aria-label="소리" aria-pressed="true" hidden>🔊</button>
+            <button type="button" class="btn-play" id="btnPlay" aria-label="재생">▶</button>
+            <span class="timer" id="timer">0:00 / 0:00</span>
+          </div>
+        </div>
+      </div>
+      <p class="stage-hint" id="stageHint">화면을 누르면 크게 볼 수 있어요</p>
     </div>
 
     <div class="home-bottom">
@@ -184,7 +201,7 @@
 
         <button type="button" class="home-card" id="card-lyrics" data-tone="lyrics">
           <svg class="card-char" aria-hidden="true"><use href="#char-text"/></svg>
-          <span class="card-title">3. 가사 업로드</span>
+          <span class="card-title">3. 가사</span>
           <span class="card-badge" id="badge-lyrics">가사 없음</span>
         </button>
 
@@ -220,6 +237,27 @@
         </div>
       </div>
       <div class="subbar-row">
+        <span class="sb-label">🖼 화면 배치</span>
+        <div class="sb-chips" id="fitChips" role="group" aria-label="화면 배치">
+          <button type="button" class="chip is-on" data-fit="cover">채우기</button>
+          <button type="button" class="chip" data-fit="contain">끼우기</button>
+          <button type="button" class="chip" data-fit="center">가운데</button>
+        </div>
+      </div>
+      <div class="subbar-row">
+        <span class="sb-label">🎨 뒷 배경</span>
+        <div class="sb-chips" id="bgChips" role="group" aria-label="뒷 배경">
+          <button type="button" class="chip" data-bgkind="white">흰색</button>
+          <button type="button" class="chip is-on" data-bgkind="black">검정</button>
+          <button type="button" class="chip" data-bgkind="blur">블러</button>
+        </div>
+      </div>
+      <div class="subbar-row">
+        <span class="sb-label">💧 투명도</span>
+        <input type="range" class="pm-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="사진 투명도" />
+        <span class="sb-val" id="opacityVal">100%</span>
+      </div>
+      <div class="subbar-row">
         <span class="sb-label">⏱ 사진 1장당</span>
         <div class="sb-chips" id="durChips" role="group" aria-label="사진 1장당 시간">
           <button type="button" class="chip is-on" data-dur="4">4초</button>
@@ -230,6 +268,7 @@
     </div>
 
     <div class="view-body">
+      <div class="stage-host" id="stageGallery" data-shape="wide"></div>
       <div class="gallery-grid" id="galleryGrid"></div>
       <div class="gallery-empty" id="galleryEmpty">
         <p>🖼️</p>
@@ -263,13 +302,14 @@
       <div class="btn-import" id="btnImport">
         <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" class="native-file-overlay" aria-label="내 음악 가져오기" />
         <div class="imp-l">
-          <span class="track-ico">📂</span>
-          <span class="imp-name" id="importName">내 음악 가져오기</span>
+          <span class="track-ico" id="importIco">📂</span>
+          <span class="imp-text">
+            <span class="imp-name" id="importName">내 음악 가져오기</span>
+            <span class="imp-sub" id="importSub" hidden></span>
+          </span>
         </div>
-        <span class="imp-r">파일 열기</span>
+        <span class="imp-r" id="importAction">파일 열기</span>
       </div>
-
-      <p class="hint-line">노래를 고르면 그 길이대로 영상이 만들어져요</p>
     </div>
 
     <div class="view-foot">
@@ -291,19 +331,24 @@
         <span class="bb-ico">📄</span>
         <span class="bb-text">
           <span class="bb-title">가사파일 업로드</span>
-          <span class="bb-sub">이미 만든 SRT 파일이 있으면 바로 올려요</span>
         </span>
       </div>
 
-      <div class="big-btn ai" id="btnAiPrompt" style="margin-top:12px">
+      <div class="big-btn ai" id="btnAiPrompt" style="margin-top:10px">
         <span class="bb-ico">🤖</span>
         <span class="bb-text">
           <span class="bb-title">[ AI 가사 파일 만들기 ]</span>
-          <span class="bb-sub">AI 스튜디오에서 SRT로 만들어요</span>
         </span>
       </div>
 
-      <div class="lyric-status" id="lyricStatus">아직 가사 파일이 없어요.</div>
+      <button type="button" class="big-btn edit" id="btnLyricEdit" hidden style="margin-top:10px">
+        <span class="bb-ico">✏️</span>
+        <span class="bb-text">
+          <span class="bb-title">가사 수정</span>
+        </span>
+      </button>
+
+      <div class="lyric-status" id="lyricStatus" hidden></div>
     </div>
 
     <div class="view-foot">
@@ -326,6 +371,12 @@
         <button type="button" class="effect-card" data-fx="sparkle"><span class="ef-ico">✨</span><span class="ef-name">반짝이</span></button>
         <button type="button" class="effect-card" data-fx="bokeh"><span class="ef-ico">🌟</span><span class="ef-name">따뜻한 빛망울</span></button>
       </div>
+
+      <div class="fx-amount-row" id="fxAmountRow">
+        <span class="sb-label">💫 양 조절</span>
+        <input type="range" class="pm-range" id="fxAmount" min="0" max="100" step="1" value="60" aria-label="효과 양" />
+        <span class="sb-val" id="fxAmountVal">60%</span>
+      </div>
     </div>
 
     <div class="view-foot">
@@ -344,14 +395,7 @@
     </div>
 
     <div class="preview-stage" id="previewStage">
-      <div class="frame-box" id="frameBox">
-        <canvas id="sceneCanvas" width="1920" height="1080"></canvas>
-        <span class="sel-tag" id="selTag" hidden>선택</span>
-        <div class="preview-badge">
-          <button type="button" class="btn-play" id="btnPlay" aria-label="재생">▶</button>
-          <span class="timer" id="timer">0:00 / 0:00</span>
-        </div>
-      </div>
+      <div class="stage-host" id="stagePreview" data-shape="square"></div>
     </div>
 
     <div class="preview-menu" id="previewMenu">
@@ -378,9 +422,17 @@
       </div>
 
       <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
-        <button type="button" class="eq-chip is-on" data-eq="bar"><b>▮▮▮</b>막대</button>
-        <button type="button" class="eq-chip" data-eq="wave"><b>〰〰</b>웨이브</button>
-        <button type="button" class="eq-chip" data-eq="ring"><b>◎</b>원형</button>
+        <button type="button" class="eq-chip is-on" data-eq="progress"><b>▍▍▍</b>진행파형</button>
+        <button type="button" class="eq-chip" data-eq="wave"><b>〰</b>파형</button>
+        <button type="button" class="eq-chip" data-eq="baseline"><b>▁▂▃</b>바닥막대</button>
+        <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
+        <button type="button" class="eq-chip" data-eq="player"><b>𝄞</b>플레이어</button>
+      </div>
+
+      <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
+        <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
+        <button type="button" class="eq-chip" data-anim="karaoke">노래방</button>
+        <button type="button" class="eq-chip" data-anim="updown">상하</button>
       </div>
 
       <button type="button" class="btn-save" id="btnSave">
@@ -434,13 +486,18 @@
     </div>
   </div>
 
-  <!-- ============ 음악을 가져왔어요 ============ -->
-  <div class="modal" id="importedModal" role="dialog" aria-modal="true" aria-label="음악을 가져왔어요">
-    <div class="modal-card imported-card">
-      <span class="imp-ico">🎵</span>
-      <h3>음악을 가져왔어요</h3>
-      <p class="imp-file" id="importedName">-</p>
-      <button type="button" class="btn-confirm" id="btnImportedOk">확인</button>
+  <!-- ============ 가사 수정 (SRT 코드) ============ -->
+  <div class="modal" id="lyricEditModal" role="dialog" aria-modal="true" aria-label="가사 수정">
+    <div class="modal-card lyric-edit-card">
+      <div class="modal-head">
+        <h3>가사 수정</h3>
+        <button type="button" class="btn-back" id="btnLyricEditClose">닫기</button>
+      </div>
+      <textarea class="prompt-area lyric-area" id="lyricEditArea" spellcheck="false" aria-label="가사 코드"></textarea>
+      <div class="lyric-edit-btns">
+        <button type="button" class="btn-ghost" id="btnLyricEditCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnLyricEditSave">저장</button>
+      </div>
     </div>
   </div>
 
@@ -460,10 +517,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261205f"></script>
-<script src="js/lyrics.js?v=20261205f"></script>
-<script src="js/audio.js?v=20261205f"></script>
-<script src="js/pl-render.js?v=20261205f"></script>
-<script src="js/pl-app.js?v=20261205f"></script>
+<script src="js/core.js?v=20261205g"></script>
+<script src="js/lyrics.js?v=20261205g"></script>
+<script src="js/audio.js?v=20261205g"></script>
+<script src="js/pl-render.js?v=20261205g"></script>
+<script src="js/pl-app.js?v=20261205g"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@
     this.freq = null;
     this.wave = null;
     this._vol = 0.9;
+    this._muted = false;
     this.levelOverride = null;   // set by the offline MP4 export
   }
 
@@ -67,10 +68,18 @@
   AudioEngine.prototype.decode = async function (file) {
     const ctx = this.ensure();
     const ab = await file.arrayBuffer();
+    return this.decodeArray(ab);
+  };
+
+  /** decode an ArrayBuffer that was already fetched (keeps the first tap fast) */
+  AudioEngine.prototype.decodeArray = async function (ab) {
+    const ctx = this.ensure();
+    const data = ab && ab.byteLength ? ab : null;
+    if (!data) throw new Error('빈 파일');
     const buf = await new Promise((resolve, reject) => {
       let done = false;
       try {
-        const p = ctx.decodeAudioData(ab, (b) => { done = true; resolve(b); }, (e) => { done = true; reject(e || new Error('decode')); });
+        const p = ctx.decodeAudioData(data, (b) => { done = true; resolve(b); }, (e) => { done = true; reject(e || new Error('decode')); });
         if (p && typeof p.then === 'function') p.then((b) => { if (!done) { done = true; resolve(b); } }, (e) => { if (!done) { done = true; reject(e); } });
       } catch (e) { reject(e); }
     });
@@ -82,9 +91,60 @@
     if (this.speaker) {
       const now = this.ctx.currentTime;
       this.speaker.gain.cancelScheduledValues(now);
-      this.speaker.gain.setTargetAtTime(this._vol, now, 0.02);
+      this.speaker.gain.setTargetAtTime(this._muted ? 0 : this._vol, now, 0.02);
     }
   };
+
+  AudioEngine.prototype.setMuted = function (on) {
+    this._muted = !!on;
+    const ctx = this.ensure();
+    if (this.speaker) {
+      const now = ctx.currentTime;
+      this.speaker.gain.cancelScheduledValues(now);
+      this.speaker.gain.setTargetAtTime(this._muted ? 0 : this._vol, now, 0.015);
+    }
+  };
+
+  /* ---------- 듣기용 재생: <audio>로 바로 흘려보낸다 (디코딩 기다림 없음) ---------- */
+  AudioEngine.prototype.load = function (url) {
+    const ctx = this.ensure();
+    if (!this._el) {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.playsInline = true;
+      a.crossOrigin = 'anonymous';
+      this._el = a;
+      try {
+        this._srcNode = ctx.createMediaElementSource(a);
+        this._srcNode.connect(this.master);
+      } catch (e) { console.warn('[audio] media source', e); }
+      a.addEventListener('ended', () => {
+        this.playing = false;
+        if (typeof this.onEnded === 'function') this.onEnded();
+      });
+    }
+    const a = this._el;
+    if (this._url !== url) {
+      this._url = url;
+      a.src = url;
+      try { a.load(); } catch (e) { /* ignore */ }
+    }
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = () => {
+        if (done) return;
+        done = true;
+        resolve(isFinite(a.duration) && a.duration > 0 ? a.duration : 0);
+      };
+      if (a.readyState >= 1 && isFinite(a.duration) && a.duration > 0) { fin(); return; }
+      a.addEventListener('loadedmetadata', fin, { once: true });
+      a.addEventListener('durationchange', fin, { once: true });
+      a.addEventListener('error', fin, { once: true });
+      setTimeout(fin, 4000);
+    });
+  };
+
+  AudioEngine.prototype.hasSource = function () { return !!this._el; };
 
   AudioEngine.prototype.stopNodes = function () {
     this.sources.forEach((node) => {
@@ -96,63 +156,34 @@
   };
 
   AudioEngine.prototype.play = function (from) {
-    const ctx = this.ensure();
+    this.ensure();
     const tl = S.tl;
-    this.stopNodes();
-    if (!S.state.tracks.length || !tl.total) { this.playing = false; return; }
-
-    const now = ctx.currentTime + 0.07;
-    this.offset = S.clamp(from == null ? this.offset : from, 0, tl.total);
-    this.startedAt = now;
+    this.offset = S.clamp(from == null ? this.offset : from, 0, tl.total || 0);
+    if (!st_hasSource(this) || !S.state.tracks.length) { this.playing = false; return; }
+    const a = this._el;
+    try { a.currentTime = this.offset; } catch (e) { /* ignore */ }
     this.playing = true;
-
-    const cf = tl.cf || 0;
-    const list = S.state.tracks;
-    list.forEach((tr, i) => {
-      if (!tr.buffer) return;
-      const ts = tl.starts[i], dur = tr.duration || tr.buffer.duration;
-      if (ts + dur <= this.offset + 0.02) return;      // already finished
-      const skip = Math.max(0, this.offset - ts);
-      const src = ctx.createBufferSource();
-      src.buffer = tr.buffer;
-      const g = ctx.createGain();
-      src.connect(g);
-      g.connect(this.master);
-
-      const playAt = now + Math.max(0, ts - this.offset);
-      const fi = i > 0 ? cf : 0;
-      const fo = i < list.length - 1 ? cf : 0;
-
-      g.gain.cancelScheduledValues(now);
-      if (fi > 0 && skip < fi) {
-        g.gain.setValueAtTime(0, ctx.currentTime);
-        g.gain.linearRampToValueAtTime(1, playAt + (fi - skip));
-      } else {
-        g.gain.setValueAtTime(1, ctx.currentTime);
-      }
-      const endAt = playAt + (dur - skip);
-      if (fo > 0) {
-        g.gain.setValueAtTime(1, Math.max(ctx.currentTime, endAt - fo));
-        g.gain.linearRampToValueAtTime(0.0001, endAt);
-      }
-      try { src.start(playAt, Math.min(skip, dur)); } catch (e) { /* ignore */ }
-      this.sources.push({ src, gain: g });
-    });
-    this.lastGains = true;
+    const pr = a.play();
+    if (pr && pr.catch) pr.catch((e) => { console.warn('[audio] play', e); });
   };
+
+  function st_hasSource(eng) { return !!eng._el && !!eng._el.src; }
 
   AudioEngine.prototype.currentTime = function () {
     const total = S.tl.total || 0;
-    if (!this.playing || !this.ctx) return S.clamp(this.offset, 0, total);
-    return S.clamp(this.offset + (this.ctx.currentTime - this.startedAt), 0, total);
+    if (this._el && this.playing) {
+      const t = this._el.currentTime || 0;
+      return S.clamp(t, 0, total || t);
+    }
+    return S.clamp(this.offset || 0, 0, total || (this._el ? this._el.currentTime || 0 : 0));
   };
 
   AudioEngine.prototype.pause = function () {
-    if (this.playing) {
-      this.offset = this.currentTime();
-      this.playing = false;
-      this.stopNodes();
+    if (this._el) {
+      this.offset = this._el.currentTime || this.offset;
+      try { this._el.pause(); } catch (e) { /* ignore */ }
     }
+    this.playing = false;
     return this.offset;
   };
 
@@ -160,15 +191,20 @@
 
   AudioEngine.prototype.seek = function (t) {
     const total = S.tl.total || 0;
-    t = S.clamp(t, 0, total);
-    if (this.playing) this.play(t);
-    else this.offset = t;
+    t = S.clamp(t, 0, total || t);
+    this.offset = t;
+    if (this._el) {
+      try { this._el.currentTime = t; } catch (e) { /* ignore */ }
+    }
     return t;
   };
 
   AudioEngine.prototype.stop = function () {
     this.playing = false;
     this.offset = 0;
+    if (this._el) {
+      try { this._el.pause(); this._el.currentTime = 0; } catch (e) { /* ignore */ }
+    }
     this.stopNodes();
   };
 
@@ -185,7 +221,7 @@
       const v = this.levelOverride();
       if (v) return v;
     }
-    if (this.playing && this.analyser) {
+    if (this.playing && this.analyser && this._el && !this._el.paused) {
       this.analyser.getByteFrequencyData(this.freq);
       this.analyser.getByteTimeDomainData(this.wave);
       return { freq: this.freq, wave: this.wave, live: true };
