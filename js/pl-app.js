@@ -43,6 +43,7 @@
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
   const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
+  let customTrack = null;           // 내가 가져온 음악 (기본 곡을 골라도 남아 있게)
   let busyMusic = false;
 
   /* ============================================================
@@ -216,6 +217,8 @@
   function resetAll() {
     stopAudio();
     S.images.clear();
+    builtinCache.clear();
+    customTrack = null;
     photoSeq = 0;
     applyDefaults();
     R().resize();
@@ -512,7 +515,7 @@
       wrap.appendChild(row);
     });
 
-    const custom = st.tracks.find((x) => !x.builtin);
+    const custom = customTrack;
     if (custom) {
       const on = st.activeId === custom.id;
       const row = document.createElement('div');
@@ -556,7 +559,7 @@
   async function pickTrack(key) {
     try { await S.engine.resume(); } catch (e) { /* ignore */ }
     if (key === 'custom') {
-      const tr = st.tracks.find((x) => !x.builtin);
+      const tr = customTrack;
       if (!tr) { toast('내 음악을 먼저 가져와 주세요', 'err'); return; }
       setActiveTrack(tr);
       applyTrackToLook(tr);
@@ -635,6 +638,7 @@
     try {
       const buffer = await S.engine.decode(file);
       const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, buffer, duration: buffer.duration };
+      customTrack = tr;
       setActiveTrack(tr);
       applyTrackToLook(tr);
       syncMusic(); syncHome();
