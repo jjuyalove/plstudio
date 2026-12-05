@@ -834,6 +834,9 @@
         visualTime += 1 / fps;
       }
       R().showSel = !panZoom && !playing && !!selId;
+      const tag = $('#selTag');
+      if (tag && !tag.hidden && playing) tag.hidden = true;
+      else if (tag && tag.hidden && !playing && selId && !panZoom) tag.hidden = false;
       R().draw(visualTime);
       updateTimer();
     };
