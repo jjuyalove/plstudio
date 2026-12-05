@@ -117,7 +117,12 @@
       }
       /* 글꼴을 미리 받아 둔다 (전환할 때 글자가 튀지 않게) */
       ['700 40px "Dandi"', '700 40px "Dongle"', '400 40px "SchoolSafetyOcarina"', '400 40px "Jeongmeokbawi"']
-        .forEach((f) => { try { document.fonts.load(f); } catch (e) { /* ignore */ } });
+        .forEach((f) => {
+          try {
+            const pr = document.fonts.load(f);
+            if (pr && pr.catch) pr.catch(() => {});
+          } catch (e) { /* ignore */ }
+        });
     } catch (e) {
       console.error('[plshop] init', e);
     }
