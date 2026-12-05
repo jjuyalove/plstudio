@@ -97,6 +97,24 @@ h1, h2, h3, p { margin: 0; }
     radial-gradient(120% 80% at 50% 0%, #FFF7E3 0%, rgba(255, 247, 227, 0) 55%),
     linear-gradient(180deg, #FDF6E7 0%, #F1F5FA 55%, #E9EFF7 100%);
 }
+/* 고른 첫 사진을 첫 화면 배경으로 은은하게 (프레임공방처럼) */
+.home-bg {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  filter: saturate(0.92) blur(1.5px);
+}
+.home-bg.is-on { opacity: 0.5; }
+.home-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,251,240,0.55) 0%, rgba(255,251,240,0.25) 45%, rgba(236,242,248,0.72) 100%);
+}
+.home-top, .home-bottom { position: relative; z-index: 1; }
 .home-top { display: flex; flex-direction: column; gap: 8px; }
 
 .brand-card {

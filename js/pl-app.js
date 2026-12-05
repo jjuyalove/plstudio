@@ -225,6 +225,17 @@
   }
 
   function syncHome() {
+    const bg = $('#homeBg');
+    if (bg) {
+      const first = st.bg.photos.length ? S.images.get(st.bg.photos[0]) : null;
+      if (first) {
+        bg.style.backgroundImage = `url("${first.url}")`;
+        bg.classList.add('is-on');
+      } else {
+        bg.style.backgroundImage = '';
+        bg.classList.remove('is-on');
+      }
+    }
     const ph = $('#badge-photo');
     ph.textContent = st.bg.photos.length ? `${st.bg.photos.length}장 선택` : '사진 선택';
     $('#card-photo').classList.toggle('is-filled', st.bg.photos.length > 0);
@@ -808,6 +819,7 @@
         /* 멈춰 있어도 이퀄라이저·효과는 살아 있게 */
         visualTime += 1 / fps;
       }
+      R().showSel = !panZoom && !playing && !!selId;
       R().draw(visualTime);
       updateTimer();
     };
@@ -888,7 +900,7 @@
   }
 
   function addExtra() {
-    const ex = { id: S.uid(), text: '글자를 입력하세요', x: 0.5, y: 0.68, scale: 1, color: '#FFFFFF' };
+    const ex = { id: S.uid(), text: '글자를 입력하세요', x: 0.5, y: 0.50, scale: 1, color: '#FFFFFF' };
     st.extras.push(ex);
     setSel('x-' + ex.id);
     syncTextFields();
@@ -1124,6 +1136,8 @@
     const v = $('#completeVideo');
     v.src = savedBlobUrl;
     try { v.play().catch(() => {}); } catch (e) { /* ignore */ }
+    /* 프레임공방처럼 바로 내려받아 준다 */
+    try { S.download(out.blob, out.filename || '플리.mp4'); } catch (e) { /* ignore */ }
     showView('complete', false);
   }
 
