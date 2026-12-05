@@ -790,6 +790,7 @@ body.stage-big .view-foot { visibility: hidden; }
 .preview-menu {
   flex: 0 1 auto;
   min-height: 0;
+  margin-top: auto;
   overflow-y: auto;
   max-height: calc(100dvh - var(--stage-h) - 56px);
   background: #FFFFFF;
