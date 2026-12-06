@@ -29,6 +29,13 @@
   /* 릴스 화면은 자기 설정을 따로 기억한다 (뮤직공방 설정을 덮어쓰지 않게) */
   const PREFS_KEY = 'plreels.prefs.v1';
 
+  /* 화면 배치 — 미리보기 플레이 단추 위 단추를 누를 때마다 이 순서로 돈다 */
+  const FITS = ['cover', 'contain', 'center'];
+  const FIT_LABEL = { cover: '채우기', contain: '끼우기', center: '가운데' };
+  /* 뒷 배경 — 끼우기·가운데에서 미리보기를 왼쪽으로 밀면 이 순서로 바뀐다 */
+  const BGS = ['white', 'black', 'blur'];
+  const BG_LABEL = { white: '흰색', black: '검정', blur: '블러' };
+
   let current = 'home';
   let stageView = 'home';
   let big = false;
@@ -109,6 +116,7 @@
       restorePrefs();
 
       syncAspect();
+      syncFit();
       syncHome();
       syncGallery();
       syncMusic();
@@ -201,7 +209,16 @@
 
   /* ---------- 바텀 시트 ---------- */
   let sheetName = '';
+  let sheetPeek = false;   // 손잡이를 내려 살짝 접힌 상태 (아예 사라지지 않는다)
   const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', preview: '꾸미기 · 저장' };
+
+  /** 시트를 살짝 접거나(peek) 다시 편다 — 닫지는 않는다. 닫기는 뒤로/확인 단추로만 */
+  function setSheetPeek(on) {
+    sheetPeek = !!on && !!sheetName;
+    document.body.classList.toggle('sheet-peek', sheetPeek);
+    const grip = $('#sheetGrip');
+    if (grip) grip.setAttribute('aria-expanded', sheetPeek ? 'false' : 'true');
+  }
 
   function openSheet(name) {
     sheetName = name;
@@ -213,10 +230,13 @@
       document.body.classList.add('sheet-open');
       animateFit();
     }
+    /* 다른 메뉴로 들어오면 다시 편 상태로 */
+    setSheetPeek(false);
   }
 
   function closeSheet() {
     sheetName = '';
+    setSheetPeek(false);
     const sheet = $('#reelsSheet');
     if (sheet) {
       sheet.setAttribute('aria-hidden', 'true');
@@ -243,23 +263,30 @@
     fitRaf = requestAnimationFrame(step);
   }
 
-  /** 손잡이를 아래로 당기면 닫힌다 */
+  /** 손잡이를 아래로 내리면 **살짝 접힌 자리에서 멈춘다** (예전에는 84px 넘으면 통째로 닫혔다).
+      더 내려도 그 자리에서 멈추고, 손잡이를 톡 누르면 다시 펴진다. 닫기는 ◀ 뒤로 / 확인. */
   function bindSheet() {
     const sheet = $('#reelsSheet');
     const grip = $('#sheetGrip');
     if (!sheet || !grip) return;
     let drag = null;
+    const peekPx = () => {
+      const h = sheet.getBoundingClientRect().height || 0;
+      return Math.max(24, Math.round(h * 0.62));
+    };
 
     grip.addEventListener('pointerdown', (ev) => {
       if (!sheetName) return;
       ev.preventDefault();
       try { grip.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      drag = { y0: ev.clientY, dy: 0 };
+      drag = { y0: ev.clientY, base: sheetPeek ? peekPx() : 0, dy: 0 };
       sheet.classList.add('is-dragging');
     });
     grip.addEventListener('pointermove', (ev) => {
       if (!drag) return;
-      drag.dy = Math.max(0, ev.clientY - drag.y0);
+      /* 0(펼침) ~ peekPx(접힘) 사이에서만 움직인다 — 손가락이 더 내려가도 사라지지 않는다 */
+      const max = peekPx();
+      drag.dy = S.clamp(drag.base + (ev.clientY - drag.y0), 0, max);
       sheet.style.transform = 'translateY(' + Math.round(drag.dy) + 'px)';
     });
     const end = () => {
@@ -267,17 +294,17 @@
       const dy = drag.dy;
       drag = null;
       sheet.classList.remove('is-dragging');
-      if (dy > 84) {
-        sheet.style.transform = '';
-        if (inlineEdit) commitInlineEdit(true);
-        showView('home', false);
-      } else sheet.style.transform = '';
+      sheet.style.transform = '';
+      if (dy < 6) setSheetPeek(!sheetPeek);          /* 손잡이를 톡 → 접기/펴기 */
+      else if (dy > 24) setSheetPeek(true);           /* 조금이라도 내리면 접힌 채로 멈춘다 */
+      else setSheetPeek(false);
+      animateFit();
     };
     grip.addEventListener('pointerup', end);
     grip.addEventListener('pointercancel', end);
     grip.addEventListener('lostpointercapture', end);
     grip.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); showView('home', false); }
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setSheetPeek(!sheetPeek); animateFit(); }
     });
   }
 
@@ -378,6 +405,46 @@
     /* 편집화면 위의 버튼 */
     $('#btnPlay').addEventListener('click', togglePlay);
     $('#btnSound').addEventListener('click', toggleSound);
+    /* 플레이 단추 위 — 누를 때마다 채우기 → 끼우기 → 가운데 */
+    $('#btnFit').addEventListener('click', cycleFit);
+  }
+
+  /* 미리보기 플레이 단추 위 화면 배치 단추 — 픽토그램과 이름을 지금 설정에 맞춘다 */
+  function syncFit() {
+    const b = $('#btnFit');
+    if (!b) return;
+    const fit = FITS.indexOf(st.bg.fit) >= 0 ? st.bg.fit : 'cover';
+    const use = b.querySelector('use');
+    if (use) use.setAttribute('href', '#fit-' + fit);
+    const lb = $('#fitLabel');
+    if (lb) lb.textContent = FIT_LABEL[fit];
+    const next = FITS[(FITS.indexOf(fit) + 1) % FITS.length];
+    b.classList.toggle('is-swapped', fit !== 'cover');
+    b.setAttribute('aria-pressed', fit !== 'cover' ? 'true' : 'false');
+    b.setAttribute('aria-label', `화면 배치 ${FIT_LABEL[fit]} — 누르면 ${FIT_LABEL[next]}`);
+    b.title = `화면 배치 · ${FIT_LABEL[fit]}`;
+  }
+
+  function cycleFit() {
+    const fit = FITS.indexOf(st.bg.fit) >= 0 ? st.bg.fit : 'cover';
+    const next = FITS[(FITS.indexOf(fit) + 1) % FITS.length];
+    st.bg.fit = next;
+    syncFit();
+    draw();
+    savePrefs();
+    if (next === 'cover') toast('화면 배치 · 채우기');
+    else toast(`${FIT_LABEL[next]} · 왼쪽으로 밀면 뒷 배경`);
+  }
+
+  /* 끼우기·가운데에서만 — 미리보기를 왼쪽으로 밀면 뒷 배경이 흰색 → 검정 → 블러 순서로 */
+  function cycleBg() {
+    const cur = BGS.indexOf(st.bg.bgKind) >= 0 ? st.bg.bgKind : 'black';
+    const next = BGS[(BGS.indexOf(cur) + 1) % BGS.length];
+    st.bg.bgKind = next;
+    draw();
+    savePrefs();
+    toast(`뒷 배경 · ${BG_LABEL[next]}`);
+    return next;
   }
 
   /* 비율 · 릴스 전체 배치를 화면에 반영한다 */
@@ -420,7 +487,7 @@
     try { if (S.engine && S.engine.setMuted) S.engine.setMuted(false); } catch (e) { /* ignore */ }
     applyDefaults();
     R().resize();
-    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect();
+    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit();
     setSel(null);
     syncPreviewOpts();
     fitStage();
@@ -481,28 +548,6 @@
       e.target.value = '';
       if (files.length) await addPhotos(files);
     });
-    $('#ratioChips').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-ratio]');
-      if (!b) return;
-      setAspect(b.dataset.ratio);
-    });
-    $('#fitChips').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-fit]');
-      if (!b) return;
-      st.bg.fit = b.dataset.fit;
-      if (st.bg.fit !== 'cover') toast(st.bg.fit === 'contain' ? '사진을 틀 안에 맞춰 넣었어요' : '사진을 가운데에 놓았어요');
-      syncGallery();
-      draw();
-      savePrefs();
-    });
-    $('#bgChips').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-bgkind]');
-      if (!b) return;
-      st.bg.bgKind = b.dataset.bgkind;
-      syncGallery();
-      draw();
-      savePrefs();
-    });
     $('#durChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-dur]');
       if (!b) return;
@@ -533,9 +578,6 @@
 
   function syncGallery() {
     $('#galleryCount').textContent = `${st.bg.photos.length} / ${PHOTO_MAX}`;
-    $$('#ratioChips [data-ratio]').forEach((b) => b.classList.toggle('is-on', b.dataset.ratio === st.aspect));
-    $$('#fitChips [data-fit]').forEach((b) => b.classList.toggle('is-on', b.dataset.fit === st.bg.fit));
-    $$('#bgChips [data-bgkind]').forEach((b) => b.classList.toggle('is-on', b.dataset.bgkind === st.bg.bgKind));
     $$('#durChips [data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === Number(st.bg.photoDur)));
     renderGallery();
   }
@@ -1874,6 +1916,7 @@
     const pts = new Map();
     let drag = null;
     let tap = null;
+    let swipe = null;   // 글자를 잡지 않은 손가락의 왼쪽 밀기 (뒷 배경 바꾸기)
 
     const toCanvas = (clientX, clientY) => {
       const r = box.getBoundingClientRect();
@@ -1911,10 +1954,12 @@
         /* 두 손가락 제스처는 쓰지 않는다 (핀치 제거) — 손을 다 떼기 전까지 아무것도 하지 않는다 */
         tap = null;
         drag = null;
+        swipe = null;
         return;
       }
 
       if (pts.size === 1) {
+        swipe = { x: e.clientX, y: e.clientY, used: false };
         const id = panZoom ? null : hit(p);
         tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id };
         selAtDown = selId;
@@ -1945,6 +1990,15 @@
       if (tap) {
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap.moved = true;
         if (tap.moved) e.preventDefault();
+      }
+      /* 글자를 잡지 않은 채 왼쪽으로 밀면 뒷 배경 — 끼우기·가운데일 때만 (플릭 한 번에 한 단계) */
+      if (!drag && swipe && !swipe.used && !panZoom && st.bg.fit !== 'cover') {
+        const dx = e.clientX - swipe.x;
+        const dy = e.clientY - swipe.y;
+        if (dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          swipe.used = true;
+          cycleBg();
+        }
       }
       if (!drag) return;
       const { W, H } = R().size();
@@ -1986,6 +2040,7 @@
           }
         }
         tap = null;
+        swipe = null;
         savePrefsSoon();
         draw();
       }

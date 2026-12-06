@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261206b" />
+<link rel="stylesheet" href="reels.css?v=20261206c" />
 </head>
 <body>
 
@@ -191,6 +191,26 @@
         <path d="M7.6 5.4l1.4 3.2M12.1 4.3l1.4 3.2M16.6 3.2l1.4 3.2"/>
       </g>
     </symbol>
+
+    <!-- 화면 배치 픽토그램 (채우기 · 끼우기 · 가운데) -->
+    <symbol id="fit-cover" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3"/>
+        <path d="M9.3 9.3 6.5 6.5M6.5 9.7V6.5h3.2M14.7 9.3l2.8-2.8M17.5 9.7V6.5h-3.2M9.3 14.7l-2.8 2.8M6.5 14.3v3.2h3.2M14.7 14.7l2.8 2.8M17.5 14.3v3.2h-3.2"/>
+      </g>
+    </symbol>
+    <symbol id="fit-contain" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3"/>
+        <rect x="6.6" y="7.8" width="10.8" height="8.4" rx="1.5" fill="currentColor" stroke="none"/>
+      </g>
+    </symbol>
+    <symbol id="fit-center" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3"/>
+        <rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1.1" fill="currentColor" stroke="none"/>
+      </g>
+    </symbol>
   </defs>
 </svg>
 
@@ -233,6 +253,12 @@
       </div>
       <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
     </header>
+
+    <!-- 재생 단추 바로 위: 화면 배치 바꾸기 (채우기 → 끼우기 → 가운데) -->
+    <button type="button" class="btn-fit" id="btnFit" aria-label="화면 배치 채우기" aria-pressed="false" title="화면 배치 바꾸기">
+      <svg aria-hidden="true"><use href="#fit-cover"/></svg>
+      <span class="bf-label" id="fitLabel">채우기</span>
+    </button>
 
     <!-- 아래: 재생 조작 + 곡 정보 -->
     <div class="reels-ctl">
@@ -287,7 +313,7 @@
 
   <!-- ============ 바텀 시트 ============ -->
   <section class="reels-sheet" id="reelsSheet" aria-hidden="true" aria-label="편집 메뉴">
-    <div class="sheet-grip-wrap" id="sheetGrip" role="button" tabindex="0" aria-label="손잡이를 아래로 당겨 닫기">
+    <div class="sheet-grip-wrap" id="sheetGrip" role="button" tabindex="0" aria-label="손잡이를 내리면 메뉴가 살짝 접혀요">
       <span class="sheet-grip"></span>
     </div>
     <div class="sheet-inner">
@@ -301,31 +327,7 @@
         </div>
         <div class="subbar">
           <div class="subbar-row">
-            <span class="sb-label">📐 화면 비율</span>
-            <div class="sb-chips" id="ratioChips" role="group" aria-label="화면 비율">
-              <button type="button" class="chip" data-ratio="9:16">9:16</button>
-              <button type="button" class="chip is-on" data-ratio="16:9">16:9</button>
-              <button type="button" class="chip" data-ratio="1:1">1:1</button>
-            </div>
-          </div>
-          <div class="subbar-row">
-            <span class="sb-label">🖼 화면 배치</span>
-            <div class="sb-chips" id="fitChips" role="group" aria-label="화면 배치">
-              <button type="button" class="chip is-on" data-fit="cover">채우기</button>
-              <button type="button" class="chip" data-fit="contain">끼우기</button>
-              <button type="button" class="chip" data-fit="center">가운데</button>
-            </div>
-          </div>
-          <div class="subbar-row">
-            <span class="sb-label">🎨 뒷 배경</span>
-            <div class="sb-chips" id="bgChips" role="group" aria-label="뒷 배경">
-              <button type="button" class="chip" data-bgkind="white">흰색</button>
-              <button type="button" class="chip is-on" data-bgkind="black">검정</button>
-              <button type="button" class="chip" data-bgkind="blur">블러</button>
-            </div>
-          </div>
-          <div class="subbar-row">
-            <span class="sb-label">⏱ 사진 1장당</span>
+            <span class="sb-label">⏱ 사진 길이</span>
             <div class="sb-chips" id="durChips" role="group" aria-label="사진 1장당 시간">
               <button type="button" class="chip is-on" data-dur="4">4초</button>
               <button type="button" class="chip" data-dur="8">8초</button>
@@ -336,10 +338,8 @@
         <div class="view-body">
           <div class="gallery-grid" id="galleryGrid"></div>
           <div class="gallery-empty" id="galleryEmpty">
-            <p>🖼️</p>
-            <p>아직 고른 사진이 없어요</p>
+            <p>선택된 사진이 없어요</p>
           </div>
-          <p class="hint-line">사진을 꾹 누르면 순서를 바꿀 수 있어요</p>
         </div>
         <div class="view-foot">
           <div class="btn-add-photo">
@@ -627,6 +627,6 @@
 <script src="js/lyrics.js?v=20261206a"></script>
 <script src="js/audio.js?v=20261206a"></script>
 <script src="js/pl-render.js?v=20261206a"></script>
-<script src="js/reels-app.js?v=20261206a"></script>
+<script src="js/reels-app.js?v=20261206c"></script>
 </body>
 </html>
