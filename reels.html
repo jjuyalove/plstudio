@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261206c" />
+<link rel="stylesheet" href="reels.css?v=20261206d" />
 </head>
 <body>
 
@@ -244,7 +244,10 @@
     <header class="reels-top">
       <div class="rt-brand">
         <svg aria-hidden="true"><use href="#char-clapper"/></svg>
-        <span>릴스 플리 공방</span>
+        <span class="rtb-text">
+          <span class="rtb-kicker">Playlist maker</span>
+          <b class="rtb-title">플리 공방</b>
+        </span>
       </div>
       <div class="rt-ratio" id="ratioChipsTop" role="group" aria-label="화면 비율">
         <button type="button" class="rt-chip" data-ratio="9:16">9:16</button>
@@ -280,33 +283,23 @@
 
     <!-- 오른쪽 세로 플로팅 메뉴 -->
     <nav class="reels-menu" id="reelsMenu" aria-label="만들기 메뉴">
-      <button type="button" class="rm-btn" id="card-photo" aria-label="사진" data-tone="photo">
+      <button type="button" class="rm-btn" id="card-photo" aria-label="사진">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-photo"/></svg></span>
-        <span class="rm-label">사진</span>
-        <span class="rm-badge" id="badge-photo">사진 선택</span>
       </button>
-      <button type="button" class="rm-btn" id="card-music" aria-label="음악" data-tone="music">
+      <button type="button" class="rm-btn" id="card-music" aria-label="음악">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-music"/></svg></span>
-        <span class="rm-label">음악</span>
-        <span class="rm-badge" id="badge-music">음악 없음</span>
       </button>
-      <button type="button" class="rm-btn" id="card-lyrics" aria-label="가사" data-tone="lyrics">
+      <button type="button" class="rm-btn" id="card-lyrics" aria-label="가사">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-lyrics"/></svg></span>
-        <span class="rm-label">가사</span>
-        <span class="rm-badge" id="badge-lyrics">가사 없음</span>
       </button>
-      <button type="button" class="rm-btn" id="card-effect" aria-label="효과" data-tone="effect">
+      <button type="button" class="rm-btn" id="card-effect" aria-label="효과">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-effect"/></svg></span>
-        <span class="rm-label">효과</span>
-        <span class="rm-badge" id="badge-effect">없음</span>
       </button>
-      <button type="button" class="rm-btn" id="btnAddText" aria-label="글자 추가" data-tone="text">
+      <button type="button" class="rm-btn" id="btnAddText" aria-label="글자 추가">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-text"/></svg></span>
-        <span class="rm-label">글자</span>
       </button>
-      <button type="button" class="rm-btn is-main" id="btnOpenPreview" aria-label="꾸미기·저장" data-tone="save">
+      <button type="button" class="rm-btn is-main" id="btnOpenPreview" aria-label="꾸미기·저장">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-make"/></svg></span>
-        <span class="rm-label">꾸미기</span>
       </button>
     </nav>
   </div>
@@ -487,11 +480,12 @@
 
           <div class="opt-label">이퀄라이저</div>
           <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
-            <button type="button" class="eq-chip is-on" data-eq="progress"><b>▍▍▍</b>진행파형</button>
-            <button type="button" class="eq-chip" data-eq="wave"><b>〰</b>파형</button>
-            <button type="button" class="eq-chip" data-eq="baseline"><b>▁▂▃</b>바닥막대</button>
+            <button type="button" class="eq-chip is-on" data-eq="capsule"><b>◖◗</b>캡슐파형</button>
+            <button type="button" class="eq-chip" data-eq="player"><b>♫</b>플레이어</button>
+            <button type="button" class="eq-chip" data-eq="progressbar"><b>▭</b>진행바</button>
+            <button type="button" class="eq-chip" data-eq="bars"><b>▂▄▆</b>바닥스펙트럼</button>
+            <button type="button" class="eq-chip" data-eq="center"><b>≋</b>센터파형</button>
             <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
-            <button type="button" class="eq-chip" data-eq="player"><b>𝄞</b>플레이어</button>
           </div>
 
           <div class="opt-label">가사 애니</div>
@@ -627,6 +621,6 @@
 <script src="js/lyrics.js?v=20261206a"></script>
 <script src="js/audio.js?v=20261206a"></script>
 <script src="js/pl-render.js?v=20261206a"></script>
-<script src="js/reels-app.js?v=20261206c"></script>
+<script src="js/reels-app.js?v=20261206d"></script>
 </body>
 </html>

@@ -36,6 +36,15 @@
   const BGS = ['white', 'black', 'blur'];
   const BG_LABEL = { white: '흰색', black: '검정', blur: '블러' };
 
+  /* 이퀄라이저 — 블록은 pl-render 것을 그대로 쓰고, 나머지는 릴스에서 직접 그린다.
+     예전 이름(progress·wave·baseline)은 새 그림으로 옮겨 쓴다. */
+  const EQ_OLD = { progress: 'capsule', wave: 'center', baseline: 'bars' };
+  const EQ_MINE = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1 };
+  function normEq(style) {
+    const s = EQ_OLD[style] || style;
+    return (s === 'block' || EQ_MINE[s]) ? s : 'capsule';
+  }
+
   let current = 'home';
   let stageView = 'home';
   let big = false;
@@ -78,7 +87,7 @@
     st.imageFallback = null;
     st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false };
     st.fx = { kind: 'none', amount: 0.6 };
-    st.eq = { style: 'progress' };
+    st.eq = { style: 'capsule' };
     st.font = 'dandi';
     st.anim = 'fade';
     st.cues = [];
@@ -101,6 +110,7 @@
       S.engine = new S.AudioEngine();
       S.engine.onEnded = onTrackEnded;
       S.Renderer.init($('#sceneCanvas'));
+      installEqPainter();
 
       bindHome();
       bindSheet();
@@ -190,6 +200,14 @@
      화면 전환
      ============================================================ */
   const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', preview: '꾸미기 · 저장' };
+  /* 오른쪽 메뉴 단추 — 열린 화면의 단추에만 굵은 테두리를 두른다 */
+  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', preview: 'btnOpenPreview' };
+  function markOpenMenu(name) {
+    Object.keys(MENU_BTN).forEach((k) => {
+      const b = $('#' + MENU_BTN[k]);
+      if (b) b.classList.toggle('is-open', k === name);
+    });
+  }
   /* 무대(미리보기)는 첫 화면 한 곳에만 있다 — 시트는 그 아래로 올라온다 */
   const STAGE_HOSTS = { home: 'stageHome', preview: 'stageHome' };
   /* 1~4 메뉴로 들어가면 재생 중인 음악을 바로 멈춘다 */
@@ -312,6 +330,7 @@
     if (inlineEdit) commitInlineEdit(true);
     $$('.panel, .overlay-view').forEach((v) => v.classList.toggle('is-open', v.id === 'view-' + name));
     current = name;
+    markOpenMenu(name);
 
     if (name === 'home' || name === 'saving' || name === 'complete') closeSheet();
     else openSheet(name);
@@ -495,9 +514,17 @@
     toast('처음 상태로 돌아갔어요');
   }
 
+  /** 오른쪽 메뉴 단추에 글자를 쓰지 않는다 — 고른 것이 있으면 테두리로만 알리고,
+      읽을 이름은 aria-label/title 로 남긴다 */
+  function setMenu(id, filled, label) {
+    const b = $('#' + id);
+    if (!b) return;
+    b.classList.toggle('is-filled', !!filled);
+    if (label) { b.setAttribute('aria-label', label); b.title = label; }
+  }
+
   function syncHome() {
-    const bg = $('#homeBg');
-    if (bg) {
+    const bg = $('#homeBg');    if (bg) {
       const first = st.bg.photos.length ? S.images.get(st.bg.photos[0]) : null;
       if (first) {
         bg.style.backgroundImage = `url("${first.url}")`;
@@ -507,21 +534,20 @@
         bg.classList.remove('is-on');
       }
     }
-    const ph = $('#badge-photo');
-    ph.textContent = st.bg.photos.length ? `${st.bg.photos.length}장` : '사진 선택';
-    $('#card-photo').classList.toggle('is-filled', st.bg.photos.length > 0);
+    const ph = st.bg.photos.length;
+    setMenu('card-photo', ph > 0, ph ? `사진 — ${ph}장 고름` : '사진 — 고른 사진 없음');
 
     const tr = activeTrack();
     const n = st.tracks.length;
-    $('#badge-music').textContent = n ? (n > 1 ? `${n}곡` : tr.name) : '음악 없음';
-    $('#card-music').classList.toggle('is-filled', n > 0);
+    setMenu('card-music', n > 0, n ? `음악 — ${n > 1 ? n + '곡' : tr.name}` : '음악 — 없음');
 
-    $('#badge-lyrics').textContent = st.cues.length ? `${st.cues.length}줄` : '가사 없음';
-    $('#card-lyrics').classList.toggle('is-filled', st.cues.length > 0);
+    setMenu('card-lyrics', st.cues.length > 0, st.cues.length ? `가사 — ${st.cues.length}줄` : '가사 — 없음');
 
     const fxName = { none: '없음', snow: '하얀 눈', sparkle: '반짝이', bokeh: '빛망울' }[st.fx.kind] || '없음';
-    $('#badge-effect').textContent = fxName;
-    $('#card-effect').classList.toggle('is-filled', st.fx.kind !== 'none');
+    setMenu('card-effect', st.fx.kind !== 'none', `효과 — ${fxName}`);
+
+    const ex = (st.extras || []).length;
+    setMenu('btnAddText', ex > 0, ex ? `글자 — ${ex}개` : '글자 추가');
 
     /* 릴스 아래쪽 곡 정보 */
     const capT = $('#capTitle');
@@ -1706,6 +1732,362 @@
     updateSelHandles();
   }
 
+  /* ============================================================
+     이퀄라이저 그림 — 첨부받은 4장 모양 + 기존 블록
+     미리보기와 MP4 저장이 같은 그림을 쓰도록 R().draw 자체를 감싼다.
+     (블록은 pl-render 가 그리므로 건드리지 않는다)
+     ============================================================ */
+  let reelsFullRes = false;
+  const eqBuf = new Float32Array(64);
+
+  /** 소리 크기 64밴드 — pl-render 의 levels() 와 같은 계산 (저장할 때와 화면이 같게) */
+  function eqBands(t) {
+    const lv = S.engine ? S.engine.levels() : null;
+    if (lv && lv.freq && lv.freq.length) {
+      const n = lv.freq.length;
+      const sr = (S.engine && S.engine.ctx && S.engine.ctx.sampleRate) || 48000;
+      const fmin = 45;
+      const fmax = Math.min(12000, sr / 2 - 500);
+      let peak = 0;
+      for (let i = 0; i < 64; i++) {
+        const f = fmin * Math.pow(fmax / fmin, i / 63);
+        const bin = Math.min(n - 1, Math.max(1, Math.round((f / sr) * n)));
+        let acc = 0, cnt = 0;
+        for (let k = -1; k <= 1; k++) {
+          const j = bin + k;
+          if (j >= 0 && j < n) { acc += lv.freq[j]; cnt++; }
+        }
+        const v = cnt ? (acc / cnt) / 255 : 0;
+        eqBuf[i] = v;
+        if (v > peak) peak = v;
+      }
+      const gain = peak > 0.02 ? Math.min(2.8, 0.94 / peak) : 1.5;
+      for (let i = 0; i < 64; i++) eqBuf[i] = S.clamp(Math.pow(eqBuf[i] * gain, 0.9), 0, 1);
+      return eqBuf;
+    }
+    for (let i = 0; i < 64; i++) {
+      const p = i / 63;
+      const v = 0.34 + 0.3 * Math.sin(t * 1.9 + p * 5.2) * Math.sin(t * 0.7 + p * 2.1)
+        + 0.12 * Math.sin(p * 13 + t * 3.1);
+      eqBuf[i] = S.clamp(v, 0.05, 0.95);
+    }
+    return eqBuf;
+  }
+
+  function eqRRect(g, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+    g.beginPath();
+    g.moveTo(x + rad, y);
+    g.arcTo(x + w, y, x + w, y + h, rad);
+    g.arcTo(x + w, y + h, x, y + h, rad);
+    g.arcTo(x, y + h, x, y, rad);
+    g.arcTo(x, y, x + w, y, rad);
+    g.closePath();
+  }
+  function eqTri(g, x, y, s, dir, color) {
+    g.fillStyle = color || '#FFFFFF';
+    g.beginPath();
+    g.moveTo(x + dir * s * 0.5, y);
+    g.lineTo(x - dir * s * 0.42, y - s * 0.52);
+    g.lineTo(x - dir * s * 0.42, y + s * 0.52);
+    g.closePath();
+    g.fill();
+  }
+  function eqDblTri(g, x, y, s, dir) {
+    eqTri(g, x - dir * s * 0.30, y, s * 0.78, dir);
+    eqTri(g, x + dir * s * 0.30, y, s * 0.78, dir);
+  }
+  function eqHeart(g, cx, cy, s) {
+    g.beginPath();
+    g.moveTo(cx, cy + s * 0.52);
+    g.bezierCurveTo(cx - s * 0.98, cy - s * 0.10, cx - s * 0.44, cy - s * 1.02, cx, cy - s * 0.32);
+    g.bezierCurveTo(cx + s * 0.44, cy - s * 1.02, cx + s * 0.98, cy - s * 0.10, cx, cy + s * 0.52);
+    g.closePath();
+    g.fill();
+  }
+  function eqShuffle(g, x, y, s) {
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = Math.max(1.5, s * 0.10);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const w = s, hh = s * 0.50;
+    g.beginPath();
+    g.moveTo(x - w / 2, y - hh); g.lineTo(x + w / 2, y + hh);
+    g.moveTo(x - w / 2, y + hh); g.lineTo(x + w / 2, y - hh);
+    g.stroke();
+    eqTri(g, x + w / 2, y - hh, s * 0.34, 1);
+    eqTri(g, x + w / 2, y + hh, s * 0.34, 1);
+  }
+  function eqRepeat(g, x, y, s) {
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = Math.max(1.5, s * 0.09);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const w = s, hh = s * 0.42;
+    eqRRect(g, x - w / 2, y - hh, w, hh * 2, s * 0.18);
+    g.stroke();
+    eqTri(g, x + w * 0.30, y - hh, s * 0.26, 1);
+  }
+
+  /* ① 캡슐 파형 — 가운데를 축으로 둥근 기둥이 위아래로 (첨부 1번 아래쪽) */
+  function paintCapsule(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 44, c = (N - 1) / 2, slot = q.w / N;
+    const bw = Math.max(3, slot * 0.52);
+    const cy = q.cy + q.h * 0.04;
+    let maxH = 0;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.38)';
+    g.shadowBlur = Math.max(3, q.h * 0.10);
+    for (let i = 0; i < N; i++) {
+      const p = Math.abs(i - c) / c;
+      const v = b[Math.round(p * 63)];
+      const taper = 0.62 + 0.38 * Math.sin(((i + 0.5) / N) * Math.PI);
+      const hh = q.h * (0.22 + v * 0.80) * taper;
+      if (hh > maxH) maxH = hh;
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.76 + v * 0.24).toFixed(3)})`;
+      eqRRect(g, x, cy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - maxH - q.h * 0.02, y1: cy + maxH + q.h * 0.02 };
+  }
+
+  /* ② 플레이어 — 곡제목·가수·하트·진행바·아이콘·캡슐 파형 (첨부 1번 전체) */
+  function paintPlayer(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    /* 플레이어 판은 이퀄 밴드보다 큰 단위로 그린다 — 가로 16:9에서는 화면 높이에 맞춰 줄인다 */
+    const u = Math.min(q.h * 1.55, R().size().H * 0.13);
+    const x0 = q.cx - q.w / 2, x1 = q.cx + q.w / 2;
+    const top = q.cy - u * 1.14;
+    const total = S.tl.total || 0;
+    const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
+    const tr = activeTrack();
+    const firstLine = (s) => String(s == null ? '' : s).split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
+    const titleTxt = firstLine(st.els.title.text) || (tr ? tr.name : '') || 'Song title';
+    const subTxt = firstLine(st.els.sub.text);
+    const ts = Math.max(14, u * 0.28);
+    const font = (w, px) => `${w} ${Math.max(9, px)}px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif`;
+
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.55)';
+    g.shadowBlur = Math.max(3, ts * 0.30);
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    g.fillStyle = '#FFFFFF';
+    g.font = font(900, ts);
+    g.fillText(titleTxt, x0, top);
+    if (subTxt) {
+      g.font = font(700, u * 0.16);
+      g.fillStyle = 'rgba(255,255,255,.86)';
+      g.fillText(subTxt, x0, top + ts * 1.12);
+    }
+    g.shadowBlur = Math.max(2, u * 0.035);
+    /* 하트 */
+    g.fillStyle = '#FFFFFF';
+    eqHeart(g, x1 - u * 0.17, top + u * 0.17, u * 0.30);
+
+    /* 진행 바 */
+    const py = top + u * 0.92;
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(2, u * 0.030);
+    g.strokeStyle = 'rgba(255,255,255,.42)';
+    g.beginPath(); g.moveTo(x0, py); g.lineTo(x1, py); g.stroke();
+    if (prog > 0.002) {
+      g.strokeStyle = '#FFFFFF';
+      g.beginPath(); g.moveTo(x0, py); g.lineTo(x0 + q.w * prog, py); g.stroke();
+    }
+    g.fillStyle = '#FFFFFF';
+    g.beginPath();
+    g.arc(x0 + q.w * prog, py, Math.max(2.5, u * 0.052), 0, Math.PI * 2);
+    g.fill();
+
+    /* 아이콘 줄 — 섞기 · 이전 · 재생 · 다음 · 반복 */
+    const iy = top + u * 1.40;
+    const isz = Math.max(10, u * 0.27);
+    const cols = [x0 + q.w * 0.05, x0 + q.w * 0.27, q.cx, x0 + q.w * 0.73, x0 + q.w * 0.95];
+    eqShuffle(g, cols[0], iy, isz);
+    eqDblTri(g, cols[1], iy, isz * 0.92, -1);
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.arc(cols[2], iy, isz * 0.62, 0, Math.PI * 2); g.fill();
+    eqTri(g, cols[2] + isz * 0.06, iy, isz * 0.44, 1, '#101014');
+    eqDblTri(g, cols[3], iy, isz * 0.92, 1);
+    eqRepeat(g, cols[4], iy, isz);
+
+    /* 캡슐 파형 */
+    const wy = top + u * 2.04;
+    const N = 46, c = (N - 1) / 2, slot = q.w / N;
+    const bw = Math.max(2.5, slot * 0.50);
+    let maxH = 0;
+    for (let i = 0; i < N; i++) {
+      const p = Math.abs(i - c) / c;
+      const v = b[Math.round(p * 63)];
+      const hh = u * (0.10 + v * 0.28) * (0.7 + 0.3 * Math.sin(((i + 0.5) / N) * Math.PI));
+      if (hh > maxH) maxH = hh;
+      const x = x0 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.76 + v * 0.24).toFixed(3)})`;
+      eqRRect(g, x, wy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0, x1, y0: top - u * 0.05, y1: wy + maxH + u * 0.05 };
+  }
+
+  /* ③ 진행바 플레이어 — 테두리 진행바 · 시간 · ◀◀ ❚❚ ▶▶ (첨부 2번) */
+  function paintProgressBar(g, t) {
+    const q = R().eqRect();
+    const total = S.tl.total || 0;
+    const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
+    const x0 = q.cx - q.w / 2;
+    const barH = Math.max(8, q.h * 0.30);
+    const barY = q.cy - q.h * 0.52;
+    const rad = Math.max(1, barH * 0.16);
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.45)';
+    g.shadowBlur = Math.max(2, q.h * 0.06);
+    /* 테두리 칸 */
+    g.strokeStyle = 'rgba(255,255,255,.92)';
+    g.lineWidth = Math.max(1.4, q.h * 0.022);
+    eqRRect(g, x0, barY, q.w, barH, rad);
+    g.stroke();
+    /* 찬 부분 */
+    if (prog > 0.002) {
+      g.save();
+      eqRRect(g, x0, barY, q.w, barH, rad);
+      g.clip();
+      g.fillStyle = 'rgba(255,255,255,.96)';
+      g.fillRect(x0 + 1, barY + 1, Math.max(0, q.w * prog - 2), barH - 2);
+      g.restore();
+    }
+    /* 시간 */
+    const fs = Math.max(10, q.h * 0.18);
+    g.font = `800 ${fs}px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif`;
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    g.fillText(clock(t), x0, barY + barH + q.h * 0.10);
+    g.textAlign = 'right';
+    g.fillText(clock(total), x0 + q.w, barY + barH + q.h * 0.10);
+    /* 아이콘 */
+    const iy = q.cy + q.h * 0.46;
+    const s = Math.max(11, q.h * 0.32);
+    eqDblTri(g, q.cx - q.w * 0.145, iy, s * 0.86, -1);
+    eqDblTri(g, q.cx + q.w * 0.145, iy, s * 0.86, 1);
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.arc(q.cx, iy, s * 0.62, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#101014';
+    g.fillRect(q.cx - s * 0.30, iy - s * 0.34, s * 0.20, s * 0.68);
+    g.fillRect(q.cx + s * 0.10, iy - s * 0.34, s * 0.20, s * 0.68);
+    g.restore();
+    return { x0, x1: x0 + q.w, y0: barY - q.h * 0.06, y1: iy + s * 0.72 };
+  }
+
+  /* ④ 바닥 스펙트럼 — 각진 얇은 막대가 바닥선 위로 (첨부 3번) */
+  function paintBars(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 64, slot = q.w / N;
+    const bw = Math.max(2, slot * 0.62);
+    const baseY = q.cy + q.h * 0.60;
+    const maxH = q.h * 1.06;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.38)';
+    g.shadowBlur = Math.max(2, q.h * 0.08);
+    for (let i = 0; i < N; i++) {
+      const v = b[Math.round((i / (N - 1)) * 63)];
+      const hh = Math.max(q.h * 0.05, maxH * (0.05 + Math.pow(v, 0.92) * 0.95));
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.66 + v * 0.34).toFixed(3)})`;
+      g.fillRect(x, baseY - hh, bw, hh);
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: baseY - maxH, y1: baseY };
+  }
+
+  /* ⑤ 센터 파형 — 가운데 축에 아주 얇은 막대, 높낮이 크게 (첨부 4번) */
+  function paintCenter(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 104, c = (N - 1) / 2, slot = q.w / N;
+    const bw = Math.max(1.5, slot * 0.34);
+    const cy = q.cy + q.h * 0.02;
+    let maxH = 0;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.38)';
+    g.shadowBlur = Math.max(2, q.h * 0.08);
+    for (let i = 0; i < N; i++) {
+      const p = Math.abs(i - c) / c;
+      const v = b[Math.round(p * 63)];
+      const hh = q.h * (0.10 + Math.pow(v, 1.35) * 1.15);
+      if (hh > maxH) maxH = hh;
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.80 + v * 0.20).toFixed(3)})`;
+      g.fillRect(x, cy - hh, bw, hh * 2);
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - maxH, y1: cy + maxH };
+  }
+
+  const EQ_PAINT = {
+    capsule: paintCapsule,
+    player: paintPlayer,
+    progressbar: paintProgressBar,
+    bars: paintBars,
+    center: paintCenter
+  };
+
+  function withEqCtx(fn) {
+    const c = R().getCanvas();
+    if (!c) return null;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const { W, H } = R().size();
+    g.save();
+    g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
+    try { return fn(g); } finally { g.restore(); }
+  }
+
+  /* 선택한 이퀄라이저에 점선 상자를 그린다 (pl-render 대신 우리가 그린 그림용) */
+  function drawEqSel(box) {
+    if (!box) return;
+    withEqCtx((g) => {
+      const { W, H } = R().size();
+      const pad = Math.max(6, Math.min(W, H) * 0.006);
+      g.setLineDash([Math.max(8, W * 0.008), Math.max(6, W * 0.006)]);
+      g.lineWidth = Math.max(2, W * 0.0035);
+      g.strokeStyle = 'rgba(251,194,70,0.95)';
+      eqRRect(g, box.x0 - pad, box.y0 - pad, (box.x1 - box.x0) + pad * 2, (box.y1 - box.y0) + pad * 2, pad * 1.6);
+      g.stroke();
+    });
+  }
+
+  /** R().draw 를 감싼다 — 미리보기·저장 모두 같은 그림이 나오도록 */
+  function installEqPainter() {
+    const baseDraw = R().draw;
+    const baseFull = R().setFullRes;
+    R().setFullRes = function (on) { reelsFullRes = !!on; return baseFull.call(R(), on); };
+    R().draw = function (t) {
+      const style = (st.eq && st.eq.style) || 'capsule';
+      const paint = EQ_PAINT[style];
+      if (!paint) { baseDraw.call(R(), t); return; }
+      /* pl-render 가 자기 이퀄라이저를 안 그리게 잠깐 꺼 둔다 */
+      st.eq.style = 'off';
+      try { baseDraw.call(R(), t); }
+      finally { st.eq.style = style; }
+      let box = null;
+      try { box = withEqCtx((g) => paint(g, t)); }
+      catch (e) { console.warn('[plshop] eq', e); }
+      if (box) {
+        R().rects = R().rects || {};
+        R().rects.eq = box;
+        if (R().showSel && R().selId === 'eq' && !reelsFullRes) drawEqSel(box);
+      }
+    };
+  }
+
   /* ---------- 글자 선택 / 추가 ---------- */
   function setSel(id) {
     selId = id;
@@ -1839,6 +2221,7 @@
     st.extras.push(ex);
     setSel('x-' + ex.id);
     syncTextFields();
+    syncHome();
     draw();
     savePrefsSoon();
     /* 바로 그 자리에서 고치게 한다 (엔터로 줄바꿈) */
@@ -1850,6 +2233,7 @@
     if (!ex) return;
     st.extras = st.extras.filter((x) => x !== ex);
     setSel('title');
+    syncHome();
     draw();
     savePrefsSoon();
   }
@@ -1885,6 +2269,7 @@
     if (!ex) return;
     st.extras = st.extras.filter((x) => x !== ex);
     if (selId === 'x-' + ex.id) setSel('title');
+    syncHome();
     draw();
     savePrefsSoon();
     toast('글자를 지웠어요');
@@ -2194,6 +2579,7 @@
     } else if (cur.kind === 'extra') {
       const ex = st.extras.find((x) => 'x-' + x.id === cur.id);
       if (ex) ex.text = v || '글자를 입력하세요';
+      syncHome();
     } else if (cur.kind === 'cue' && st.cues[cur.index]) {
       const c = st.cues[cur.index];
       if (c.en && !c.ko) c.en = v || c.en;
@@ -2793,7 +3179,7 @@
       const d = JSON.parse(raw);
       if (ASPECTS[d.aspect]) st.aspect = d.aspect;
       if (d.font && R().FONT[d.font]) st.font = d.font;
-      if (d.eq) st.eq.style = (d.eq === 'bar' || d.eq === 'ring') ? 'progress' : d.eq;
+      if (d.eq) st.eq.style = normEq(d.eq);
       if (d.fx) st.fx.kind = d.fx;
       if (typeof d.fxAmount === 'number') st.fx.amount = S.clamp(d.fxAmount, 0, 1);
       if (d.anim) st.anim = d.anim;

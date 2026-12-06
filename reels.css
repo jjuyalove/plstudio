@@ -228,14 +228,27 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
 .rt-brand {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  font-size: 12.5px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .6);
 }
-.rt-brand svg { width: 24px; height: 24px; flex: 0 0 auto; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .5)); }
+.rt-brand svg { width: 27px; height: 27px; flex: 0 0 auto; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .5)); }
+.rtb-text { display: flex; flex-direction: column; line-height: 1.02; min-width: 0; }
+.rtb-kicker {
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: rgba(250, 204, 21, .92);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rtb-title {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+  white-space: nowrap;
+}
 .rt-ratio {
   margin-left: auto;
   display: flex;
@@ -416,11 +429,11 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
 }
 .rm-btn {
   position: relative;
-  width: 62px;
+  width: 46px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 0;
   color: rgba(255, 255, 255, .92);
 }
 .rm-ico {
@@ -433,33 +446,24 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
   background: rgba(12, 12, 14, .52);
   border: 1px solid rgba(255, 255, 255, .12);
   backdrop-filter: blur(6px);
-  transition: transform .16s ease, background .16s ease, width .24s ease, height .24s ease;
+  transition: transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease, width .24s ease, height .24s ease;
 }
 .rm-ico svg { width: 30px; height: 30px; color: #FFFFFF; }
 .rm-btn:active .rm-ico { transform: scale(.9); background: rgba(250, 204, 21, .22); }
-.rm-btn.is-filled .rm-ico { border-color: rgba(250, 204, 21, .62); }
-.rm-label {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
-}
-.rm-badge {
-  max-width: 60px;
-  font-size: 8.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, .62);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
+/* 고른 것이 있으면 노란 테두리 — 글자를 빼고 테두리로만 알린다 */
+.rm-btn.is-filled .rm-ico { border-color: rgba(250, 204, 21, .78); }
+/* 지금 열려 있는 메뉴는 더 굵은 테두리 + 번짐 */
+.rm-btn.is-open .rm-ico {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, .22);
+  background: rgba(250, 204, 21, .14);
 }
 .rm-btn.is-main .rm-ico {
   background: linear-gradient(160deg, rgba(250, 204, 21, .95), rgba(245, 158, 11, .95));
   border-color: rgba(255, 255, 255, .3);
 }
-.rm-btn.is-main .rm-label { color: var(--accent); }
 .rm-btn.is-main .rm-ico svg { color: #2A2005; }
+.rm-btn.is-main.is-open .rm-ico { box-shadow: 0 0 0 3px rgba(250, 204, 21, .3); }
 
 /* 시트가 열리면 메뉴는 위쪽 미리보기 옆으로 작게 물러난다 */
 body.is-inline-editing .reels-menu { opacity: 0; pointer-events: none; }
@@ -479,19 +483,10 @@ body.sheet-open .rt-ratio { margin-left: 0; }
 body.sheet-open .reels-caption { opacity: 0; pointer-events: none; }
 body.sheet-open { --ctl-bottom: calc(var(--sheet-h) + 8px); }
 body.sheet-open.sheet-peek { --ctl-bottom: calc(var(--sheet-peek-vis) + 8px); }
-body.sheet-open .reels-menu { top: calc(8px + env(safe-area-inset-top)); transform: none; gap: 2px; }
-body.sheet-open .rm-btn { width: 46px; }
+body.sheet-open .reels-menu { top: calc(8px + env(safe-area-inset-top)); transform: none; gap: 3px; }
+body.sheet-open .rm-btn { width: 42px; }
 body.sheet-open .rm-ico { width: 36px; height: 32px; border-radius: 10px; }
 body.sheet-open .rm-ico svg { width: 24px; height: 24px; }
-body.sheet-open .rm-label,
-body.sheet-open .rm-badge {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 
 /* ---------- 바텀 시트 ---------- */
 .reels-sheet {
@@ -1106,7 +1101,7 @@ body.sheet-open.sheet-peek .reels-sheet { transform: translateY(var(--sheet-peek
 
 /* ---------- 좁은 화면 ---------- */
 @media (max-width: 360px) {
-  .rm-btn { width: 54px; }
+  .rm-btn { width: 42px; }
   .rm-ico { width: 38px; height: 34px; }
   .rm-ico svg { width: 26px; height: 26px; }
   .sb-label { flex-basis: 60px; }
@@ -1116,7 +1111,7 @@ body.sheet-open.sheet-peek .reels-sheet { transform: translateY(var(--sheet-peek
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --sheet-h: min(70dvh, 380px); }
   .reels-menu { gap: 5px; }
-  .rm-btn { width: 54px; }
+  .rm-btn { width: 42px; }
   .rm-ico { width: 34px; height: 30px; }
   .rm-ico svg { width: 24px; height: 24px; }
 }
