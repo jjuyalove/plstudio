@@ -151,6 +151,20 @@
       checkTrackFiles();
       warmFirstTrackSoon();
 
+      /* 10분 안에 나갔다 들어오면 사진·음악·가사까지 그대로 되살린다 */
+      restoreDraftOnStart().then((back) => {
+        if (back) toast('하던 작업을 그대로 불러왔어요');
+      }).catch(() => {});
+      /* 홈으로 나가거나 탭을 내릴 때도 남긴다 (모바일 뒤로 가기 대비) */
+      const flushDraft = () => {
+        try { savePrefs(); } catch (e) { /* ignore */ }
+        saveDraftNow();
+      };
+      window.addEventListener('pagehide', flushDraft);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushDraft();
+      });
+
       window.addEventListener('resize', () => { fitStage(); draw(); });
       /* 크게보기에서 검은 여백을 눌러 닫힐 때, 그 손가락이 아래 단추로 이어지지 않게 */
       document.addEventListener('click', (e) => {
@@ -539,6 +553,7 @@
     const pz = $('#btnPanZoom');
     if (pz) { pz.classList.remove('is-on'); pz.setAttribute('aria-pressed', 'false'); }
     try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
+    draftDelete();
     photoSeq = 0;
     muted = false;
     try { if (S.engine && S.engine.setMuted) S.engine.setMuted(false); } catch (e) { /* ignore */ }
@@ -590,14 +605,6 @@
     /* 릴스 아래쪽 곡 정보 */
     const capT = $('#capTitle');
     if (capT) capT.textContent = String(st.els.title.text || '').split('\n').map((s) => s.trim()).filter(Boolean).join(' / ') || '나의 플레이리스트';
-    const capS = $('#capSub');
-    if (capS) {
-      const bits = [];
-      if (tr) bits.push(tr.name);
-      if (st.bg.photos.length) bits.push(`사진 ${st.bg.photos.length}장`);
-      if (st.cues.length) bits.push(`가사 ${st.cues.length}줄`);
-      capS.textContent = bits.length ? bits.join(' · ') : '노래를 골라 주세요';
-    }
 
     syncSoundBtn();
     updateTimer();
@@ -681,6 +688,7 @@
     syncGallery();
     syncHome();
     draw();
+    savePrefs();
   }
 
   function loadImage(file) {
@@ -705,9 +713,11 @@
     if (rec && rec.url) { try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ } }
     S.images.delete(id);
     if (st.bg.view) delete st.bg.view[id];
+    draftPhotoBlobs.delete(id);
     syncGallery();
     syncHome();
     draw();
+    savePrefs();
   }
 
   /* 꾹 눌러 순서 바꾸기 */
@@ -779,6 +789,7 @@
     dragPhoto = null;
     renderGallery();
     draw();
+    savePrefsSoon();
   }
 
   function renumber() {
@@ -907,6 +918,7 @@
     }
     updateSaveUI();
     syncMusic(); syncHome(); updateTimer(); draw();
+    savePrefsSoon();
   }
 
   function moveTrack(id, dir) {
@@ -927,6 +939,7 @@
       }
     }
     syncMusic(); updateSaveUI(); updateTimer();
+    savePrefsSoon();
   }
 
   /** 한 곡만 듣기 — 플레이리스트에서 그 곡 처음부터 */
@@ -1235,7 +1248,7 @@
       try { await S.engine.resume(); } catch (err) { /* ignore */ }
       try {
         const url = URL.createObjectURL(file);
-        const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0 };
+        const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0, file };
         const first = st.tracks.length === 0;
         customTrack = tr;
         addTrack(tr);
@@ -1255,6 +1268,7 @@
     /* 듣고 있던 곡이 없을 때만 새로 담은 첫 곡을 튼다 — 듣던 중이면 그 곡을 계속 */
     if (added && !wasPlaying && firstTr) playTrack(firstTr);
     if (added) toast(`${added === 1 ? firstTr.name : added + '곡'} 플레이리스트에 담았어요`);
+    if (added) savePrefs();
   }
 
   /* ============================================================
@@ -1359,6 +1373,7 @@
     syncLyrics();
     syncHome();
     draw();
+    savePrefs();
     toast(`${cues.length}줄 가사를 넣었어요`);
   }
 
@@ -1376,6 +1391,7 @@
       syncLyrics();
       syncHome();
       draw();
+      savePrefs();
       toast(`${cues.length}줄 가사를 올렸어요`);
     } catch (err) {
       console.warn('[plshop] srt', err);
@@ -1447,6 +1463,7 @@
     syncLyrics();
     syncHome();
     draw();
+    savePrefs();
     toast(`${next.length}줄 가사를 고쳤어요`);
   }
 
@@ -3381,10 +3398,304 @@
   }
 
   /* ============================================================
+     임시 저장 (IndexedDB) — 앱을 나갔다가 10분 안에 돌아오면 작업이 그대로 있다
+     · 사진·음악 파일처럼 큰 것은 IndexedDB 에, 글자·가사·효과는 localStorage 에도 같이 남긴다
+     · 칸은 하나만 쓴다(덮어쓰기) · 10분이 지나면 지우고 새로 시작
+     ============================================================ */
+  const DRAFT_DB = 'plreels-draft';
+  const DRAFT_STORE = 'draft';
+  const DRAFT_KEY = 'current';
+  const DRAFT_TTL_MS = 10 * 60 * 1000;          // 10분
+  const DRAFT_DEBOUNCE_MS = 600;
+  const DRAFT_AUDIO_MAX = 25 * 1024 * 1024;     // 내 음악은 25MB까지 보관
+  const draftPhotoBlobs = new Map();
+  let draftDbPromise = null;
+  let draftTimer = 0;
+  let draftSaving = false;
+  let draftAgain = false;
+  let draftRestoring = false;
+
+  function openDraftDb() {
+    if (draftDbPromise) return draftDbPromise;
+    draftDbPromise = new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+      let req = null;
+      try { req = indexedDB.open(DRAFT_DB, 1); } catch (e) { resolve(null); return; }
+      req.onupgradeneeded = () => {
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DRAFT_STORE)) db.createObjectStore(DRAFT_STORE);
+        } catch (e) { /* ignore */ }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+      /* 사생활 보호 모드처럼 열리지 않는 환경에서는 임시 저장 없이 그냥 동작한다 */
+      setTimeout(() => resolve(null), 4000);
+    });
+    return draftDbPromise;
+  }
+
+  async function draftPut(value) {
+    const db = await openDraftDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      let tx = null;
+      try { tx = db.transaction(DRAFT_STORE, 'readwrite'); } catch (e) { resolve(false); return; }
+      try { tx.objectStore(DRAFT_STORE).put(value, DRAFT_KEY); } catch (e) { resolve(false); return; }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    });
+  }
+
+  async function draftGet() {
+    const db = await openDraftDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      let tx = null;
+      try { tx = db.transaction(DRAFT_STORE, 'readonly'); } catch (e) { resolve(null); return; }
+      let out = null;
+      try {
+        const req = tx.objectStore(DRAFT_STORE).get(DRAFT_KEY);
+        req.onsuccess = () => { out = req.result || null; };
+        req.onerror = () => { out = null; };
+      } catch (e) { resolve(null); return; }
+      tx.oncomplete = () => resolve(out);
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    });
+  }
+
+  async function draftDelete() {
+    draftPhotoBlobs.clear();
+    const db = await openDraftDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(DRAFT_STORE, 'readwrite');
+      tx.objectStore(DRAFT_STORE).delete(DRAFT_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  /** 사진 한 장을 가벼운 JPEG 로 (긴 변 1280px) — 저장할 때마다 다시 만들지 않게 한 번만 */
+  function photoToBlob(rec) {
+    return new Promise((resolve) => {
+      try {
+        const img = rec && rec.img;
+        if (!img || !img.naturalWidth) { resolve(null); return; }
+        const max = 1280;
+        const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s));
+        c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        const g = c.getContext('2d');
+        if (!g) { resolve(null); return; }
+        g.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob((b) => resolve(b || null), 'image/jpeg', 0.82);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  async function buildDraft() {
+    const photos = [];
+    for (const id of st.bg.photos) {
+      const rec = S.images.get(id);
+      if (!rec) continue;
+      let blob = draftPhotoBlobs.get(id);
+      if (!blob) {
+        blob = await photoToBlob(rec);
+        if (blob) draftPhotoBlobs.set(id, blob);
+      }
+      if (blob) photos.push({ name: rec.name || '', blob });
+    }
+    const tracks = [];
+    for (const tr of st.tracks) {
+      if (tr.builtin) {
+        tracks.push({ name: tr.name, builtin: tr.builtin, duration: tr.duration || 0 });
+      } else if (tr.file && tr.file.size <= DRAFT_AUDIO_MAX) {
+        tracks.push({ name: tr.name, blob: tr.file, duration: tr.duration || 0 });
+      }
+    }
+    return {
+      v: 1,
+      savedAt: Date.now(),
+      aspect: st.aspect,
+      photos,
+      photoDur: st.bg.photoDur,
+      tracks,
+      cues: st.cues || [],
+      cueName: st.cueName || '',
+      bg: { fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, view: st.bg.view || {} },
+      eq: st.eq.style,
+      eqEl: st.els.eq,
+      els: { title: st.els.title, sub: st.els.sub, lyrics: st.els.lyrics },
+      extras: st.extras || [],
+      fx: { kind: st.fx.kind, amount: st.fx.amount },
+      font: st.font,
+      anim: st.anim,
+      muted: muted
+    };
+  }
+
+  function draftHasContent(d) {
+    if (!d) return false;
+    if (d.photos && d.photos.length) return true;
+    if (d.tracks && d.tracks.length) return true;
+    if (d.cues && d.cues.length) return true;
+    if (d.extras && d.extras.length) return true;
+    const t = (d.els && d.els.title && String(d.els.title.text || '').trim()) || '';
+    if (t && t !== '나의 플레이리스트') return true;
+    return false;
+  }
+
+  function scheduleDraftSave() {
+    if (draftRestoring) return;
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => { draftTimer = 0; saveDraftNow(); }, DRAFT_DEBOUNCE_MS);
+  }
+
+  async function saveDraftNow() {
+    if (draftRestoring) return;
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = 0; }
+    if (draftSaving) { draftAgain = true; return; }
+    draftSaving = true;
+    try {
+      const snap = await buildDraft();
+      if (!draftHasContent(snap)) { await draftDelete(); return; }
+      const ok = await draftPut(snap);
+      if (!ok) console.warn('[plshop] 임시 저장 공간이 부족해 남기지 못했어요');
+    } catch (e) {
+      console.warn('[plshop] 임시 저장 실패', e);
+    } finally {
+      draftSaving = false;
+      if (draftAgain) { draftAgain = false; scheduleDraftSave(); }
+    }
+  }
+
+  /** 10분 안에 남긴 작업을 그대로 되살린다 */
+  async function restoreDraftOnStart() {
+    let d = null;
+    try { d = await draftGet(); } catch (e) { d = null; }
+    if (!d || !d.savedAt) return false;
+    const age = Date.now() - d.savedAt;
+    if (age < 0 || age > DRAFT_TTL_MS) { await draftDelete(); return false; }
+    draftRestoring = true;
+    try {
+      await applyDraft(d);
+    } catch (e) {
+      console.warn('[plshop] 임시 저장 불러오기 실패', e);
+    } finally {
+      draftRestoring = false;
+    }
+    return true;
+  }
+
+  async function applyDraft(d) {
+    /* 1) 화면 비율 */
+    if (d.aspect && ASPECTS[d.aspect] && st.aspect !== d.aspect) {
+      st.aspect = d.aspect;
+      R().resize();
+    }
+    /* 2) 사진 (순서 그대로) */
+    const photos = Array.isArray(d.photos) ? d.photos : [];
+    if (photos.length) {
+      st.bg.photos = [];
+      for (const p of photos) {
+        if (!p || !p.blob) continue;
+        try {
+          const file = new File([p.blob], p.name || 'photo.jpg', { type: p.blob.type || 'image/jpeg' });
+          const rec = await loadImage(file);
+          st.bg.photos.push(rec.id);
+          draftPhotoBlobs.set(rec.id, p.blob);
+        } catch (e) { /* skip */ }
+      }
+    }
+    /* 3) 배경 설정 */
+    if (d.bg) {
+      if (d.bg.fit) st.bg.fit = d.bg.fit;
+      if (d.bg.bgKind) st.bg.bgKind = d.bg.bgKind;
+      if (typeof d.bg.opacity === 'number') st.bg.opacity = S.clamp(d.bg.opacity, 0.2, 1);
+      if (d.bg.view && typeof d.bg.view === 'object') st.bg.view = d.bg.view;
+    }
+    if (d.photoDur) st.bg.photoDur = Number(d.photoDur) || 4;
+    /* 4) 음악 */
+    const tracks = Array.isArray(d.tracks) ? d.tracks : [];
+    if (tracks.length) {
+      st.tracks = [];
+      customTrack = null;
+      for (const t of tracks) {
+        if (!t) continue;
+        if (t.builtin) {
+          const def = DEFAULT_TRACKS.find((x) => x.key === t.builtin);
+          if (!def) continue;
+          const tr = { id: 'd-' + def.key, name: def.name, builtin: def.key, url: trackSrc[def.key] || def.src, duration: Number(t.duration) || 0 };
+          builtinCache.set(def.key, tr);
+          st.tracks.push(tr);
+        } else if (t.blob) {
+          try {
+            const name = t.name || '내 음악';
+            const file = new File([t.blob], name + '.mp3', { type: t.blob.type || 'audio/mpeg' });
+            const tr = { id: 'c-' + S.uid(), name, builtin: null, url: URL.createObjectURL(file), objectUrl: true, duration: Number(t.duration) || 0, file };
+            customTrack = tr;
+            st.tracks.push(tr);
+          } catch (e) { /* skip */ }
+        }
+      }
+      st.activeId = st.tracks.length ? st.tracks[0].id : null;
+      st.tracks.forEach((tr) => { if (!(tr.duration > 0)) ensureDuration(tr); });
+    }
+    /* 5) 가사 */
+    if (Array.isArray(d.cues)) { st.cues = d.cues; st.cueName = d.cueName || ''; }
+    /* 6) 글자·효과·글꼴·이퀄·애니 */
+    if (d.els) {
+      ['title', 'sub', 'lyrics'].forEach((k) => {
+        if (d.els[k]) Object.assign(st.els[k], d.els[k]);
+      });
+    }
+    if (d.eqEl) Object.assign(st.els.eq, d.eqEl);
+    if (Array.isArray(d.extras)) st.extras = d.extras.filter((x) => x && x.id);
+    if (d.fx) {
+      st.fx.kind = d.fx.kind || 'none';
+      if (typeof d.fx.amount === 'number') st.fx.amount = S.clamp(d.fx.amount, 0, 1);
+    }
+    if (d.font && R().FONT[d.font]) st.font = d.font;
+    if (d.anim) st.anim = d.anim;
+    if (d.eq) st.eq.style = normEq(d.eq);
+    if (d.muted) {
+      muted = true;
+      try { if (S.engine && S.engine.setMuted) S.engine.setMuted(true); } catch (e) { /* ignore */ }
+    }
+    titleAuto = false;
+
+    S.recalc();
+    syncAspect();
+    syncFit();
+    syncGallery();
+    syncHome();
+    syncMusic();
+    syncLyrics();
+    syncEffect();
+    syncFonts();
+    syncEq();
+    syncAnim();
+    syncTextFields();
+    syncSoundBtn();
+    syncPreviewOpts();
+    updateSaveUI();
+    updateTimer();
+    fitStage();
+    draw();
+  }
+
+  /* ============================================================
      저장한 설정 (새로 열어도 글꼴·글자 위치 유지)
      ============================================================ */
   let prefsTimer = 0;
-  function savePrefsSoon() { clearTimeout(prefsTimer); prefsTimer = setTimeout(savePrefs, 350); }
+  function savePrefsSoon() {
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(savePrefs, 350);
+    scheduleDraftSave();
+  }
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
@@ -3393,6 +3704,7 @@
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur
       }));
     } catch (e) { /* ignore */ }
+    scheduleDraftSave();
   }
   function restorePrefs() {
     try {

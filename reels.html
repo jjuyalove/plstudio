@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261206g" />
+<link rel="stylesheet" href="reels.css?v=20261206h" />
 </head>
 <body>
 
@@ -149,6 +149,23 @@
       <path d="M52.5 67 Q56 64.5 59.5 67 Q56 70 52.5 67 Z" fill="#EF6C66"/>
     </symbol>
 
+    <!-- 플리 공방 브랜드 — 파랑 먼지 캐릭터가 헤드폰을 쓰고 음악을 듣는 모습 -->
+    <symbol id="char-brand" viewBox="0 0 120 120">
+      <path d="M26 62 C26 24, 90 24, 90 62" stroke="#2C3E55" stroke-width="6.4" stroke-linecap="round" fill="none"/>
+      <ellipse cx="25" cy="66" rx="8.4" ry="14.6" transform="rotate(-8 25 66)" fill="#2C3E55"/>
+      <ellipse cx="28" cy="66" rx="4" ry="10.4" transform="rotate(-8 28 66)" fill="#EAF2FF"/>
+      <ellipse cx="91" cy="66" rx="8.4" ry="14.6" transform="rotate(8 91 66)" fill="#2C3E55"/>
+      <ellipse cx="88" cy="66" rx="4" ry="10.4" transform="rotate(8 88 66)" fill="#EAF2FF"/>
+      <circle cx="58" cy="66" r="31" fill="url(#grad-pom-blue)" filter="url(#pom-fuzz)"/>
+      <path d="M44 64 Q48.5 70 53 64" stroke="#3F342F" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+      <path d="M64 64 Q68.5 70 73 64" stroke="#3F342F" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+      <path d="M52 75 Q58.5 81.5 65 75" stroke="#3F342F" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+      <path d="M100 30 V16 L114 13 V27" stroke="#2C3E55" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="97" cy="30" r="4" fill="#2C3E55"/>
+      <circle cx="111" cy="26" r="4" fill="#2C3E55"/>
+      <path d="M14 32 L16.4 38.2 L22.6 40.6 L16.4 43 L14 49.2 L11.6 43 L5.4 40.6 L11.6 38.2 Z" fill="#93C5FD"/>
+    </symbol>
+
     <!-- 오른쪽 메뉴용 깔끔한 픽토그램 (24칸, 같은 굵기 선) -->
     <symbol id="ico-photo" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -242,7 +259,7 @@
     <!-- 위: 브랜드 · 비율 · 새로 시작 -->
     <header class="reels-top">
       <div class="rt-brand">
-        <svg aria-hidden="true"><use href="#char-clapper"/></svg>
+        <svg aria-hidden="true"><use href="#char-brand"/></svg>
         <span class="rtb-text">
           <span class="rtb-kicker">Playlist maker</span>
           <b class="rtb-title">플리 공방</b>
@@ -277,7 +294,8 @@
         <span>· 플리 공방</span>
       </div>
       <div class="rc-title" id="capTitle">나의 플레이리스트</div>
-      <div class="rc-meta" id="capSub">노래를 골라 주세요</div>
+      <div class="rc-made"><b>@dgjjuya</b> made</div>
+      <div class="rc-tag">#세상에서_가장_쉬운_플레이리스트_제작_앱</div>
     </div>
 
     <!-- 오른쪽 세로 플로팅 메뉴 -->
@@ -620,6 +638,6 @@
 <script src="js/lyrics.js?v=20261206a"></script>
 <script src="js/audio.js?v=20261206a"></script>
 <script src="js/pl-render.js?v=20261206a"></script>
-<script src="js/reels-app.js?v=20261206g"></script>
+<script src="js/reels-app.js?v=20261206h"></script>
 </body>
 </html>
