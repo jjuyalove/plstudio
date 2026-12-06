@@ -100,13 +100,15 @@ h1, h2, h3, p { margin: 0; }
     linear-gradient(180deg, #FDF6E7 0%, #F1F5FA 55%, #E9EFF7 100%);
 }
 
-/* 가운데 편집화면 — 첫 화면과 미리보기가 똑같은 크기를 쓴다 */
+/* 가운데 편집화면 — 첫 화면과 미리보기가 똑같은 크기를 쓴다.
+   머리(브랜드)와 아래 단추 사이의 자리를 가로·세로 다 쓰고, 그 안에 영상이 비율대로 최대 크기로 앉는다.
+   (예전에는 높이를 40dvh로 막아 두어 세로 여백이 크게 남았다) */
 :root { --stage-h: clamp(190px, 40dvh, 360px); }
 .home-stage {
   position: relative;
   z-index: 1;
   flex: 1 1 auto;
-  min-height: var(--stage-h);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -143,16 +145,17 @@ body.stage-big .stage-host {
   height: 100% !important;
   background: #060B14;
 }
-body.stage-big .stage-wrap { width: 100%; height: 100%; }
+body.stage-big .stage-wrap { width: auto; height: auto; max-width: none; max-height: none; }
 body.stage-big .frame-box { border-radius: 0 !important; box-shadow: none !important; }
 body.stage-big .stage-ctl { background: rgba(255, 255, 255, 0.06); }
+/* 크게보기에서 숨긴 머리·단추·메뉴는 보이지도, 터치도 받지 않게 (보이지 않는 메뉴가 손가락을 가로채던 문제) */
 body.stage-big .home-top,
 body.stage-big .home-bottom,
 body.stage-big .preview-top,
 body.stage-big .preview-menu,
 body.stage-big .subbar,
 body.stage-big .view-head,
-body.stage-big .view-foot { visibility: hidden; }
+body.stage-big .view-foot { visibility: hidden !important; pointer-events: none !important; }
 /* 고른 첫 사진을 첫 화면 배경으로 은은하게 (프레임공방처럼) */
 .home-bg {
   position: absolute;
@@ -244,9 +247,9 @@ body.stage-big .view-foot { visibility: hidden; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 7px 3px 8px;
-  min-height: 0;
+  gap: 3px;
+  padding: 9px 3px 10px;
+  min-height: 96px;
   background: #FFFDF7;
   border: 2px solid #FBC246;
   border-radius: 16px;
@@ -256,13 +259,13 @@ body.stage-big .view-foot { visibility: hidden; }
 }
 .home-card:active { transform: scale(0.96); }
 .home-card.is-filled { border-color: #F59E0B; background: #FFFBEB; }
-.home-card .card-char { width: 32px; height: 32px; }
-.home-card .card-title { font-size: 11px; font-weight: 900; color: #1F2937; letter-spacing: -0.04em; white-space: nowrap; }
+.home-card .card-char { width: 38px; height: 38px; }
+.home-card .card-title { font-size: 12px; font-weight: 900; color: #1F2937; letter-spacing: -0.04em; white-space: nowrap; }
 .home-card .card-badge {
   max-width: 100%;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 800;
   background: #EFF6FF;
   color: #2563EB;
@@ -677,13 +680,12 @@ body.stage-big .view-foot { visibility: hidden; }
 
 .preview-stage {
   position: relative;
-  flex: 0 0 auto;
-  height: var(--stage-h);
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 130px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 14px;
+  padding: 0 12px;
   touch-action: none;
 }
 .frame-box {
@@ -792,7 +794,7 @@ body.stage-big .view-foot { visibility: hidden; }
   min-height: 0;
   margin-top: auto;
   overflow-y: auto;
-  max-height: calc(100dvh - var(--stage-h) - 56px);
+  max-height: 64%;
   background: #FFFFFF;
   border-top: 2px solid #FDE68A;
   border-radius: 22px 22px 0 0;
@@ -1117,11 +1119,11 @@ body.stage-big .view-foot { visibility: hidden; }
 .imported-card h3 { font-size: 21px; font-weight: 900; color: #1F2937; }
 .imported-card .imp-file { font-size: 13px; font-weight: 800; color: #B45309; word-break: break-all; }
 
-/* 토스트 */
+/* 토스트 — 머리(뒤로·팬줌·글자[+]) 단추를 가리지 않게 그 아래에서 뜨고, 터치는 받지 않는다 */
 #toast-wrap {
   position: fixed;
   left: 50%;
-  top: 18px;
+  top: calc(env(safe-area-inset-top, 0px) + 92px);
   transform: translateX(-50%);
   z-index: 200;
   display: flex;
@@ -1139,19 +1141,21 @@ body.stage-big .view-foot { visibility: hidden; }
   font-weight: 800;
   padding: 10px 18px;
   border-radius: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.3);
   text-align: center;
   word-break: keep-all;
+  pointer-events: none;
 }
 .toast.err { background: #B91C1C; }
 
 /* 아주 작은 폰 */
 @media (max-width: 360px) {
   .brand-title { font-size: 24px; }
-  .home-card .card-char { width: 28px; height: 28px; }
-  .home-card .card-title { font-size: 10px; }
+  .home-card { min-height: 88px; padding: 7px 2px 8px; }
+  .home-card .card-char { width: 32px; height: 32px; }
+  .home-card .card-title { font-size: 11px; }
   .btn-preview { font-size: 18px; padding: 11px; }
-  .home-card { padding: 6px 2px 7px; }
   :root { --stage-h: clamp(170px, 36dvh, 300px); }
 }
 
@@ -1297,3 +1301,28 @@ body.stage-big .view-foot { visibility: hidden; }
 /* 글자 수정 팝업 버튼 */
 .text-edit-btns { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
 .text-edit-btns .btn-ghost, .text-edit-btns .btn-confirm { padding: 11px 6px; font-size: 15px; }
+
+/* ============================================================
+   5차 수정 — 글자 두 번 톡 → 그 자리에서 고치기 (인라인 입력)
+   ============================================================ */
+.inline-text {
+  position: absolute;
+  z-index: 9;
+  left: 8%;
+  top: 8%;
+  width: 84%;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 2.5px solid #FBC246;
+  background: rgba(10, 16, 28, 0.9);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.2;
+  outline: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  caret-color: #FBC246;
+}
+.inline-text::selection { background: rgba(251, 194, 70, 0.55); }

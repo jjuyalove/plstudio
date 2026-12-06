@@ -46,6 +46,7 @@
   let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
   let playIdx = 0;        // 지금 재생 중인 곡 번호 (플레이리스트)
+  let trackStartAt = 0;   // 곡을 튼 시각 — 곡 끝과 시간추적이 겹처 두 번 넘어가는 것을 막는다
   let selDrag = null;     // 모서리 점으로 글자 크기를 바꾸는 중
   let selAtDown = null;   // 누른 순간 이미 선택돼 있던 글자 (한 번 더 톡 → 글자 고치기)
   let editingExtraId = null;
@@ -122,10 +123,15 @@
       fitStage();
       draw();
       startLoop();
+      setInterval(clockTick, 250);
       checkTrackFiles();
       warmFirstTrackSoon();
 
       window.addEventListener('resize', () => { fitStage(); draw(); });
+      /* 크게보기에서 검은 여백을 눌러 닫힐 때, 그 손가락이 아래 단추로 이어지지 않게 */
+      document.addEventListener('click', (e) => {
+        if (performance.now() < swallowClickUntil) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
       window.addEventListener('orientationchange', () => setTimeout(() => { fitStage(); draw(); }, 260));
       if (window.ResizeObserver) {
         const ro = new ResizeObserver(() => { fitStage(); draw(); });
@@ -187,6 +193,7 @@
   function isStageView(name) { return !!STAGE_HOSTS[name || current]; }
 
   function showView(name, push) {
+    if (inlineEdit) commitInlineEdit(true);
     $$('.view').forEach((v) => v.classList.remove('is-open'));
     const v = $('#view-' + name);
     if (v) v.classList.add('is-open');
@@ -292,16 +299,23 @@
       b.setAttribute('aria-pressed', big ? 'true' : 'false');
       b.setAttribute('aria-label', big ? '작게 보기' : '크게 보기');
     }
-    if (big) document.addEventListener('pointerdown', bigOutside, true);
-    else document.removeEventListener('pointerdown', bigOutside, true);
+    if (big) {
+      if (inlineEdit) commitInlineEdit(true);
+      document.addEventListener('pointerdown', bigOutside, true);
+    } else {
+      document.removeEventListener('pointerdown', bigOutside, true);
+    }
     requestAnimationFrame(() => { fitStage(); draw(); });
   }
 
-  /* 크게 보기에서 영상 밖(검은 여백)을 누르면 작게 돌아온다 */
+  /* 크게 보기에서 영상 밖(검은 여백)을 누르면 작게 돌아온다.
+     화면이 바로 바뀌므로 그 손가락이 아래 단추를 누른 것처럼 이어지지 않게 한 번 삼킨다. */
+  let swallowClickUntil = 0;
   function bigOutside(e) {
     if (!big) return;
     const wrap = $('#stageWrap');
     if (wrap && wrap.contains(e.target)) return;
+    swallowClickUntil = performance.now() + 450;
     setBig(false);
   }
 
@@ -652,10 +666,15 @@
   function trackIndexAt(t) {
     if (!st.tracks.length) return -1;
     const starts = S.tl.starts || [];
-    for (let i = st.tracks.length - 1; i >= 0; i--) {
-      if (t >= (starts[i] || 0) - 0.001) return i;
+    let idx = 0;
+    for (let i = 1; i < st.tracks.length; i++) {
+      const s = starts[i] || 0;
+      /* 곡 길이를 아직 몰라 시작점이 모두 0일 때는 첫 곡으로 — 마지막 곡부터 틀어지지 않게 */
+      if (s <= 0.01) continue;
+      if (t >= s - 0.001) idx = i;
+      else break;
     }
-    return 0;
+    return idx;
   }
 
   /** 플레이리스트에 한 곡 담기 (이미 있으면 그대로) */
@@ -899,7 +918,7 @@
     if (!st.tracks.length) return;
     S.recalc();
     const total = S.tl.total || 0;
-    const t = S.clamp(from == null ? 0 : from, 0, total);
+    const t = S.clamp(from == null ? 0 : from, 0, total || 0);
     let i = trackIndexAt(t);
     if (i < 0) i = 0;
     const tr = st.tracks[i];
@@ -908,14 +927,14 @@
     st.activeId = tr.id;
     const local = Math.max(0, t - ((S.tl.starts && S.tl.starts[i]) || 0));
     try { S.engine.resume(); } catch (e) { /* ignore */ }
-    if (tr.url) S.engine.load(tr.url);
     if (muted) S.engine.setMuted(true);
     st.time = t;
     visualTime = t;
-    try {
-      S.engine.play(local);
-      playing = true;
-    } catch (e) { console.warn('[plshop] play', e); }
+    dragFreezeT = null;
+    playing = true;
+    /* 곡을 갈아 끼운다 — 소리(local)는 그 곡 안에서의 위치 */
+    try { S.engine.startAt(tr.url, local); } catch (e) { console.warn('[plshop] play', e); playing = false; }
+    trackStartAt = performance.now();
     if (isStageView()) startLoop();
     /* 미리보기 제목도 지금 듣는 곡 이름을 따라간다 */
     const pt = $('#previewTitle');
@@ -927,41 +946,70 @@
     updateSaveUI();
     updateTimer();
 
-    /* 곡 길이는 곧 이어받아 영상 길이를 다시 계산 */
-    if (tr.url) {
-      S.engine.load(tr.url).then((dur) => {
-        if (!dur) return;
-        if (Math.abs((tr.duration || 0) - dur) > 0.05) {
-          tr.duration = dur;
-          S.recalc();
-          updateSaveUI();
-          updateTimer();
-          syncMusic();
-        }
-      }).catch(() => {});
-    }
+    /* 다음 곡을 미리 받아 두고, 곡 길이를 확인해 영상 길이를 다시 계산 */
+    const next = st.tracks[i + 1];
+    if (next && next.url) S.engine.prefetch(next.url);
+    ensureDuration(tr);
   }
 
-  function onTrackEnded() {
+  /** 곡 길이를 확실히 알아 둔다 (모르면 전체 길이가 0이 되어 다음 곡에서 멈춘다) */
+  function ensureDuration(tr) {
+    if (!tr || !tr.url) return Promise.resolve(0);
+    if (tr.duration && isFinite(tr.duration) && tr.duration > 0) return Promise.resolve(tr.duration);
+    if (tr._durTrying) return tr._durTrying;
+    tr._durTrying = S.engine.load(tr.url).then((d) => {
+      tr._durTrying = null;
+      if (!d) return 0;
+      if (Math.abs((tr.duration || 0) - d) > 0.02) {
+        tr.duration = d;
+        S.recalc();
+        updateSaveUI();
+        updateTimer();
+        syncMusic();
+        syncHome();
+      }
+      return d;
+    }).catch(() => { tr._durTrying = null; return 0; });
+    return tr._durTrying;
+  }
+
+  /** 다음 곡으로 — 곡이 끝났을 때 한 번만 넘어가게 잠금 */
+  function goNextTrack() {
+    if (performance.now() - trackStartAt < 320) return;
+    if (!playing) return;
     if (playIdx + 1 < st.tracks.length) {
       startPlayback((S.tl.starts && S.tl.starts[playIdx + 1]) || 0);
       return;
     }
+    finishPlayback();
+  }
+
+  function finishPlayback() {
     playing = false;
+    try { S.engine.stop(); } catch (e) { /* ignore */ }
     st.time = S.tl.total || 0;
     visualTime = st.time;
+    dragFreezeT = null;
     syncPlayBtn();
     syncMusic();
     syncHome();
     updateTimer();
   }
 
+  function onTrackEnded() {
+    /* <audio>가 곡 끝에 닿았을 때 — 시간을 따라가는 쪽과 겹쳐 두 번 넘어가지 않게 잠금으로 막다 */
+    if (!playing) return;
+    goNextTrack();
+  }
+
   function stopAudio() {
     try { S.engine.stop(); } catch (e) { /* ignore */ }
     playing = false;
     playIdx = 0;
+    trackStartAt = 0;
     st.time = 0;
     visualTime = 0;
+    dragFreezeT = null;
     syncPlayBtn();
   }
 
@@ -987,7 +1035,9 @@
     e.target.value = '';
     if (!files.length) return;
     toast('음악을 불러오는 중…');
+    const wasPlaying = playing;
     let added = 0;
+    let firstTr = null;
     for (const file of files) {
       if (!/^audio\//.test(file.type) && !/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name)) continue;
       try { await S.engine.resume(); } catch (err) { /* ignore */ }
@@ -1000,17 +1050,19 @@
         applyTrackToLook(tr, first);
         syncMusic(); syncHome();
         draw();
-        const dur = await S.engine.load(url);
-        if (dur) { tr.duration = dur; S.recalc(); updateSaveUI(); updateTimer(); }
+        /* 곡 길이는 듣는 중인 소리를 건드리지 않고 따로 알아본다 */
+        ensureDuration(tr);
+        if (!firstTr) firstTr = tr;
         added++;
-        if (added === 1) playTrack(tr);
       } catch (err) {
         console.warn('[plshop] import audio', err);
         toast('이 음악 파일은 열 수 없어요', 'err');
       }
     }
     syncMusic();
-    if (added) toast(`${added === 1 ? customTrack.name : added + '곡'} 플레이리스트에 담았어요`);
+    /* 듣고 있던 곡이 없을 때만 새로 담은 첫 곡을 튼다 — 듣던 중이면 그 곡을 계속 */
+    if (added && !wasPlaying && firstTr) playTrack(firstTr);
+    if (added) toast(`${added === 1 ? firstTr.name : added + '곡'} 플레이리스트에 담았어요`);
   }
 
   /* ============================================================
@@ -1371,7 +1423,7 @@
     updateSelHandles();
     draw();
     savePrefs();
-    toast(panZoom ? '사진을 손가락으로 움직이고 키울 수 있어요' : '팬줌을 껐어요 — 사진이 가만히 있어요');
+    toast(panZoom ? '사진을 손가락으로 움직일 수 있어요' : '팬줌을 껐어요 — 사진이 가만히 있어요');
   }
 
   /* 글꼴을 바꿀 때 글자가 튀지 않게 — 쓸 글자를 먼저 받아 두고 그린다 */
@@ -1444,24 +1496,32 @@
 
   /** 재생 중 시간 따라가기 — 곡이 끝나면 다음 곡으로 넘어간다 */
   function advancePlayback() {
-    const total = S.tl.total || 0;
     const tr = st.tracks[playIdx];
     if (!tr) { playing = false; return; }
     const starts = S.tl.starts || [];
     const local = Math.max(0, S.engine.currentTime() || 0);
     const dur = tr.duration || 0;
     st.time = (starts[playIdx] || 0) + (dur ? Math.min(local, dur) : local);
-    if (dur > 0 && local >= dur - 0.06 && playIdx + 1 < st.tracks.length) {
-      startPlayback(starts[playIdx + 1] || 0);
+    /* 곡 길이를 모르면(0) 끝을 판단하지 않는다 — 전체 길이 기준으로 멈춰 버리지 않게 */
+    if (dur > 0 && local >= dur - 0.08) {
+      if (playIdx + 1 < st.tracks.length) { goNextTrack(); return; }
+      finishPlayback();
       return;
     }
-    if (st.time >= total - 0.03) { st.time = total; pauseAudio(); return; }
     visualTime = st.time;
   }
 
   function stopLoop() {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
+  }
+
+  /* 무대(첫화면·미리보기)가 아닌 화면에서도 시간표시가 맞게 — 화면을 안 그리는 동안의 시간계산 */
+  function clockTick() {
+    if (!playing || rafId) return;
+    advancePlayback();
+    updateTimer();
+    syncPlayBtn();
   }
 
   async function togglePlay() {
@@ -1491,17 +1551,8 @@
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
   }
 
-  /* 무대 높이 기준 — 첫 화면과 미리보기의 영상 크기를 똑같이 맞춘다 */
-  function stageLimitH() {
-    try {
-      const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stage-h'));
-      if (v > 80) return v;
-    } catch (e) { /* ignore */ }
-    return Math.max(200, Math.round(window.innerHeight * 0.4));
-  }
-
   /* 편집화면 크기 — 첫 화면과 미리보기가 똑같은 계산을 쓴다.
-     영상은 조작줄(28px)을 뺀 자리에 비율 그대로 꽉 맞춘다. */
+     무대가 가진 자리(머리와 단추 사이)를 가로·세로 모두 채우고, 그 안에 영상이 비율 그대로 최대 크기로 앉는다. */
   function fitStage() {
     const wrap = $('#stageWrap');
     const box = $('#frameBox');
@@ -1515,11 +1566,13 @@
 
     let availW, availH;
     if (big) {
-      availW = Math.max(160, window.innerWidth);
-      availH = Math.max(120, window.innerHeight - 36);
+      availW = Math.max(160, window.innerWidth - 8);
+      availH = Math.max(120, window.innerHeight - ctlH - 14);
     } else {
-      availW = Math.max(80, host.clientWidth);
-      availH = Math.max(60, stageLimitH() - ctlH);
+      const rect = host.getBoundingClientRect();
+      availW = Math.max(80, host.clientWidth || rect.width);
+      const hostH = host.clientHeight || rect.height;
+      availH = Math.max(60, hostH - ctlH);
     }
 
     let w = availW;
@@ -1555,7 +1608,7 @@
     const box = $('#selBox');
     if (!box) return;
     const frame = R().selFrame;
-    const show = !!frame && !panZoom && isStageView(current) && !!selId && R().showSel;
+    const show = !!frame && !panZoom && !inlineEdit && isStageView(current) && !!selId && R().showSel;
     if (!show) {
       if (!box.hidden) box.hidden = true;
       handleKey = '';
@@ -1730,7 +1783,8 @@
     $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', b.dataset.anim === (st.anim || 'fade')));
   }
 
-  /* ---------- 미리보기 손짓: 끌어서 옮기기 · 두 손가락으로 크기 · 톡 누르면 크게/작게 ---------- */
+  /* ---------- 미리보기 손짓: 한 손가락으로 끌어 옮기기 · 톡 누르면 선택 · 크게보기 · 두 번 톡 → 그 자리에서 글자 고치기
+     (두 손가락으로 크기를 바꾸던 핀치 기능은 뺐다 — 글자 크기는 모서리 점으로만 바꾼다) ---------- */
   function bindGestures() {
     const box = $('#frameBox');
     const layer = $('#gestureLayer');
@@ -1762,23 +1816,20 @@
       return best;
     };
 
-    const mid = () => {
-      const arr = Array.from(pts.values());
-      const s = arr.reduce((a, p) => ({ x: a.x + p.x, y: a.y + p.y }), { x: 0, y: 0 });
-      return { x: s.x / arr.length, y: s.y / arr.length };
-    };
-    const spread = () => {
-      const arr = Array.from(pts.values());
-      if (arr.length < 2) return 0;
-      return Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
-    };
-
     layer.addEventListener('pointerdown', (e) => {
       if (!isStageView()) return;
+      if (inlineEdit) return;   /* 글자를 고치는 중에는 화면 손짓을 잠시 멈춘다 */
       e.preventDefault();
       try { layer.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
+
+      if (pts.size > 1) {
+        /* 두 손가락 제스처는 쓰지 않는다 (핀치 제거) — 손을 다 떼기 전까지 아무것도 하지 않는다 */
+        tap = null;
+        drag = null;
+        return;
+      }
 
       if (pts.size === 1) {
         const id = panZoom ? null : hit(p);
@@ -1788,7 +1839,7 @@
           const ph = currentPhotoView();
           drag = ph ? {
             mode: 'photo', view: ph.view, start: p,
-            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: 0
+            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }
           } : null;
           return;
         }
@@ -1800,27 +1851,14 @@
         if (drag) dragFreezeT = nowT();
         return;
       }
-
-      if (pts.size === 2) {
-        tap = null;
-        if (panZoom) {
-          const ph = currentPhotoView();
-          drag = ph ? {
-            mode: 'photo', view: ph.view, start: mid(),
-            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }, startDist: spread()
-          } : null;
-        } else {
-          const el = elFor(selId);
-          drag = el ? { mode: 'pinch', id: selId, startDist: spread(), startScale: el.scale || 1, startMid: mid(), startPos: { x: el.x, y: el.y } } : null;
-          if (drag) dragFreezeT = nowT();
-        }
-      }
     });
 
     layer.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return;
+      if (inlineEdit) return;
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
+      if (pts.size > 1) return;
       if (tap) {
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap.moved = true;
         if (tap.moved) e.preventDefault();
@@ -1835,29 +1873,11 @@
         el.y = S.clamp(drag.startPos.y + (p.y - drag.start.y) / H, 0.04, 0.96);
         draw();
         savePrefsSoon();
-      } else if (drag.mode === 'pinch' && drag.id) {
-        const el = elFor(drag.id);
-        if (!el) return;
-        const d = spread();
-        if (drag.startDist > 6 && d > 6) el.scale = S.clamp(drag.startScale * (d / drag.startDist), 0.25, 4);
-        const m = mid();
-        el.x = S.clamp(drag.startPos.x + (m.x - drag.startMid.x) / W, 0.04, 0.96);
-        el.y = S.clamp(drag.startPos.y + (m.y - drag.startMid.y) / H, 0.04, 0.96);
-        draw();
-        savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
         /* 사진만 움직인다 — x·y는 화면 폭에 대한 비율(1:1로 따라온다) */
-        const cur = pts.size > 1 ? mid() : p;
         const lim = panLimit(drag.view.s || 1);
-        drag.view.x = S.clamp((drag.startView.x || 0) + (cur.x - drag.start.x) / W, -lim, lim);
-        drag.view.y = S.clamp((drag.startView.y || 0) + (cur.y - drag.start.y) / H, -lim, lim);
-        const d = spread();
-        if (drag.startDist > 6 && d > 6) {
-          drag.view.s = S.clamp((drag.startView.s || 1) * (d / drag.startDist), 1, 4);
-          const lim2 = panLimit(drag.view.s);
-          drag.view.x = S.clamp(drag.view.x, -lim2, lim2);
-          drag.view.y = S.clamp(drag.view.y, -lim2, lim2);
-        }
+        drag.view.x = S.clamp((drag.startView.x || 0) + (p.x - drag.start.x) / W, -lim, lim);
+        drag.view.y = S.clamp((drag.startView.y || 0) + (p.y - drag.start.y) / H, -lim, lim);
         draw();
       }
     });
@@ -1868,26 +1888,132 @@
       const noHit = tap && !tap.hitId;
       const tapId = tap ? tap.hitId : null;
       const alreadySelected = !!tapId && selAtDown === tapId;
+      const wasSelectedAtDown = !!selAtDown;
       pts.delete(e.pointerId);
       if (pts.size === 0) {
         drag = null;
         dragFreezeT = null;
         if (tapped) {
-          /* 이미 선택된 글자를 한 번 더 톡 누르면 글자 고치기 팝업 */
-          if (tapId && tapId.indexOf('x-') === 0 && alreadySelected) openTextEdit(tapId);
-          else if (noHit && !panZoom) setBig(!big);
+          if (tapId && alreadySelected) {
+            /* 글자를 두 번 톡 → 그 자리에서 바로 고친다 */
+            openInlineEdit(tapId);
+          } else if (noHit && !panZoom && !wasSelectedAtDown) {
+            /* 선택된 글자가 없을 때만 크게보기로 — 글자를 풀려고 누른 것은 넘기지 않는다 */
+            setBig(!big);
+          }
         }
         tap = null;
         savePrefsSoon();
         draw();
-      } else if (pts.size === 1 && drag && drag.mode === 'pinch') {
-        const el = elFor(drag.id);
-        const p = Array.from(pts.values())[0];
-        drag = el ? { mode: 'move', id: drag.id, start: p, startPos: { x: el.x, y: el.y } } : null;
       }
     };
     layer.addEventListener('pointerup', end);
     layer.addEventListener('pointercancel', end);
+
+    /* 글자 고치는 칸 — 엔터·칸 밖을 누르면 저장, Esc면 취소 */
+    const inp = $('#inlineText');
+    if (inp) {
+      inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); commitInlineEdit(true); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); commitInlineEdit(false); }
+      });
+      inp.addEventListener('blur', () => { if (inlineEdit) commitInlineEdit(true); });
+      inp.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    }
+  }
+
+  /* ---------- 글자 두 번 톡 → 그 자리에서 고치기 (인라인 입력) ---------- */
+  let inlineEdit = null;   /* { id, kind, index, orig } */
+
+  function cueIndexAt(t) {
+    const cues = st.cues || [];
+    for (let i = 0; i < cues.length; i++) {
+      if (t >= cues[i].start - 0.001 && t <= cues[i].end + 0.001) return i;
+    }
+    return -1;
+  }
+
+  function openInlineEdit(id) {
+    if (!id) return;
+    const fb = $('#frameBox');
+    const inp = $('#inlineText');
+    const rect = R().rects && R().rects[id];
+    if (!fb || !inp || !rect) return;
+    if (current !== 'preview' && current !== 'home') return;
+
+    let value = '';
+    let kind = 'els';
+    let cueIndex = -1;
+    if (id.indexOf('x-') === 0) {
+      const ex = st.extras.find((x) => 'x-' + x.id === id);
+      if (!ex) return;
+      kind = 'extra';
+      value = ex.text || '';
+    } else if (id === 'lyrics') {
+      cueIndex = cueIndexAt(nowT());
+      if (cueIndex < 0) { toast('지금 이어지는 가사 줄이 없어요', 'err'); return; }
+      kind = 'cue';
+      value = st.cues[cueIndex].ko || st.cues[cueIndex].en || '';
+    } else if (id === 'eq') {
+      return;
+    } else {
+      const el = st.els[id];
+      if (!el) return;
+      kind = 'els';
+      value = el.text || '';
+    }
+
+    const { W, H } = R().size();
+    const fw = Math.max(1, fb.clientWidth);
+    const fh = Math.max(1, fb.clientHeight);
+    const x0 = (rect.x0 / W) * fw;
+    const x1 = (rect.x1 / W) * fw;
+    const y0 = (rect.y0 / H) * fh;
+    const y1 = (rect.y1 / H) * fh;
+    const wPx = Math.min(fw - 8, Math.max(110, (x1 - x0) + 12));
+    const hPx = Math.min(fh - 8, Math.max(34, y1 - y0));
+    inp.hidden = false;
+    inp.value = value;
+    inp.style.width = Math.round(wPx) + 'px';
+    inp.style.height = Math.round(hPx) + 'px';
+    inp.style.left = Math.round(Math.max(4, Math.min(fw - wPx - 4, (x0 + x1) / 2 - wPx / 2))) + 'px';
+    inp.style.top = Math.round(Math.max(4, Math.min(fh - hPx - 4, y0))) + 'px';
+    inp.style.fontSize = Math.round(Math.max(14, Math.min(30, hPx * 0.42))) + 'px';
+    inlineEdit = { id, kind, index: cueIndex, orig: value };
+    R().showSel = false;
+    R().editingId = id;
+    setSel(null);
+    draw();
+    setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) { /* ignore */ } }, 40);
+  }
+
+  function commitInlineEdit(apply) {
+    const cur = inlineEdit;
+    inlineEdit = null;
+    const inp = $('#inlineText');
+    const raw = inp ? String(inp.value || '') : '';
+    if (inp) { inp.hidden = true; try { inp.blur(); } catch (e) { /* ignore */ } }
+    R().editingId = null;
+    if (!cur) { draw(); return; }
+    const v = apply ? raw.trim() : cur.orig;
+    if (cur.kind === 'els' && st.els[cur.id]) {
+      st.els[cur.id].text = v;
+      titleAuto = false;
+      syncTextFields();
+    } else if (cur.kind === 'extra') {
+      const ex = st.extras.find((x) => 'x-' + x.id === cur.id);
+      if (ex) ex.text = v || '글자를 입력하세요';
+    } else if (cur.kind === 'cue' && st.cues[cur.index]) {
+      const c = st.cues[cur.index];
+      if (c.en && !c.ko) c.en = v || c.en;
+      else c.ko = v;
+      syncLyrics();
+      syncHome();
+    }
+    if (apply && v !== cur.orig) toast('글자를 고쳤어요');
+    draw();
+    savePrefsSoon();
+    preloadFontsSoon();
   }
 
   function elFor(id) {
@@ -1920,14 +2046,27 @@
      ============================================================ */
   function bindSave() {
     $('#btnSave').addEventListener('click', startSave);
-    $('#btnCancelSave').addEventListener('click', () => {
-      if (exporting) exporting.cancelled = true;
-      stopAudio();
-      showView('preview', false);
-      setProgress(null);
-    });
+    $('#btnCancelSave').addEventListener('click', cancelSave);
     $('#btnGoHome').addEventListener('click', () => { revokeBlob(); goHome(); });
     $('#btnShare').addEventListener('click', shareVideo);
+  }
+
+  /* 저장 취소 — 상태를 바로 비운다. (비우지 않아 다시 저장이 무반응이던 버그)
+     돌고 있던 저장 작업은 cancelled 표시로 곧바로 멈춘다. */
+  function cancelSave() {
+    const job = exporting;
+    exporting = null;
+    if (job) {
+      job.cancelled = true;
+      if (job.timer) { try { clearInterval(job.timer); } catch (e) { /* ignore */ } }
+      if (job.rec && job.rec.state && job.rec.state !== 'inactive') {
+        try { job.rec.stop(); } catch (e) { /* ignore */ }
+      }
+    }
+    stopAudio();
+    setProgress(null);
+    showView('preview', false);
+    updateSaveUI();
   }
 
   function updateSaveUI() {
@@ -1954,12 +2093,14 @@
     if (S.tl.total < 1) { toast('노래가 너무 짧아요', 'err'); return; }
     pauseAudio();
     st.time = 0;
-    exporting = { cancelled: false };
+    const job = { cancelled: false, rec: null, timer: null };
+    exporting = job;
     showView('saving', false);
     setProgress({ pct: 1, note: '시작하는 중…' });
-    exportVideo()
+    exportVideo(job)
       .then((out) => {
-        if (!exporting || exporting.cancelled) return;
+        if (exporting !== job) return;   // 취소됐거나 다른 저장이 시작됨
+        if (job.cancelled) return;
         exporting = null;
         if (!out || !out.blob) {
           showView('preview', false);
@@ -1971,6 +2112,7 @@
         showComplete(out);
       })
       .catch((e) => {
+        if (exporting !== job) return;
         console.error('[plshop] export', e);
         exporting = null;
         showView('preview', false);
@@ -2015,9 +2157,9 @@
     toast('영상을 내려받았어요');
   }
 
-  async function exportVideo() {
+  async function exportVideo(job) {
     if (!hasFastCodecs()) {
-      return await startRecExport();
+      return await startRecExport(job);
     }
     try {
       const blob = await runFastExport();
@@ -2025,8 +2167,9 @@
       return { blob, filename: exportFileName() };
     } catch (e) {
       console.warn('[plshop] fast export failed', e);
+      if (!exporting || (job && job.cancelled)) return null;
       toast('빠른 저장이 안 돼서 녹화로 저장해요', 'err');
-      return await startRecExport();
+      return await startRecExport(job);
     }
   }
 
@@ -2380,12 +2523,13 @@
     return { mime: '', ext: 'webm' };
   }
 
-  function startRecExport() {
+  function startRecExport(job) {
     return new Promise(async (resolve) => {
       const chosen = pickMime();
       if (!chosen) { resolve(null); return; }
       const cv = R().getCanvas();
       try { await S.engine.resume(); } catch (e) { /* ignore */ }
+      if (job && job.cancelled) { resolve(null); return; }
       R().showSel = false;
       R().setFullRes(true);
       R().draw(0);
@@ -2412,8 +2556,12 @@
         R().setFullRes(false);
         R().showSel = !panZoom;
         fitStage(); draw();
-        const cancelled = !exporting || exporting.cancelled;
-        exporting = null;
+        const cancelled = !job || job.cancelled || exporting !== job;
+        if (job) {
+          if (job.timer) { try { clearInterval(job.timer); } catch (e) { /* ignore */ } job.timer = null; }
+          job.rec = null;
+        }
+        if (exporting === job) exporting = null;
         if (cancelled) { resolve(null); return; }
         const blob = new Blob(chunks, { type: chosen.mime || 'video/webm' });
         resolve(blob.size > 800 ? { blob, filename: exportFileName().replace(/\.mp4$/, '.' + chosen.ext) } : null);
@@ -2428,6 +2576,7 @@
         setProgress({ pct: (t / total) * 98, note: '영상 녹화하는 중… 이 화면을 닫지 마세요' });
         if (t >= total) clearInterval(timer);
       }, 250);
+      if (job) { job.rec = rec; job.timer = timer; }
       rec.start(1000);
     });
   }

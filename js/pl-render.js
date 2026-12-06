@@ -26,6 +26,7 @@
 
   R.selId = null;       // 선택된 글자/이퀄 id (미리보기에서만)
   R.showSel = false;
+  R.editingId = null;   // 그 자리에서 글자를 고치는 중인 요소 (캔버스에는 그리지 않는다)
 
   function curScale() { return fullRes ? 1 : displayScale; }
 
@@ -765,15 +766,16 @@
         rects.eq = { x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h, y1: r.cy + r.h };
       }
 
-      const lr = drawLyrics(t);
+      const lr = (R.editingId === 'lyrics') ? null : drawLyrics(t);
       if (lr) rects.lyrics = lr;
 
-      const tr = drawTextBox(st.els.title, titleSize(), { maxW: 0.9 });
+      const tr = (R.editingId === 'title') ? null : drawTextBox(st.els.title, titleSize(), { maxW: 0.9 });
       if (tr) rects.title = tr;
-      const sr = drawTextBox(st.els.sub, subSize(), { maxW: 0.84 });
+      const sr = (R.editingId === 'sub') ? null : drawTextBox(st.els.sub, subSize(), { maxW: 0.84 });
       if (sr) rects.sub = sr;
 
       (st.extras || []).forEach((ex) => {
+        if (R.editingId === 'x-' + ex.id) return;
         const r = drawTextBox(ex, extraSize(), { maxW: 0.86 });
         if (r) rects['x-' + ex.id] = r;
       });

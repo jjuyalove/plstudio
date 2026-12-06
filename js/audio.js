@@ -106,12 +106,14 @@
   };
 
   /* ---------- 듣기용 재생: <audio>로 바로 흘려보낸다 (디코딩 기다림 없음) ---------- */
-  AudioEngine.prototype.load = function (url) {
+  /* 듣는 중인 <audio>는 하나뿐이다. 곡을 바꾸면 그 <audio>의 src를 갈아 끼운다. */
+  AudioEngine.prototype.ensureEl = function () {
     const ctx = this.ensure();
     if (!this._el) {
       const a = new Audio();
       a.preload = 'auto';
       a.playsInline = true;
+      a.setAttribute('playsinline', '');
       a.crossOrigin = 'anonymous';
       this._el = a;
       try {
@@ -123,25 +125,119 @@
         if (typeof this.onEnded === 'function') this.onEnded();
       });
     }
-    const a = this._el;
-    if (this._url !== url) {
-      this._url = url;
-      a.src = url;
-      try { a.load(); } catch (e) { /* ignore */ }
-    }
+    return this._el;
+  };
+
+  /** 곡 길이만 알아본다 — 듣는 중인 소리(audio)는 절대 건드리지 않는다.
+      (곡을 여러 개 담을 때 load()가 재생 중인 곡의 src를 바꿔 버려 소리가 끊기던 문제) */
+  AudioEngine.prototype.peekDuration = function (url) {
     return new Promise((resolve) => {
+      if (!url) { resolve(0); return; }
       let done = false;
+      let a = null;
       const fin = () => {
         if (done) return;
         done = true;
-        resolve(isFinite(a.duration) && a.duration > 0 ? a.duration : 0);
+        const d = (a && isFinite(a.duration) && a.duration > 0.05) ? a.duration : 0;
+        try { if (a) { a.removeAttribute('src'); a.load(); } } catch (e) { /* ignore */ }
+        a = null;
+        resolve(d);
       };
-      if (a.readyState >= 1 && isFinite(a.duration) && a.duration > 0) { fin(); return; }
-      a.addEventListener('loadedmetadata', fin, { once: true });
-      a.addEventListener('durationchange', fin, { once: true });
-      a.addEventListener('error', fin, { once: true });
-      setTimeout(fin, 4000);
+      try {
+        a = new Audio();
+        a.preload = 'metadata';
+        a.muted = true;
+        a.setAttribute('playsinline', '');
+        a.addEventListener('loadedmetadata', fin, { once: true });
+        a.addEventListener('durationchange', fin, { once: true });
+        a.addEventListener('error', fin, { once: true });
+        a.src = url;
+        try { a.load(); } catch (e) { /* ignore */ }
+        if (a.readyState >= 1) fin();
+      } catch (e) { fin(); return; }
+      setTimeout(fin, 5000);
     });
+  };
+
+  /** 곡 길이 알아보기 (한 번 알아낸 길이는 기억한다) */
+  AudioEngine.prototype.load = function (url) {
+    if (!url) return Promise.resolve(0);
+    if (!this._durCache) this._durCache = new Map();
+    if (this._durCache.has(url)) return Promise.resolve(this._durCache.get(url));
+    return this.peekDuration(url).then((d) => {
+      if (d) this._durCache.set(url, d);
+      return d;
+    });
+  };
+
+  /** 그 곡을 offset(곡 안 위치)부터 튼다. 메타데이터가 준비된 뒤에 위치를 옮겨야 씹히지 않는다. */
+  AudioEngine.prototype.startAt = function (url, offset) {
+    this.ensure();
+    const a = this.ensureEl();
+    const token = (this._playToken = (this._playToken || 0) + 1);
+    const want = Math.max(0, offset || 0);
+    const seek = () => {
+      if (token !== this._playToken) return;
+      try {
+        if (want > 0.04) {
+          if (Math.abs((a.currentTime || 0) - want) > 0.12) a.currentTime = want;
+        } else if ((a.currentTime || 0) > 0.04) {
+          a.currentTime = 0;
+        }
+      } catch (e) { /* ignore */ }
+      this.offset = want;
+      this._pending = false;
+      this.fadeIn(0.03);
+      this.playing = true;
+      const pr = a.play();
+      if (pr && pr.catch) pr.catch((e) => { console.warn('[audio] play', e); });
+    };
+
+    if (!url) { this.playing = false; this._pending = false; return; }
+    this.offset = want;
+    if (this._url !== url) {
+      /* 새 곡을 여는 동안에는 <audio>의 currentTime이 아직 앞 곡 값이라 믿으면 안 된다
+         (그 값을 곡 끝으로 착각해 다음 곡으로 줄줄이 넘어가던 버그) */
+      this._pending = true;
+      this._url = url;
+      a.src = url;
+      try { a.load(); } catch (e) { /* ignore */ }
+      if (a.readyState >= 1) { seek(); return; }
+      const onReady = () => {
+        a.removeEventListener('loadedmetadata', onReady);
+        a.removeEventListener('canplay', onReady);
+        seek();
+      };
+      a.addEventListener('loadedmetadata', onReady);
+      a.addEventListener('canplay', onReady);
+      /* 메타데이터가 끝내 안 오는 경우를 대비한 예비 — 이미 튼 뒤에는 다시 되감지 않는다 */
+      setTimeout(() => {
+        if (token === this._playToken && this._pending && a.readyState >= 1) seek();
+      }, 3500);
+      return;
+    }
+    seek();
+  };
+
+  /** 다음 곡을 미리 받아 둔다 (곡이 바뀔 때 멈칫하지 않게) */
+  AudioEngine.prototype.prefetch = function (url) {
+    if (!url) return;
+    if (!this._warm) this._warm = new Map();
+    if (this._warm.has(url) || this._url === url) return;
+    try {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.muted = true;
+      a.src = url;
+      a.load();
+      this._warm.set(url, a);
+      if (this._warm.size > 3) {
+        const first = this._warm.keys().next().value;
+        const old = this._warm.get(first);
+        try { if (old) { old.removeAttribute('src'); old.load(); } } catch (e) { /* ignore */ }
+        this._warm.delete(first);
+      }
+    } catch (e) { /* ignore */ }
   };
 
   AudioEngine.prototype.hasSource = function () { return !!this._el; };
@@ -203,6 +299,7 @@
 
   AudioEngine.prototype.currentTime = function () {
     const total = S.tl.total || 0;
+    if (this._pending) return S.clamp(this.offset || 0, 0, total || (this.offset || 0));
     if (this._el && this.playing) {
       const t = this._el.currentTime || 0;
       return S.clamp(t, 0, total || t);
@@ -212,7 +309,8 @@
 
   AudioEngine.prototype.pause = function () {
     if (this._el) {
-      this.offset = this._el.currentTime || this.offset;
+      if (!this._pending) this.offset = this._el.currentTime || this.offset;
+      this._pending = false;
       if (this.playing) this.fadeOut(0.02);
       const el = this._el;
       const token = (this._pauseToken = (this._pauseToken || 0) + 1);
@@ -240,7 +338,9 @@
   AudioEngine.prototype.stop = function () {
     this.playing = false;
     this.offset = 0;
+    this._pending = false;
     this._pauseToken = (this._pauseToken || 0) + 1;
+    this._playToken = (this._playToken || 0) + 1;
     if (this._el) {
       try { this._el.pause(); this._el.currentTime = 0; } catch (e) { /* ignore */ }
     }
