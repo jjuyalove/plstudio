@@ -2084,8 +2084,10 @@
       done.hidden = false;
       const topPx = Math.round(Math.max(26, Math.min(fh - 40, y0))) + Math.round(hPx) + 5;
       done.style.top = Math.round(Math.min(fh - 30, topPx)) + 'px';
-      done.style.left = Math.round(Math.max(4, Math.min(fw - 62, (x0 + x1) / 2 + wPx / 2 - 52))) + 'px';
+      done.style.left = Math.round(Math.max(6, Math.min(fw - 62, (x0 + x1) / 2 + wPx / 2 - 52))) + 'px';
     }
+    /* 고치는 동안에는 오른쪽 메뉴를 잠시 숨겨 글자·완료 단추를 가리지 않게 */
+    document.body.classList.add('is-inline-editing');
 
     inlineEdit = { id, kind, index: cueIndex, orig: value };
     R().showSel = false;
@@ -2123,6 +2125,7 @@
     const raw = inp ? String(inp.value || '') : '';
     if (inp) { inp.hidden = true; try { inp.blur(); } catch (e) { /* ignore */ } }
     if (done) done.hidden = true;
+    document.body.classList.remove('is-inline-editing');
     R().editingId = null;
     if (!cur) { draw(); return; }
     /* 엔터로 넣은 줄바꿈(\n)은 그대로 살린다 */

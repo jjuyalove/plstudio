@@ -99,6 +99,8 @@ body.sheet-open .reels-stage { padding: 8px 8px var(--sheet-h); }
 }
 /* 9:16 은 릴스처럼 위에서부터 채운다 */
 .reels-stage[data-aspect="9:16"] .stage-host { align-items: flex-start; }
+/* 시트가 열리면 16:9·1:1 도 위쪽에 가로 꽉 차게 앉힌다 (인스타처럼) */
+body.sheet-open .reels-stage .stage-host { align-items: flex-start; }
 .stage-wrap {
   display: flex;
   align-items: center;
@@ -425,6 +427,9 @@ body.sheet-open .frame-box { border-radius: 10px; }
 .rm-btn.is-main .rm-label { color: var(--accent); }
 
 /* 시트가 열리면 메뉴는 위쪽 미리보기 옆으로 작게 물러난다 */
+body.is-inline-editing .reels-menu { opacity: 0; pointer-events: none; }
+body.is-inline-editing .reels-caption,
+body.is-inline-editing .reels-ctl { opacity: 0; pointer-events: none; }
 body.sheet-open .reels-top { opacity: 0; pointer-events: none; }
 body.sheet-open .reels-caption { opacity: 0; pointer-events: none; }
 body.sheet-open .reels-ctl { bottom: calc(var(--sheet-h) + 8px); }
