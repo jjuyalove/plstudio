@@ -584,6 +584,7 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   opacity: 0;
   cursor: pointer;
 }
+.view-foot .btn-confirm { margin-left: auto; }
 .btn-add-photo {
   position: relative;
   flex: 1 1 auto;
@@ -654,6 +655,13 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   justify-content: center;
 }
 .gallery-empty { text-align: center; color: #6E7078; padding: 18px 0 6px; font-size: 12.5px; line-height: 1.7; }
+/* 시트 안 스크롤은 얇고 어둡게 */
+.view-body::-webkit-scrollbar, .lyric-rows::-webkit-scrollbar, .modal-card::-webkit-scrollbar,
+.prompt-area::-webkit-scrollbar { width: 4px; height: 4px; }
+.view-body::-webkit-scrollbar-thumb, .lyric-rows::-webkit-scrollbar-thumb, .modal-card::-webkit-scrollbar-thumb,
+.prompt-area::-webkit-scrollbar-thumb { background: #3A3A42; border-radius: 999px; }
+.view-body::-webkit-scrollbar-track, .lyric-rows::-webkit-scrollbar-track, .modal-card::-webkit-scrollbar-track,
+.prompt-area::-webkit-scrollbar-track { background: transparent; }
 .gallery-empty p:first-child { font-size: 26px; }
 .hint-line { margin-top: 10px; font-size: 10.5px; color: #6A6C74; }
 
