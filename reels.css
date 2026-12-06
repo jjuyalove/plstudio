@@ -396,16 +396,7 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
   backdrop-filter: blur(6px);
   transition: transform .16s ease, background .16s ease, width .24s ease, height .24s ease;
 }
-.rm-ico svg { width: 30px; height: 30px; }
-.rm-ico.is-letter {
-  font-family: 'Dandi', 'Nanum Myeongjo', serif;
-  font-weight: 700;
-  font-size: 19px;
-  line-height: 1;
-  color: #FFFFFF;
-  gap: 0;
-}
-.rm-ico.is-letter span { font-size: 11px; font-weight: 900; color: var(--accent); margin-left: 1px; }
+.rm-ico svg { width: 30px; height: 30px; color: #FFFFFF; }
 .rm-btn:active .rm-ico { transform: scale(.9); background: rgba(250, 204, 21, .22); }
 .rm-btn.is-filled .rm-ico { border-color: rgba(250, 204, 21, .62); }
 .rm-label {
@@ -429,6 +420,7 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
   border-color: rgba(255, 255, 255, .3);
 }
 .rm-btn.is-main .rm-label { color: var(--accent); }
+.rm-btn.is-main .rm-ico svg { color: #2A2005; }
 
 /* 시트가 열리면 메뉴는 위쪽 미리보기 옆으로 작게 물러난다 */
 body.is-inline-editing .reels-menu { opacity: 0; pointer-events: none; }
@@ -441,7 +433,6 @@ body.sheet-open .reels-menu { top: calc(8px + env(safe-area-inset-top)); transfo
 body.sheet-open .rm-btn { width: 46px; }
 body.sheet-open .rm-ico { width: 36px; height: 32px; border-radius: 10px; }
 body.sheet-open .rm-ico svg { width: 24px; height: 24px; }
-body.sheet-open .rm-ico.is-letter { font-size: 15px; }
 body.sheet-open .rm-label,
 body.sheet-open .rm-badge {
   position: absolute;
