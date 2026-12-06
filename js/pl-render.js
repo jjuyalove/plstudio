@@ -580,7 +580,9 @@
   function titleSize() { return Math.min(W, H) * 0.088 * K(); }
   function subSize() { return Math.min(W, H) * 0.040 * K(); }
   function extraSize() { return Math.min(W, H) * 0.044 * K(); }
-  function lyricSize() { return Math.min(W, H) * 0.046 * K(); }
+  /* 가사(자막) 기본 크기 = 15pt — 폰 화면 390px 폭을 캔버스 짧은 변에 맞춘 비율로 환산한다.
+     (15pt = 20 CSS px → 1080×1920 캔버스에서 약 55px) */
+  function lyricSize() { return (15 * (96 / 72)) * (Math.min(W, H) / 390); }
 
   function drawTextBox(el, basePx, opts) {
     if (!el) return null;
@@ -755,6 +757,9 @@
     try {
       ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      /* 그리는 차례 = 쌓이는 차례.
+         배경 → 효과(눈·반짝이) → 이퀄라이저 → 가사(자막) → 제목·소제목·추가 글자.
+         즉 가사가 이퀄라이저보다 위에 오고, 효과는 그 아래에 깔려 글자를 가리지 않는다. */
       drawBackground(t);
       drawDim();
       drawFx(t);

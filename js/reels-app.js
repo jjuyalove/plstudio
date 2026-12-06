@@ -24,8 +24,21 @@
     { key: 'flower', name: '담장끝에 핀 능소화', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🌺' }
   ];
 
-  const PROMPT_DEFAULT = '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘.';
-  const PROMPT_KEY = 'plshop.prompt.v1';
+  const PROMPT_DEFAULT = '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘';
+  /* AI 가사만들기 — 프롬프트 두 가지 (각각 복사 단추가 있다) */
+  const PROMPTS = [
+    {
+      id: 'aiPrompt1',
+      name: '원문 그대로',
+      text: '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘'
+    },
+    {
+      id: 'aiPrompt2',
+      name: '한글·영어 같이',
+      text: '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘\n음원의 자막이 한글이면 영어로 번역해서 한글 아래에 표시하고\n음원의 자막이 외국어이면 한글로 번역해서 외국어 아래에 표시한다.'
+    }
+  ];
+  const PROMPT_KEY = 'plshop.prompt.v2';
   /* 릴스 화면은 자기 설정을 따로 기억한다 (뮤직공방 설정을 덮어쓰지 않게) */
   const PREFS_KEY = 'plreels.prefs.v1';
 
@@ -69,6 +82,8 @@
   let selDrag = null;     // 모서리 점으로 글자 크기를 바꾸는 중
   let selAtDown = null;   // 누른 순간 이미 선택돼 있던 글자 (한 번 더 톡 → 글자 고치기)
   let editingExtraId = null;
+  /* 글자를 끌어 옮기는 동안 화면 한가운데에 맞춰졌는지 (가운데 안내선을 그린다) */
+  const guideOn = { x: false, y: false };
   let avail = {};       // 기본 음악 파일이 실제로 있는지
   let trackSrc = {};    // 실제로 찾은 파일 주소
   const builtinCache = new Map();   // 한 번 불러온 기본 곡은 다시 쓰기
@@ -391,9 +406,10 @@
     current = name;
     markOpenMenu(name);
 
-    /* 이퀄라이저·꾸미기 시트는 내용에 맞춰 조금 낮게 올린다 */
+    /* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
     document.body.classList.toggle('eq-sheet', name === 'eq');
     document.body.classList.toggle('design-sheet', name === 'preview');
+    document.body.classList.toggle('gallery-sheet', name === 'gallery');
 
     if (name === 'home' || name === 'saving' || name === 'complete') closeSheet();
     else openSheet(name);
@@ -700,6 +716,20 @@
       grid.appendChild(el);
     });
     $('#galleryEmpty').style.display = st.bg.photos.length ? 'none' : 'block';
+    /* 사진이 없으면 시트를 낮춰 빈 상자가 크게 남지 않게 (있으면 다시 높게) */
+    document.body.classList.toggle('has-no-photos', st.bg.photos.length === 0);
+    refreshSheetHeight();
+  }
+
+  /** 시트 높이가 바뀌었을 때(사진이 생기거나 없어질 때) 미리보기 자리도 다시 맞춘다 */
+  function refreshSheetHeight() {
+    if (!sheetName) return;
+    requestAnimationFrame(() => {
+      if (!sheetName) return;
+      applySheetOffset(Math.min(sheetOffset, sheetH()));
+      fitStage();
+      draw();
+    });
   }
 
   async function addPhotos(files) {
@@ -837,6 +867,28 @@
   function bindMusic() {
     $('#btnMusicOk').addEventListener('click', () => { syncHome(); showView('home'); });
     $('#audioInput').addEventListener('change', onImportAudio);
+    const tabs = $('#musicTabs');
+    if (tabs) tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mtab]');
+      if (b) setMusicTab(b.dataset.mtab);
+    });
+  }
+
+  /* 음악 메뉴의 두 갈래 — 기본 음원 / 내 음원 가져오기 */
+  let musicTab = 'basic';
+  function setMusicTab(name) {
+    musicTab = name === 'mine' ? 'mine' : 'basic';
+    $$('#musicTabs [data-mtab]').forEach((b) => {
+      const on = b.dataset.mtab === musicTab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const basic = $('#paneBasic');
+    const mine = $('#paneMine');
+    if (basic) basic.hidden = musicTab !== 'basic';
+    if (mine) mine.hidden = musicTab !== 'mine';
+    fitStage();
+    draw();
   }
 
   function checkTrackFiles() {
@@ -1032,7 +1084,7 @@
       wrap.appendChild(row);
     });
 
-    /* ---- 내 음악 (마지막으로 가져온 파일 이름만 보여 주고, 고른 곡에만 테두리) ---- */
+    /* ---- 내 음원 (담은 곡 전체 — 기본 곡·가져온 곡 모두) ---- */
     const imp = $('#btnImport');
     const name = $('#importName');
     const sub = $('#importSub');
@@ -1052,6 +1104,8 @@
       }
       act.textContent = mine.length ? '더 담기' : '파일 열기';
     }
+    const mineEmpty = $('#mineEmpty');
+    if (mineEmpty) mineEmpty.hidden = st.tracks.length > 0;
     updateSaveUI();
   }
 
@@ -1134,16 +1188,21 @@
     return false;
   }
 
-  /** 제목을 자동으로 채운 것이면 곡 이름을 따라간다 — 여러 곡이면 첫 곡 이름을 그대로 둔다 */
+  /** 곡을 고르면 **큰 주제(제목)만** 곡 이름(파일명에서 확장자를 뺀 것)으로 바꿄다.
+      가수명(소제목)은 곡을 골라도 절대 채우지 않는다 — 빈 칸으로 둔다. */
   function applyTrackToLook(tr, first) {
+    if (!tr) return;
     const ti = st.els.title;
-    const auto = titleAuto || isAutoTitle(ti.text);
-    if ((first || st.tracks.length <= 1) && auto) {
+    const auto = first || titleAuto || isAutoTitle(ti.text);
+    if (auto) {
       ti.text = tr.name;
       titleAuto = true;
       syncTextFields();
     }
-    if (st.els.sub && isAutoTitle(st.els.sub.text)) st.els.sub.text = '';
+    /* 소제목(가수명)은 곡을 골라도 채우지 않는다 — 제목이 곡 이름으로 바뀔 때는 비운다 */
+    const sub = st.els.sub;
+    if (sub && (auto || isAutoTitle(sub.text))) sub.text = '';
+    syncHome();
     savePrefs();
     draw();
   }
@@ -1167,6 +1226,7 @@
     st.time = t;
     visualTime = t;
     dragFreezeT = null;
+    resetCenterSmooth();
     playing = true;
     /* 곡을 갈아 끼운다 — 소리(local)는 그 곡 안에서의 위치 */
     try { S.engine.startAt(tr.url, local); } catch (e) { console.warn('[plshop] play', e); playing = false; }
@@ -1246,6 +1306,7 @@
     st.time = 0;
     visualTime = 0;
     dragFreezeT = null;
+    resetCenterSmooth();
     syncPlayBtn();
   }
 
@@ -1298,6 +1359,7 @@
     syncMusic();
     /* 듣고 있던 곡이 없을 때만 새로 담은 첫 곡을 튼다 — 듣던 중이면 그 곡을 계속 */
     if (added && !wasPlaying && firstTr) playTrack(firstTr);
+    if (added) setMusicTab('mine');
     if (added) toast(`${added === 1 ? firstTr.name : added + '곡'} 플레이리스트에 담았어요`);
     if (added) savePrefs();
   }
@@ -1328,12 +1390,17 @@
     });
     $('#btnAiPrompt').addEventListener('click', openAi);
     $('#btnAiClose').addEventListener('click', () => closeModal('aiModal'));
-    $('#btnAiCopy').addEventListener('click', async () => {
-      const ok = await S.copyText($('#aiPrompt').value);
-      toast(ok ? '프롬프트를 복사했어요' : '복사하지 못했어요', ok ? '' : 'err');
+    /* 프롬프트는 두 가지 — 각 카드의 복사 단추가 자기 칸을 복사한다 */
+    $$('.apc-copy').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const ta = $('#' + btn.dataset.copy);
+        const ok = await S.copyText(ta ? ta.value : '');
+        toast(ok ? '프롬프트를 복사했어요' : '복사하지 못했어요', ok ? '' : 'err');
+      });
     });
-    $('#aiPrompt').addEventListener('input', () => {
-      try { localStorage.setItem(PROMPT_KEY, $('#aiPrompt').value); } catch (e) { /* ignore */ }
+    PROMPTS.forEach((p) => {
+      const ta = $('#' + p.id);
+      if (ta) ta.addEventListener('input', savePromptSoon);
     });
 
     /* 가사 수정 — 기본 가사 코드(SRT)로 보여 주고 고쳐서 저장 */
@@ -1364,12 +1431,29 @@
   }
 
   function openAi() {
-    try {
-      const saved = localStorage.getItem(PROMPT_KEY);
-      if (saved) $('#aiPrompt').value = saved;
-      else $('#aiPrompt').value = PROMPT_DEFAULT;
-    } catch (e) { /* ignore */ }
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(PROMPT_KEY) || 'null'); } catch (e) { saved = null; }
+    PROMPTS.forEach((p, i) => {
+      const ta = $('#' + p.id);
+      if (!ta) return;
+      const v = saved && typeof saved[i] === 'string' ? saved[i] : p.text;
+      ta.value = v;
+    });
     openModal('aiModal');
+  }
+
+  /* 고쳐 쓴 프롬프트는 기억해 둔다 (다음에 열면 그대로) */
+  let promptTimer = 0;
+  function savePromptSoon() {
+    clearTimeout(promptTimer);
+    promptTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(PROMPT_KEY, JSON.stringify(PROMPTS.map((p) => {
+          const ta = $('#' + p.id);
+          return ta ? ta.value : p.text;
+        })));
+      } catch (e) { /* ignore */ }
+    }, 400);
   }
 
   function openPaste() {
@@ -1607,16 +1691,6 @@
       syncAnim();
       draw();
       savePrefs();
-    });
-    $('#inputTitle').addEventListener('input', (e) => { st.els.title.text = e.target.value; titleAuto = false; draw(); savePrefsSoon(); preloadFontsSoon(); growField(e.target); syncHome(); });
-    $('#inputSub').addEventListener('input', (e) => { st.els.sub.text = e.target.value; draw(); savePrefsSoon(); preloadFontsSoon(); growField(e.target); });
-    ['inputTitle', 'inputSub'].forEach((id) => {
-      const el = $('#' + id);
-      if (!el) return;
-      el.addEventListener('focus', () => {
-        const map = { inputTitle: 'title', inputSub: 'sub' };
-        if (map[id]) setSel(map[id]);
-      });
     });
 
     /* 글자 고치기 팝업 */
@@ -2151,18 +2225,45 @@
     return w;
   }
 
+  /* ⑤-a 센터 파형을 부드럽게 — 소리의 실제 파형을 그대로 쓰면 프레임마다 너무 빨리 떨린다.
+     약 0.26초에 걸쳐 천천히 따라가게 해서 노래 빠르기에 맞춰 잔잔하게 흐르게 한다. */
+  const CENTER_N = 128;
+  const centerBuf = new Float32Array(CENTER_N);
+  let centerReady = false;
+  let centerLastT = -1;
+
+  function resetCenterSmooth() {
+    centerReady = false;
+    centerLastT = -1;
+    centerBuf.fill(0);
+  }
+
+  function smoothWave(t) {
+    const raw = wavePoints(t);
+    if (!centerReady || centerLastT < 0 || Math.abs(t - centerLastT) > 0.5) {
+      for (let i = 0; i < CENTER_N; i++) centerBuf[i] = raw[i] || 0;
+      centerReady = true;
+    } else {
+      const dt = S.clamp(t - centerLastT, 1 / 120, 0.25);
+      const k = S.clamp(1 - Math.exp(-dt / 0.26), 0.02, 1);
+      for (let i = 0; i < CENTER_N; i++) centerBuf[i] += ((raw[i] || 0) - centerBuf[i]) * k;
+    }
+    centerLastT = t;
+    return centerBuf;
+  }
+
   function paintCenter(g, t) {
     const q = R().eqRect();
-    const pts = wavePoints(t);
+    const pts = smoothWave(t);
     const N = pts.length;
     const x0 = q.cx - q.w / 2;
     const stepX = q.w / (N - 1);
     const cy = q.cy;
-    const amp = q.h * 0.92;
+    const amp = q.h * 0.80;
     let maxAbs = 0;
     for (let i = 0; i < N; i++) maxAbs = Math.max(maxAbs, Math.abs(pts[i]));
     g.save();
-    /* 위아래로 겹친 아주 얇은 띠 */
+    /* 위아래로 겹친 아주 얇은 띠 (초기 뮤직공방과 같은 0.26 투명도) */
     g.beginPath();
     for (let i = 0; i < N; i++) {
       const x = x0 + stepX * i, y = cy - pts[i] * amp;
@@ -2172,18 +2273,18 @@
     g.closePath();
     const ribbon = g.createLinearGradient(x0, 0, x0 + q.w, 0);
     ribbon.addColorStop(0, 'rgba(255,255,255,0)');
-    ribbon.addColorStop(0.18, 'rgba(255,255,255,.20)');
-    ribbon.addColorStop(0.82, 'rgba(255,255,255,.20)');
+    ribbon.addColorStop(0.18, 'rgba(255,255,255,.26)');
+    ribbon.addColorStop(0.82, 'rgba(255,255,255,.26)');
     ribbon.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = ribbon;
     g.fill();
-    /* 가는 선 두 줄 */
+    /* 가는 선 두 줄 — 초기 뮤직공방과 같은 굵기·번짐 */
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.lineWidth = Math.max(1.4, q.w * 0.0016);
+    g.lineWidth = Math.max(1.6, R().size().W * 0.0015);
     g.strokeStyle = 'rgba(255,255,255,.96)';
-    g.shadowColor = 'rgba(0,0,0,.32)';
-    g.shadowBlur = Math.max(2, q.h * 0.05);
+    g.shadowColor = 'rgba(255,255,255,.45)';
+    g.shadowBlur = Math.max(6, Math.min(R().size().W, R().size().H) * 0.012);
     for (const dir of [-1, 1]) {
       g.beginPath();
       for (let i = 0; i < N; i++) {
@@ -2228,6 +2329,36 @@
       g.strokeStyle = 'rgba(251,194,70,0.95)';
       eqRRect(g, box.x0 - pad, box.y0 - pad, (box.x1 - box.x0) + pad * 2, (box.y1 - box.y0) + pad * 2, pad * 1.6);
       g.stroke();
+    });
+  }
+
+  /* 글자를 끌 때 보여 주는 가운데 안내선 (가로·세로) — 저장 영상에는 안 들어간다 */
+  function drawGuides() {
+    if (!guideOn.x && !guideOn.y) return;
+    if (reelsFullRes) return;
+    withEqCtx((g) => {
+      const { W, H } = R().size();
+      const lw = Math.max(1.6, Math.min(W, H) * 0.0026);
+      g.save();
+      g.lineWidth = lw;
+      g.strokeStyle = 'rgba(147,197,253,0.95)';
+      g.shadowColor = 'rgba(37,99,235,0.55)';
+      g.shadowBlur = Math.max(4, lw * 4);
+      g.setLineDash([Math.max(7, W * 0.007), Math.max(5, W * 0.005)]);
+      if (guideOn.x) {
+        g.beginPath();
+        g.moveTo(W / 2, 0);
+        g.lineTo(W / 2, H);
+        g.stroke();
+      }
+      if (guideOn.y) {
+        g.beginPath();
+        g.moveTo(0, H / 2);
+        g.lineTo(W, H / 2);
+        g.stroke();
+      }
+      g.setLineDash([]);
+      g.restore();
     });
   }
 
@@ -2358,7 +2489,11 @@
       const paint = EQ_PAINT[style];
       /* 상하 애니메이션 — 가사는 우리가 세 줄로 그린다 */
       const roll = st.anim === 'updown' && !R().editingId;
-      if (!paint && !roll) { baseDraw.call(R(), t); return; }
+      if (!paint && !roll) {
+        baseDraw.call(R(), t);
+        drawGuides();
+        return;
+      }
       const eqWas = st.eq.style;
       const editWas = R().editingId;
       /* pl-render 가 자기 이퀄라이저·가사를 안 그리게 잠깐 꺼 둔다 */
@@ -2397,6 +2532,8 @@
           }
         }
       }
+      /* 글자를 끌어 가운데에 맞췄을 때의 가운데 안내선 */
+      drawGuides();
     };
   }
 
@@ -2405,8 +2542,10 @@
     selId = id;
     R().selId = id;
     R().showSel = !panZoom && !!id && isStageView(current);
-    $('#inputTitle').classList.toggle('is-active', id === 'title');
-    $('#inputSub').classList.toggle('is-active', id === 'sub');
+    const t = $('#inputTitle');
+    const s = $('#inputSub');
+    if (t) t.classList.toggle('is-active', id === 'title');
+    if (s) s.classList.toggle('is-active', id === 'sub');
     updateSelHandles();
   }
 
@@ -2448,8 +2587,9 @@
     });
     const del = $('#selDel');
     if (del) {
-      const isExtra = !!selId && selId.indexOf('x-') === 0;
-      del.hidden = !isExtra;
+      /* 추가한 글자뿐 아니라 큰 주제·소제목도 모서리의 빨간 × 로 지울 수 있다 */
+      const canDel = !!selId && (selId.indexOf('x-') === 0 || selId === 'title' || selId === 'sub');
+      del.hidden = !canDel;
       del.style.left = pos.ne[0].toFixed(2) + '%';
       del.style.top = pos.ne[1].toFixed(2) + '%';
     }
@@ -2518,7 +2658,21 @@
   }
 
   function delSelected() {
-    if (selId && selId.indexOf('x-') === 0) delExtra();
+    if (!selId) return;
+    if (selId.indexOf('x-') === 0) { delExtra(); return; }
+    if (selId === 'title' || selId === 'sub') {
+      const el = st.els[selId];
+      if (!el) return;
+      el.text = '';
+      if (selId === 'title') titleAuto = false;
+      syncTextFields();
+      syncHome();
+      draw();
+      savePrefsSoon();
+      toast(selId === 'title' ? '큰 주제를 지웠어요' : '소제목을 지웠어요');
+      setSel(null);
+      draw();
+    }
   }
 
   function addExtra() {
@@ -2701,8 +2855,17 @@
       if (drag.mode === 'move') {
         const el = elFor(drag.id);
         if (!el) return;
-        el.x = S.clamp(drag.startPos.x + (p.x - drag.start.x) / W, 0.04, 0.96);
-        el.y = S.clamp(drag.startPos.y + (p.y - drag.start.y) / H, 0.04, 0.96);
+        let nx = S.clamp(drag.startPos.x + (p.x - drag.start.x) / W, 0.04, 0.96);
+        let ny = S.clamp(drag.startPos.y + (p.y - drag.start.y) / H, 0.04, 0.96);
+        /* 화면 한가운데에 가까워지면 살짝 딱 붙이고, 가운데 선을 보여 준다 */
+        const snapX = Math.abs(nx - 0.5) * W <= 12;
+        const snapY = Math.abs(ny - 0.5) * H <= 12;
+        if (snapX) nx = 0.5;
+        if (snapY) ny = 0.5;
+        guideOn.x = snapX;
+        guideOn.y = snapY;
+        el.x = nx;
+        el.y = ny;
         draw();
         savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
@@ -2724,6 +2887,7 @@
       if (pts.size === 0) {
         drag = null;
         dragFreezeT = null;
+        if (guideOn.x || guideOn.y) { guideOn.x = false; guideOn.y = false; }
         if (tapped) {
           if (tapId && alreadySelected) {
             /* 글자를 두 번 톡 → 그 자리에서 바로 고친다 */
@@ -3281,6 +3445,7 @@
 
     R().showSel = false;
     R().setFullRes(true);
+    resetCenterSmooth();
     const cv = R().getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
     let doneFrames = 0;

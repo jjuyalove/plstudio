@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>390×844 확인용</title>
+<style>
+  html, body { margin: 0; background: #101319; font-family: system-ui, sans-serif; }
+  .wrap { width: 390px; height: 844px; transform: scale(.87); transform-origin: top left; }
+  iframe { width: 390px; height: 844px; border: 0; display: block; background: #0D0F14; }
+  #hud {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: 30vh; overflow: auto;
+    background: rgba(120, 0, 0, .92); color: #fff; font-size: 11px; line-height: 1.4;
+    padding: 6px 10px; display: none; white-space: pre-wrap; z-index: 9999;
+  }
+  #hud.on { display: block; }
+  #hud .t { position: fixed; left: 0; right: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<div class="wrap"><iframe id="fr" src="reels.html?v=20261206q"></iframe></div>
+<div id="hud"></div>
+<script>
+  var hud = document.getElementById('hud');
+  var logs = [];
+  function add(kind, msg) {
+    logs.push(kind + ': ' + msg);
+    hud.textContent = logs.join('\n');
+    hud.classList.add('on');
+  }
+  window.addEventListener('error', function (e) { add('parent-error', e.message + ' @' + e.filename + ':' + e.lineno); });
+  var fr = document.getElementById('fr');
+  fr.addEventListener('load', function () {
+    var w = fr.contentWindow;
+    if (!w) return;
+    w.addEventListener('error', function (e) {
+      add('page-error', (e.message || '') + ' @' + (e.filename || '') + ':' + (e.lineno || ''));
+    });
+    w.addEventListener('unhandledrejection', function (e) {
+      add('page-reject', String((e.reason && e.reason.message) || e.reason));
+    });
+    /* 콘솔 오류도 모아 본다 (같은 출처라 열린다) */
+    try {
+      var c = w.console;
+      ['error', 'warn'].forEach(function (k) {
+        var orig = c[k];
+        c[k] = function () {
+          try {
+            var m = Array.prototype.map.call(arguments, function (a) { return String(a); }).join(' ');
+            if (k === 'error') add('console.' + k, m);
+          } catch (err) { /* ignore */ }
+          return orig.apply(c, arguments);
+        };
+      });
+    } catch (e) { /* ignore */ }
+  });
+</script>
+</body>
+</html>
