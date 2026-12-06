@@ -53,11 +53,11 @@
      예전 이름(progress·wave·baseline)은 새 그림으로 옮겨 쓴다. */
   /* PC 판(index.html)의 이퀄라이저 이름 그대로 — center·wave·ring·line·off.
      예전 릴스에서 쓰던 이름은 가까운 모양으로 옮겨 읽는다. */
-  const EQ_OLD = { progress: 'line', baseline: 'center', capsule: 'center', player: 'wave', progressbar: 'line', bars: 'center', block: 'ring' };
-  const EQ_STYLES = { center: 1, wave: 1, ring: 1, line: 1, off: 1 };
+  const EQ_OLD = { progress: 'capsule', wave: 'center', baseline: 'bars' };
+  const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, off: 1 };
   function normEq(style) {
     const s = EQ_OLD[style] || style;
-    return EQ_STYLES[s] ? s : 'center';
+    return EQ_STYLES[s] ? s : 'capsule';
   }
 
   let current = 'home';
@@ -104,7 +104,7 @@
     st.imageFallback = null;
     st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false };
     st.fx = { kind: 'none', amount: 0.6 };
-    st.eq = { style: 'center' };
+    st.eq = { style: 'capsule' };
     st.font = 'dandi';
     st.anim = 'fade';
     st.lyricPt = 15;          // 가사(자막) 기본 크기 15pt
@@ -648,8 +648,8 @@
 
     /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
     const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const eqName = { center: '중앙 막대형', wave: '잔잔한 파도', ring: '동그란 링', line: '얇은 선', off: '없음' }[st.eq.style] || '중앙 막대형';
-    const eqCustom = st.eq.style !== 'center' || eqSc !== 100;
+    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', off: '없음' }[st.eq.style] || '캡슐파형';
+    const eqCustom = st.eq.style !== 'capsule' || eqSc !== 100;
     setMenu('card-eq', eqCustom, `이퀄라이저 — ${eqName} · ${eqSc}%`);
 
     const ex = (st.extras || []).length;
@@ -1232,7 +1232,7 @@
     st.time = t;
     visualTime = t;
     dragFreezeT = null;
-    resetWaveSmooth();
+    resetCenterSmooth();
     playing = true;
     /* 곡을 갈아 끼운다 — 소리(local)는 그 곡 안에서의 위치 */
     try { S.engine.startAt(tr.url, local); } catch (e) { console.warn('[plshop] play', e); playing = false; }
@@ -1312,7 +1312,7 @@
     st.time = 0;
     visualTime = 0;
     dragFreezeT = null;
-    resetWaveSmooth();
+    resetCenterSmooth();
     syncPlayBtn();
   }
 
@@ -1942,8 +1942,42 @@
      미리보기와 MP4 저장이 같은 그림을 쓰도록 R().draw 자체를 감싼다.
      ============================================================ */
   let reelsFullRes = false;
+  const eqBuf = new Float32Array(64);
 
-  /* 둥근 사각형 — PC 판(render.js)의 rr() 과 같은 모양 */
+  /** 소리 크기 64밴드 — pl-render 의 levels() 와 같은 계산 (저장할 때와 화면이 같게) */
+  function eqBands(t) {
+    const lv = S.engine ? S.engine.levels() : null;
+    if (lv && lv.freq && lv.freq.length) {
+      const n = lv.freq.length;
+      const sr = (S.engine && S.engine.ctx && S.engine.ctx.sampleRate) || 48000;
+      const fmin = 45;
+      const fmax = Math.min(12000, sr / 2 - 500);
+      let peak = 0;
+      for (let i = 0; i < 64; i++) {
+        const f = fmin * Math.pow(fmax / fmin, i / 63);
+        const bin = Math.min(n - 1, Math.max(1, Math.round((f / sr) * n)));
+        let acc = 0, cnt = 0;
+        for (let k = -1; k <= 1; k++) {
+          const j = bin + k;
+          if (j >= 0 && j < n) { acc += lv.freq[j]; cnt++; }
+        }
+        const v = cnt ? (acc / cnt) / 255 : 0;
+        eqBuf[i] = v;
+        if (v > peak) peak = v;
+      }
+      const gain = peak > 0.02 ? Math.min(2.8, 0.94 / peak) : 1.5;
+      for (let i = 0; i < 64; i++) eqBuf[i] = S.clamp(Math.pow(eqBuf[i] * gain, 0.9), 0, 1);
+      return eqBuf;
+    }
+    for (let i = 0; i < 64; i++) {
+      const p = i / 63;
+      const v = 0.34 + 0.3 * Math.sin(t * 1.9 + p * 5.2) * Math.sin(t * 0.7 + p * 2.1)
+        + 0.12 * Math.sin(p * 13 + t * 3.1);
+      eqBuf[i] = S.clamp(v, 0.05, 0.95);
+    }
+    return eqBuf;
+  }
+
   function eqRRect(g, x, y, w, h, r) {
     const rad = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
     g.beginPath();
@@ -1953,6 +1987,325 @@
     g.arcTo(x, y + h, x, y, rad);
     g.arcTo(x, y, x + w, y, rad);
     g.closePath();
+  }
+  function eqTri(g, x, y, s, dir, color) {
+    g.fillStyle = color || '#FFFFFF';
+    g.beginPath();
+    g.moveTo(x + dir * s * 0.5, y);
+    g.lineTo(x - dir * s * 0.42, y - s * 0.52);
+    g.lineTo(x - dir * s * 0.42, y + s * 0.52);
+    g.closePath();
+    g.fill();
+  }
+  function eqDblTri(g, x, y, s, dir) {
+    eqTri(g, x - dir * s * 0.30, y, s * 0.78, dir);
+    eqTri(g, x + dir * s * 0.30, y, s * 0.78, dir);
+  }
+  function eqHeart(g, cx, cy, s) {
+    g.beginPath();
+    g.moveTo(cx, cy + s * 0.52);
+    g.bezierCurveTo(cx - s * 0.98, cy - s * 0.10, cx - s * 0.44, cy - s * 1.02, cx, cy - s * 0.32);
+    g.bezierCurveTo(cx + s * 0.44, cy - s * 1.02, cx + s * 0.98, cy - s * 0.10, cx, cy + s * 0.52);
+    g.closePath();
+    g.fill();
+  }
+  function eqShuffle(g, x, y, s) {
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = Math.max(1.5, s * 0.10);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const w = s, hh = s * 0.50;
+    g.beginPath();
+    g.moveTo(x - w / 2, y - hh); g.lineTo(x + w / 2, y + hh);
+    g.moveTo(x - w / 2, y + hh); g.lineTo(x + w / 2, y - hh);
+    g.stroke();
+    eqTri(g, x + w / 2, y - hh, s * 0.34, 1);
+    eqTri(g, x + w / 2, y + hh, s * 0.34, 1);
+  }
+  function eqRepeat(g, x, y, s) {
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = Math.max(1.5, s * 0.09);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const w = s, hh = s * 0.42;
+    eqRRect(g, x - w / 2, y - hh, w, hh * 2, s * 0.18);
+    g.stroke();
+    eqTri(g, x + w * 0.30, y - hh, s * 0.26, 1);
+  }
+
+  /* ① 캡슐 파형 — 가운데 축을 기준으로 얇은 기둥이 위아래로. 조용할 때는 가로 일직선에 붙어 있다가 소리에 따라 자란다 */
+  function paintCapsule(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 64, c = (N - 1) / 2, slot = q.w / N;
+    const bw = Math.max(1.6, slot * 0.30);
+    const cy = q.cy;
+    let maxH = 0;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.30)';
+    g.shadowBlur = Math.max(2, q.h * 0.06);
+    for (let i = 0; i < N; i++) {
+      const p = Math.abs(i - c) / c;
+      const v = b[Math.round(Math.pow(p, 0.92) * 63)];
+      const taper = 0.55 + 0.45 * Math.sin(((i + 0.5) / N) * Math.PI);
+      /* 높이의 시작이 거의 0 — 소리가 없으면 기둥이 사라지고 가로선만 남는다 */
+      const hh = q.h * (0.004 + Math.pow(v, 1.12) * 1.02) * taper;
+      if (hh > maxH) maxH = hh;
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.72 + v * 0.28).toFixed(3)})`;
+      eqRRect(g, x, cy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - Math.max(maxH, 2) - q.h * 0.03, y1: cy + Math.max(maxH, 2) + q.h * 0.03 };
+  }
+
+  /* ② 플레이어 — 곡제목·가수·하트·진행바·아이콘·캡슐 파형 (첨부 1번 전체) */
+  function paintPlayer(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    /* 플레이어 판은 이퀄 밴드보다 큰 단위로 그린다 — 가로 16:9에서는 화면 높이에 맞춰 줄인다 */
+    const u = Math.min(q.h * 1.55, R().size().H * 0.13);
+    const x0 = q.cx - q.w / 2, x1 = q.cx + q.w / 2;
+    const top = q.cy - u * 1.14;
+    const total = S.tl.total || 0;
+    const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
+    const tr = activeTrack();
+    const firstLine = (s) => String(s == null ? '' : s).split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
+    const titleTxt = firstLine(st.els.title.text) || (tr ? tr.name : '') || 'Song title';
+    const subTxt = firstLine(st.els.sub.text);
+    const ts = Math.max(14, u * 0.28);
+    const font = (w, px) => `${w} ${Math.max(9, px)}px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif`;
+
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.55)';
+    g.shadowBlur = Math.max(3, ts * 0.30);
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    g.fillStyle = '#FFFFFF';
+    g.font = font(900, ts);
+    g.fillText(titleTxt, x0, top);
+    if (subTxt) {
+      g.font = font(700, u * 0.16);
+      g.fillStyle = 'rgba(255,255,255,.86)';
+      g.fillText(subTxt, x0, top + ts * 1.12);
+    }
+    g.shadowBlur = Math.max(2, u * 0.035);
+    /* 하트 */
+    g.fillStyle = '#FFFFFF';
+    eqHeart(g, x1 - u * 0.17, top + u * 0.17, u * 0.30);
+
+    /* 진행 바 — 얇은 한 줄 */
+    const py = top + u * 0.92;
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(1.4, u * 0.013);
+    g.strokeStyle = 'rgba(255,255,255,.42)';
+    g.beginPath(); g.moveTo(x0, py); g.lineTo(x1, py); g.stroke();
+    if (prog > 0.002) {
+      g.strokeStyle = '#FFFFFF';
+      g.beginPath(); g.moveTo(x0, py); g.lineTo(x0 + q.w * prog, py); g.stroke();
+    }
+    g.fillStyle = '#FFFFFF';
+    g.beginPath();
+    g.arc(x0 + q.w * prog, py, Math.max(1.8, u * 0.026), 0, Math.PI * 2);
+    g.fill();
+
+    /* 아이콘 줄 — 섞기 · 이전 · 재생 · 다음 · 반복 */
+    const iy = top + u * 1.40;
+    const isz = Math.max(10, u * 0.27);
+    const cols = [x0 + q.w * 0.05, x0 + q.w * 0.27, q.cx, x0 + q.w * 0.73, x0 + q.w * 0.95];
+    eqShuffle(g, cols[0], iy, isz);
+    eqDblTri(g, cols[1], iy, isz * 0.92, -1);
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.arc(cols[2], iy, isz * 0.62, 0, Math.PI * 2); g.fill();
+    eqTri(g, cols[2] + isz * 0.06, iy, isz * 0.44, 1, '#101014');
+    eqDblTri(g, cols[3], iy, isz * 0.92, 1);
+    eqRepeat(g, cols[4], iy, isz);
+
+    /* 캡슐 파형 */
+    const wy = top + u * 2.04;
+    const N = 46, c = (N - 1) / 2, slot = q.w / N;
+    const bw = Math.max(2.5, slot * 0.50);
+    let maxH = 0;
+    for (let i = 0; i < N; i++) {
+      const p = Math.abs(i - c) / c;
+      const v = b[Math.round(p * 63)];
+      const hh = u * (0.10 + v * 0.28) * (0.7 + 0.3 * Math.sin(((i + 0.5) / N) * Math.PI));
+      if (hh > maxH) maxH = hh;
+      const x = x0 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.76 + v * 0.24).toFixed(3)})`;
+      eqRRect(g, x, wy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0, x1, y0: top - u * 0.05, y1: wy + maxH + u * 0.05 };
+  }
+
+  /* ③ 진행바 플레이어 — 테두리 진행바 · 시간 · ◀◀ ❚❚ ▶▶ (첨부 2번) — 진행바 높이를 낮게 */
+  function paintProgressBar(g, t) {
+    const q = R().eqRect();
+    const total = S.tl.total || 0;
+    const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
+    const x0 = q.cx - q.w / 2;
+    const barH = Math.max(4, q.h * 0.13);
+    const barY = q.cy - q.h * 0.44;
+    const rad = Math.max(1, barH * 0.5);
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.42)';
+    g.shadowBlur = Math.max(2, q.h * 0.05);
+    /* 테두리 칸 */
+    g.strokeStyle = 'rgba(255,255,255,.92)';
+    g.lineWidth = Math.max(1.1, q.h * 0.012);
+    eqRRect(g, x0, barY, q.w, barH, rad);
+    g.stroke();
+    /* 찬 부분 */
+    if (prog > 0.002) {
+      g.save();
+      eqRRect(g, x0, barY, q.w, barH, rad);
+      g.clip();
+      g.fillStyle = 'rgba(255,255,255,.96)';
+      g.fillRect(x0 + 1, barY + 1, Math.max(0, q.w * prog - 2), barH - 2);
+      g.restore();
+    }
+    /* 시간 */
+    const fs = Math.max(8, q.h * 0.12);
+    g.font = `800 ${fs}px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif`;
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    g.fillText(clock(t), x0, barY + barH + q.h * 0.09);
+    g.textAlign = 'right';
+    g.fillText(clock(total), x0 + q.w, barY + barH + q.h * 0.09);
+    /* 아이콘 */
+    const iy = q.cy + q.h * 0.50;
+    const s = Math.max(9, q.h * 0.24);
+    eqDblTri(g, q.cx - q.w * 0.145, iy, s * 0.86, -1);
+    eqDblTri(g, q.cx + q.w * 0.145, iy, s * 0.86, 1);
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.arc(q.cx, iy, s * 0.62, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#101014';
+    g.fillRect(q.cx - s * 0.30, iy - s * 0.34, s * 0.20, s * 0.68);
+    g.fillRect(q.cx + s * 0.10, iy - s * 0.34, s * 0.20, s * 0.68);
+    g.restore();
+    return { x0, x1: x0 + q.w, y0: barY - q.h * 0.06, y1: iy + s * 0.72 };
+  }
+
+  /* ④ 바닥 스펙트럼 — 각진 얇은 막대가 바닥선 위로 (첨부 3번) */
+  function paintBars(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 64, slot = q.w / N;
+    const bw = Math.max(2, slot * 0.62);
+    const baseY = q.cy + q.h * 0.60;
+    const maxH = q.h * 1.06;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.38)';
+    g.shadowBlur = Math.max(2, q.h * 0.08);
+    for (let i = 0; i < N; i++) {
+      const v = b[Math.round((i / (N - 1)) * 63)];
+      const hh = Math.max(q.h * 0.05, maxH * (0.05 + Math.pow(v, 0.92) * 0.95));
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = `rgba(255,255,255,${(0.66 + v * 0.34).toFixed(3)})`;
+      g.fillRect(x, baseY - hh, bw, hh);
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: baseY - maxH, y1: baseY };
+  }
+
+  /* ⑤ 센터 파형 — 처음 뮤직공방의 물결 그대로.
+      조용할 때는 가로 일직선에 붙어 있다가, 소리에 따라 얇은 선이 위아래로 흔들린다. */
+  function wavePoints(t) {
+    const N = 128;
+    const lv = S.engine ? S.engine.levels() : null;
+    if (lv && lv.wave && lv.wave.length) {
+      const step = lv.wave.length / N;
+      const w = new Float32Array(N);
+      for (let i = 0; i < N; i++) w[i] = ((lv.wave[Math.floor(i * step)] || 128) - 128) / 128;
+      return w;
+    }
+    /* 소리가 없을 때 — 살아 있는 느낌만 남기는 아주 잔 물결 */
+    const b = eqBands(t);
+    const w = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const p = i / (N - 1);
+      const env = b[Math.round(p * 63)] * 0.55;
+      w[i] = env * Math.sin(p * Math.PI * 7 + t * 2.0) * (0.5 + 0.5 * Math.sin(p * Math.PI));
+    }
+    return w;
+  }
+
+  /* ⑤-a 센터 파형을 부드럽게 — 소리의 실제 파형을 그대로 쓰면 프레임마다 너무 빨리 떨린다.
+     약 0.26초에 걸쳐 천천히 따라가게 해서 노래 빠르기에 맞춰 잔잔하게 흐르게 한다. */
+  const CENTER_N = 128;
+  const centerBuf = new Float32Array(CENTER_N);
+  let centerReady = false;
+  let centerLastT = -1;
+
+  function resetCenterSmooth() {
+    centerReady = false;
+    centerLastT = -1;
+    centerBuf.fill(0);
+  }
+
+  function smoothWave(t) {
+    const raw = wavePoints(t);
+    if (!centerReady || centerLastT < 0 || Math.abs(t - centerLastT) > 0.5) {
+      for (let i = 0; i < CENTER_N; i++) centerBuf[i] = raw[i] || 0;
+      centerReady = true;
+    } else {
+      const dt = S.clamp(t - centerLastT, 1 / 120, 0.25);
+      const k = S.clamp(1 - Math.exp(-dt / 0.26), 0.02, 1);
+      for (let i = 0; i < CENTER_N; i++) centerBuf[i] += ((raw[i] || 0) - centerBuf[i]) * k;
+    }
+    centerLastT = t;
+    return centerBuf;
+  }
+
+  function paintCenter(g, t) {
+    const q = R().eqRect();
+    const pts = smoothWave(t);
+    const N = pts.length;
+    const x0 = q.cx - q.w / 2;
+    const stepX = q.w / (N - 1);
+    const cy = q.cy;
+    const amp = q.h * 0.80;
+    let maxAbs = 0;
+    for (let i = 0; i < N; i++) maxAbs = Math.max(maxAbs, Math.abs(pts[i]));
+    g.save();
+    /* 위아래로 겹친 아주 얇은 띠 (초기 뮤직공방과 같은 0.26 투명도) */
+    g.beginPath();
+    for (let i = 0; i < N; i++) {
+      const x = x0 + stepX * i, y = cy - pts[i] * amp;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    for (let i = N - 1; i >= 0; i--) g.lineTo(x0 + stepX * i, cy + pts[i] * amp);
+    g.closePath();
+    const ribbon = g.createLinearGradient(x0, 0, x0 + q.w, 0);
+    ribbon.addColorStop(0, 'rgba(255,255,255,0)');
+    ribbon.addColorStop(0.18, 'rgba(255,255,255,.26)');
+    ribbon.addColorStop(0.82, 'rgba(255,255,255,.26)');
+    ribbon.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = ribbon;
+    g.fill();
+    /* 가는 선 두 줄 — 초기 뮤직공방과 같은 굵기·번짐 */
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.lineWidth = Math.max(1.6, R().size().W * 0.0015);
+    g.strokeStyle = 'rgba(255,255,255,.96)';
+    g.shadowColor = 'rgba(255,255,255,.45)';
+    g.shadowBlur = Math.max(6, Math.min(R().size().W, R().size().H) * 0.012);
+    for (const dir of [-1, 1]) {
+      g.beginPath();
+      for (let i = 0; i < N; i++) {
+        const x = x0 + stepX * i, y = cy + dir * pts[i] * amp;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.globalAlpha = dir === -1 ? 0.95 : 0.55;
+      g.stroke();
+    }
+    g.restore();
+    const half = Math.max(maxAbs * amp, q.h * 0.03);
+    return { x0, x1: x0 + q.w, y0: cy - half, y1: cy + half };
   }
 
   /* PC 판과 똑같은 소리 분석 — idleFreq / getBars / waveData 를 그대로 옮겼다 */
@@ -1992,48 +2345,6 @@
     return out;
   }
 
-  function pcWaveData(t, n) {
-    const lv = S.engine ? S.engine.levels() : null;
-    const out = new Float32Array(n);
-    if (lv && lv.live && lv.wave) {
-      const step = lv.wave.length / n;
-      for (let i = 0; i < n; i++) out[i] = (lv.wave[Math.floor(i * step)] - 128) / 128;
-    } else {
-      for (let i = 0; i < n; i++) {
-        const p = i / (n - 1);
-        out[i] = 0.5 * Math.sin(p * Math.PI * 6 + t * 2.2) * Math.sin(t * 0.85 + p * 3.4)
-          + 0.22 * Math.sin(p * Math.PI * 15 + t * 3.9)
-          + 0.1 * Math.sin(p * Math.PI * 27 - t * 1.7);
-      }
-    }
-    return out;
-  }
-
-  /* 파도만 천천히 흐르게 — 프레임마다 너무 빨리 떨리지 않도록 0.2초에 걸쳐 따라간다 */
-  const WAVE_N = 128;
-  const waveBuf = new Float32Array(WAVE_N);
-  let waveReady = false;
-  let waveLastT = -1;
-
-  function resetWaveSmooth() {
-    waveReady = false;
-    waveLastT = -1;
-    waveBuf.fill(0);
-  }
-
-  function smoothWave(raw, t) {
-    if (!waveReady || waveLastT < 0 || Math.abs(t - waveLastT) > 0.5) {
-      for (let i = 0; i < WAVE_N; i++) waveBuf[i] = raw[i] || 0;
-      waveReady = true;
-    } else {
-      const dt = S.clamp(t - waveLastT, 1 / 120, 0.25);
-      const k = S.clamp(1 - Math.exp(-dt / 0.2), 0.02, 1);
-      for (let i = 0; i < WAVE_N; i++) waveBuf[i] += ((raw[i] || 0) - waveBuf[i]) * k;
-    }
-    waveLastT = t;
-    return waveBuf;
-  }
-
   /* ① 중앙 막대형 — 가운데를 기준으로 좌우 대칭인 막대 48개 */
   function pcDrawCenter(g, W, H, baseY, t) {
     const st = S.state;
@@ -2071,88 +2382,6 @@
     return { x0: W / 2 - areaW / 2, x1: W / 2 + areaW / 2, y0: baseY - maxH * 1.05, y1: baseY + maxH * 1.05 };
   }
 
-  /* ② 잔잔한 파도 — 가는 선 두 줄이 위아래로 겹친 물결 */
-  function pcDrawWave(g, W, H, baseY, t) {
-    const N = 128;
-    const pts = smoothWave(pcWaveData(t, N), t);
-    const areaW = W * 0.84;
-    const amp = H * 0.052;
-    const x0 = W / 2 - areaW / 2;
-    const stepX = areaW / (N - 1);
-
-    g.save();
-    /* 두 줄 사이를 아주 옅게 채운 띠 */
-    g.beginPath();
-    for (let i = 0; i < N; i++) {
-      const x = x0 + stepX * i;
-      const y = baseY - pts[i] * amp;
-      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    for (let i = N - 1; i >= 0; i--) {
-      g.lineTo(x0 + stepX * i, baseY + pts[i] * amp);
-    }
-    g.closePath();
-    const ribbon = g.createLinearGradient(x0, 0, x0 + areaW, 0);
-    ribbon.addColorStop(0, 'rgba(255,255,255,0)');
-    ribbon.addColorStop(0.18, 'rgba(255,255,255,0.26)');
-    ribbon.addColorStop(0.82, 'rgba(255,255,255,0.26)');
-    ribbon.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = ribbon;
-    g.fill();
-
-    /* 또렷한 두 줄 */
-    g.strokeStyle = '#FFFFFF';
-    g.lineWidth = Math.max(1.6, W * 0.0015);
-    g.lineJoin = 'round';
-    g.shadowColor = 'rgba(255,255,255,0.45)';
-    g.shadowBlur = 16;
-    for (const dir of [-1, 1]) {
-      g.beginPath();
-      for (let i = 0; i < N; i++) {
-        const x = x0 + stepX * i;
-        const y = baseY + dir * pts[i] * amp;
-        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-      }
-      g.globalAlpha = dir === -1 ? 0.95 : 0.55;
-      g.stroke();
-    }
-    g.restore();
-    return { x0, x1: x0 + areaW, y0: baseY - amp * 1.15, y1: baseY + amp * 1.15 };
-  }
-
-  /* ③ 동그란 링 — 동그라미 둘레로 막대가 뻗는다 */
-  function pcDrawRing(g, W, H, baseY, t) {
-    const N = 72;
-    const bars = pcGetBars(N, t);
-    const cx = W / 2, cy = baseY;
-    const rBase = Math.min(W, H) * (S.state.aspect === '9:16' ? 0.085 : 0.078);
-    const len = Math.min(W, H) * (S.state.aspect === '9:16' ? 0.055 : 0.048);
-
-    g.save();
-    g.strokeStyle = '#FFFFFF';
-    g.lineCap = 'round';
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2 - Math.PI / 2;
-      const v = Math.pow(S.clamp(bars[i], 0, 1.2), 1.1);
-      const r0 = rBase;
-      const r1 = rBase + Math.max(3, v * len);
-      g.lineWidth = Math.max(2, W * 0.0022);
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      g.stroke();
-    }
-    /* 안쪽 가는 동그라미 */
-    g.globalAlpha = 0.4;
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.arc(cx, cy, rBase - 6, 0, Math.PI * 2);
-    g.stroke();
-    g.restore();
-    const r = rBase + len;
-    return { x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r };
-  }
-
   /* ④ 얇은 선 — 아주 짧은 막대 140개와 바닥선 */
   function pcDrawLine(g, W, H, baseY, t) {
     const N = 140;
@@ -2173,9 +2402,8 @@
     return { x0: W / 2 - areaW * 0.6, x1: W / 2 + areaW * 0.6, y0: baseY - maxH * 1.2, y1: baseY + maxH * 1.2 };
   }
 
-  const PC_EQ = { center: pcDrawCenter, wave: pcDrawWave, ring: pcDrawRing, line: pcDrawLine };
+  const PC_EQ = { pc_center: pcDrawCenter, line: pcDrawLine };
 
-  /* 크기(scale)·가로 위치(x)만큼 옮기고 키운 뒤 PC 판 그림을 그린다 */
   function paintPc(style, g, t) {
     const draw = PC_EQ[style];
     if (!draw) return null;
@@ -2196,16 +2424,18 @@
     try { box = draw(g, W, H, baseY, t); }
     finally { g.restore(); }
     if (!box) return null;
-    /* 키우거나 옮긴 만큼 상자도 같이 따라가게 */
     const mx = (x) => ex * W + sc * (x - W / 2);
     const my = (y) => baseY + sc * (y - baseY);
     return { x0: mx(box.x0), x1: mx(box.x1), y0: my(box.y0), y1: my(box.y1) };
   }
 
   const EQ_PAINT = {
-    center: (g, t) => paintPc('center', g, t),
-    wave: (g, t) => paintPc('wave', g, t),
-    ring: (g, t) => paintPc('ring', g, t),
+    capsule: paintCapsule,
+    player: paintPlayer,
+    progressbar: paintProgressBar,
+    bars: paintBars,
+    center: paintCenter,
+    pc_center: (g, t) => paintPc('pc_center', g, t),
     line: (g, t) => paintPc('line', g, t)
   };
 
@@ -2387,7 +2617,7 @@
     const baseFull = R().setFullRes;
     R().setFullRes = function (on) { reelsFullRes = !!on; return baseFull.call(R(), on); };
     R().draw = function (t) {
-      const style = (st.eq && st.eq.style) || 'center';
+      const style = (st.eq && st.eq.style) || 'capsule';
       const paint = EQ_PAINT[style];
       /* 상하 애니메이션 — 가사는 우리가 세 줄로 그린다 */
       const roll = st.anim === 'updown' && !R().editingId;
@@ -3347,7 +3577,7 @@
 
     R().showSel = false;
     R().setFullRes(true);
-    resetWaveSmooth();
+    resetCenterSmooth();
     const cv = R().getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
     let doneFrames = 0;
