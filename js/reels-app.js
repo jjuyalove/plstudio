@@ -295,7 +295,7 @@
     if (name === 'preview') {
       const tr = activeTrack();
       const pt = $('#previewTitle');
-      if (pt) pt.textContent = tr ? tr.name : '꾸미기 · 저장';
+      if (pt) pt.textContent = tr ? tr.name : '';
       setSel(selId || null);
       updateSaveUI();
     }

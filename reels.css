@@ -117,6 +117,9 @@ body.sheet-open .reels-stage .stage-host { align-items: flex-start; }
   box-shadow: 0 8px 30px rgba(0, 0, 0, .55);
 }
 body.sheet-open .frame-box { border-radius: 10px; }
+/* 9:16 은 화면 끝까지 채우므로 위 모서리를 각지게 */
+body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radius: 0 0 12px 12px; }
+body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
 .frame-box canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
 .gesture-layer {
   position: absolute;
