@@ -17,7 +17,7 @@
 </style>
 </head>
 <body>
-<div class="wrap"><iframe id="fr" src="reels.html?v=20261206q"></iframe></div>
+<div class="wrap"><iframe id="fr"></iframe></div>
 <div id="hud"></div>
 <script>
   var hud = document.getElementById('hud');
@@ -29,6 +29,7 @@
   }
   window.addEventListener('error', function (e) { add('parent-error', e.message + ' @' + e.filename + ':' + e.lineno); });
   var fr = document.getElementById('fr');
+  fr.src = 'reels.html?v=' + Date.now();
   fr.addEventListener('load', function () {
     var w = fr.contentWindow;
     if (!w) return;
