@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>🎬 릴스 플리 공방</title>
+<meta name="description" content="인스타그램 릴스처럼 화면 가득 미리보고, 아래에서 메뉴를 꺼내는 플레이리스트 영상 만들기" />
+<meta name="application-name" content="릴스 플리 공방" />
+<meta name="apple-mobile-web-app-title" content="릴스 플리 공방" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#000000" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+<link rel="stylesheet" href="reels.css?v=20261206a" />
+</head>
+<body>
+
+<!-- 프레임공방과 같은 복슬복슬 먼지 캐릭터 5종 (릴스 메뉴 아이콘으로 그대로 쓴다) -->
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <filter id="pom-fuzz" x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.22" numOctaves="1" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="4.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <radialGradient id="grad-pom-yellow" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#FDE047"/><stop offset="72%" stop-color="#FACC15"/><stop offset="100%" stop-color="#F59E0B"/>
+    </radialGradient>
+    <radialGradient id="grad-pom-orange" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="72%" stop-color="#FB923C"/><stop offset="100%" stop-color="#F97316"/>
+    </radialGradient>
+    <radialGradient id="grad-pom-pink" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#FBCFE8"/><stop offset="70%" stop-color="#FDA4AF"/><stop offset="100%" stop-color="#FB7185"/>
+    </radialGradient>
+    <radialGradient id="grad-pom-blue" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#93C5FD"/><stop offset="72%" stop-color="#60A5FA"/><stop offset="100%" stop-color="#3B82F6"/>
+    </radialGradient>
+    <radialGradient id="grad-pom-green" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#BEF264"/><stop offset="72%" stop-color="#84CC16"/><stop offset="100%" stop-color="#65A30D"/>
+    </radialGradient>
+
+    <symbol id="char-clapper" viewBox="0 0 120 120">
+      <ellipse cx="56" cy="108" rx="28" ry="6" fill="#E2E8F0"/>
+      <path d="M46 90 Q46 102 38 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M66 90 Q66 102 74 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M18 28 L27 32 M25 18 L32 25 M36 13 L39 22" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M28 68 Q16 64 15 52" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="15" cy="51" r="4.5" fill="#3F342F"/>
+      <circle cx="56" cy="60" r="31.5" fill="url(#grad-pom-yellow)" filter="url(#pom-fuzz)"/>
+      <circle cx="48" cy="55" r="3.6" fill="#3F342F"/>
+      <path d="M68 51 L61 54.5 L68 58" stroke="#3F342F" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M51 63 Q57 62 63 63 C62 72, 52 72, 51 63 Z" fill="#3F342F"/>
+      <path d="M53.5 68.5 Q57 66 60.5 68.5 Q57 71.5 53.5 68.5 Z" fill="#EF6C66"/>
+      <g transform="translate(68, 52)">
+        <rect x="0" y="13" width="34" height="24" rx="4" fill="#3F342F"/>
+        <polygon points="14,19 14,31 24,25" fill="#FFFFFF"/>
+        <g transform="rotate(-16 2 13)">
+          <rect x="0" y="4" width="34" height="9" rx="2.5" fill="#3F342F"/>
+          <path d="M6 4 L11 13 M15 4 L20 13 M24 4 L29 13" stroke="#FFFFFF" stroke-width="3.2"/>
+        </g>
+      </g>
+      <circle cx="76" cy="88" r="4.5" fill="#3F342F"/>
+    </symbol>
+
+    <symbol id="char-gallery" viewBox="0 0 120 120">
+      <ellipse cx="56" cy="108" rx="28" ry="6" fill="#E2E8F0"/>
+      <path d="M46 90 Q46 102 38 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M66 90 Q66 102 74 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M84 19 L89 12 M90 27 L98 22 M93 36 L102 34" stroke="#F59E0B" stroke-width="3.6" stroke-linecap="round"/>
+      <circle cx="55" cy="60" r="31.5" fill="url(#grad-pom-orange)" filter="url(#pom-fuzz)"/>
+      <circle cx="48" cy="54" r="3.6" fill="#3F342F"/>
+      <circle cx="65" cy="52" r="3.6" fill="#3F342F"/>
+      <path d="M53 60 Q58.5 59 64 60 C63 69, 54 69, 53 60 Z" fill="#3F342F"/>
+      <path d="M55.5 65.5 Q58.5 63.5 61.5 65.5 Q58.5 68 55.5 65.5 Z" fill="#EF6C66"/>
+      <g transform="translate(61, 61) rotate(-5)">
+        <rect x="0" y="6" width="38" height="27" rx="6" fill="#3F342F"/>
+        <path d="M10 6 L14 1 H24 L28 6 Z" fill="#3F342F"/>
+        <circle cx="20" cy="19.5" r="9.5" fill="#FFFFFF"/>
+        <circle cx="20" cy="19.5" r="6.5" fill="#60A5FA"/>
+        <circle cx="17.5" cy="17" r="2" fill="#FFFFFF"/>
+        <circle cx="31" cy="12" r="2.2" fill="#FFFFFF"/>
+      </g>
+      <path d="M40 76 Q48 83 59 80" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="60" cy="80" r="4.5" fill="#3F342F"/>
+      <circle cx="98" cy="76" r="4.2" fill="#3F342F"/>
+    </symbol>
+
+    <symbol id="char-text" viewBox="0 0 120 120">
+      <ellipse cx="56" cy="108" rx="28" ry="6" fill="#E2E8F0"/>
+      <path d="M46 90 Q46 102 38 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M66 90 Q66 102 74 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M84 31 C84 31, 72 22, 72 15 C72 11.2, 75 8.5, 78.5 8.5 C81 8.5, 83 10, 84 12 C85 10, 87 8.5, 89.5 8.5 C93 8.5, 96 11.2, 96 15 C96 22, 84 31, 84 31 Z" fill="#FB7185" stroke="#E11D48" stroke-width="1.5"/>
+      <path d="M97 44 C97 44, 89.5 38.5, 89.5 34 C89.5 31.6, 91.4 30, 93.6 30 C95.2 30, 96.4 31, 97 32.2 C97.6 31, 98.8 30, 100.4 30 C102.6 30, 104.5 31.6, 104.5 34 C104.5 38.5, 97 44, 97 44 Z" fill="#F43F5E"/>
+      <path d="M30 70 Q18 68 16 58" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="16" cy="57" r="4.5" fill="#3F342F"/>
+      <path d="M82 68 Q94 64 96 52" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="96" cy="51" r="4.5" fill="#3F342F"/>
+      <circle cx="56" cy="60" r="31.5" fill="url(#grad-pom-pink)" filter="url(#pom-fuzz)"/>
+      <path d="M40 54 Q46 46 52 54" stroke="#3F342F" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M62 52 Q68 44 74 52" stroke="#3F342F" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M51 60 Q58 59 65 60 C64 71, 52 71, 51 60 Z" fill="#3F342F"/>
+      <path d="M54 66.5 Q58 63.5 62 66.5 Q58 70 54 66.5 Z" fill="#F472B6"/>
+    </symbol>
+
+    <symbol id="char-music" viewBox="0 0 120 120">
+      <ellipse cx="56" cy="108" rx="28" ry="6" fill="#E2E8F0"/>
+      <path d="M46 90 Q46 102 38 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M66 90 Q66 102 74 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M92 31 V16 L106 13 V27" stroke="#3F342F" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="89" cy="31" r="3.6" fill="#3F342F"/>
+      <circle cx="103" cy="27" r="3.6" fill="#3F342F"/>
+      <path d="M106 46 V34 L112 37" stroke="#3F342F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="103.5" cy="46" r="3.2" fill="#3F342F"/>
+      <path d="M24 58 C24 22, 88 22, 88 58" stroke="#3F342F" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <circle cx="56" cy="62" r="30.5" fill="url(#grad-pom-blue)" filter="url(#pom-fuzz)"/>
+      <ellipse cx="24" cy="61" rx="7" ry="13" transform="rotate(-8 24 61)" fill="#3F342F"/>
+      <ellipse cx="27" cy="61" rx="3.5" ry="10" transform="rotate(-8 27 61)" fill="#FFFFFF"/>
+      <ellipse cx="88" cy="61" rx="7" ry="13" transform="rotate(8 88 61)" fill="#3F342F"/>
+      <ellipse cx="85" cy="61" rx="3.5" ry="10" transform="rotate(8 85 61)" fill="#FFFFFF"/>
+      <path d="M42 58 Q46 64 50 58" stroke="#3F342F" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+      <path d="M62 58 Q66 64 70 58" stroke="#3F342F" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+      <path d="M51 67 Q56 73 61 67" stroke="#3F342F" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+      <path d="M27 77 Q26 86 35 86" stroke="#3F342F" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M85 77 Q86 86 77 86" stroke="#3F342F" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    </symbol>
+
+    <symbol id="char-effect" viewBox="0 0 120 120">
+      <ellipse cx="56" cy="108" rx="28" ry="6" fill="#E2E8F0"/>
+      <path d="M46 90 Q46 102 38 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M66 90 Q66 102 74 104" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M90 14 L93 22 L101 25 L93 28 L90 36 L87 28 L79 25 L87 22 Z" fill="#FDE047" stroke="#F59E0B" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M101 35 L103 40 L108 42 L103 44 L101 49 L99 44 L94 42 L99 40 Z" fill="#FDE047" stroke="#F59E0B" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M23 20 L25 26 L31 28 L25 30 L23 36 L21 30 L15 28 L21 26 Z" fill="#7DD3FC" stroke="#0284C7" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M30 70 Q18 66 17 55" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="17" cy="54" r="4.5" fill="#3F342F"/>
+      <path d="M82 70 Q94 66 95 55" stroke="#3F342F" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <circle cx="95" cy="54" r="4.5" fill="#3F342F"/>
+      <circle cx="56" cy="60" r="31.5" fill="url(#grad-pom-green)" filter="url(#pom-fuzz)"/>
+      <circle cx="46" cy="54" r="3.6" fill="#3F342F"/>
+      <circle cx="66" cy="54" r="3.6" fill="#3F342F"/>
+      <ellipse cx="38" cy="61" rx="3.8" ry="2.2" fill="#FB7185" opacity="0.55"/>
+      <ellipse cx="74" cy="61" rx="3.8" ry="2.2" fill="#FB7185" opacity="0.55"/>
+      <path d="M50 61 Q56 60 62 61 C61 71, 51 71, 50 61 Z" fill="#3F342F"/>
+      <path d="M52.5 67 Q56 64.5 59.5 67 Q56 70 52.5 67 Z" fill="#EF6C66"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="phone-stage">
+
+  <!-- ============ 릴스 화면 (영상 + 오른쪽 메뉴 + 바텀 시트) ============ -->
+  <div id="view-home" class="view reels is-open">
+    <div class="reels-stage" id="stageArea" data-aspect="9:16">
+      <div class="stage-host" id="stageHome">
+        <div class="stage-wrap" id="stageWrap">
+          <div class="frame-box" id="frameBox">
+            <canvas id="sceneCanvas" width="1080" height="1920"></canvas>
+            <div class="gesture-layer" id="gestureLayer" role="img" aria-label="영상 화면 — 글자를 끌어 옮기고, 글자를 두 번 톡 하면 그 자리에서 고쳐요"></div>
+            <div class="sel-box" id="selBox" hidden>
+              <span class="sel-h" data-h="nw"></span>
+              <span class="sel-h" data-h="ne"></span>
+              <span class="sel-h" data-h="sw"></span>
+              <span class="sel-h" data-h="se"></span>
+              <button type="button" class="sel-x" id="selDel" aria-label="이 글자 지우기" hidden>✕</button>
+            </div>
+            <span class="sel-tag" id="selTag" hidden>선택</span>
+            <textarea id="inlineText" class="inline-text" hidden rows="1" autocomplete="off" spellcheck="false" maxlength="200" aria-label="글자 고치기 — 엔터로 줄을 바꿔요"></textarea>
+            <button type="button" class="inline-done" id="inlineDone" hidden>완료</button>
+          </div>
+        </div>
+      </div>
+      <div class="reels-shade" aria-hidden="true"></div>
+    </div>
+
+    <!-- 위: 브랜드 · 비율 · 새로 시작 -->
+    <header class="reels-top">
+      <div class="rt-brand">
+        <svg aria-hidden="true"><use href="#char-clapper"/></svg>
+        <span>릴스 플리 공방</span>
+      </div>
+      <div class="rt-ratio" id="ratioChipsTop" role="group" aria-label="화면 비율">
+        <button type="button" class="rt-chip" data-ratio="9:16">9:16</button>
+        <button type="button" class="rt-chip" data-ratio="16:9">16:9</button>
+        <button type="button" class="rt-chip" data-ratio="1:1">1:1</button>
+      </div>
+      <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
+    </header>
+
+    <!-- 아래: 재생 조작 + 곡 정보 -->
+    <div class="reels-ctl">
+      <button type="button" class="btn-play" id="btnPlay" aria-label="재생">▶</button>
+      <button type="button" class="btn-sound" id="btnSound" aria-label="소리" aria-pressed="true" hidden>🔊</button>
+      <span class="timer" id="timer">0:00 / 0:00</span>
+      <button type="button" class="btn-expand" id="btnExpand" aria-label="크게 보기" aria-pressed="false" hidden>⛶</button>
+    </div>
+
+    <div class="reels-caption">
+      <div class="rc-user">
+        <svg aria-hidden="true"><use href="#char-music"/></svg>
+        <b>jjuya Music</b>
+        <span>· 플리 공방</span>
+      </div>
+      <div class="rc-title" id="capTitle">나의 플레이리스트</div>
+      <div class="rc-meta" id="capSub">노래를 골라 주세요</div>
+    </div>
+
+    <!-- 오른쪽 세로 플로팅 메뉴 -->
+    <nav class="reels-menu" id="reelsMenu" aria-label="만들기 메뉴">
+      <button type="button" class="rm-btn" id="card-photo" data-tone="photo">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#char-gallery"/></svg></span>
+        <span class="rm-label">사진</span>
+        <span class="rm-badge" id="badge-photo">사진 선택</span>
+      </button>
+      <button type="button" class="rm-btn" id="card-music" data-tone="music">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#char-music"/></svg></span>
+        <span class="rm-label">음악</span>
+        <span class="rm-badge" id="badge-music">음악 없음</span>
+      </button>
+      <button type="button" class="rm-btn" id="card-lyrics" data-tone="lyrics">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#char-text"/></svg></span>
+        <span class="rm-label">가사</span>
+        <span class="rm-badge" id="badge-lyrics">가사 없음</span>
+      </button>
+      <button type="button" class="rm-btn" id="card-effect" data-tone="effect">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#char-effect"/></svg></span>
+        <span class="rm-label">효과</span>
+        <span class="rm-badge" id="badge-effect">없음</span>
+      </button>
+      <button type="button" class="rm-btn" id="btnAddText" data-tone="text">
+        <span class="rm-ico is-letter">가<span>＋</span></span>
+        <span class="rm-label">글자</span>
+      </button>
+      <button type="button" class="rm-btn is-main" id="btnOpenPreview" data-tone="save">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#char-clapper"/></svg></span>
+        <span class="rm-label">꾸미기</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============ 바텀 시트 ============ -->
+  <section class="reels-sheet" id="reelsSheet" aria-hidden="true" aria-label="편집 메뉴">
+    <div class="sheet-grip-wrap" id="sheetGrip" role="button" tabindex="0" aria-label="손잡이를 아래로 당겨 닫기">
+      <span class="sheet-grip"></span>
+    </div>
+    <div class="sheet-inner">
+
+      <!-- 1. 사진선택 -->
+      <div id="view-gallery" class="panel panel-gallery">
+        <div class="view-head">
+          <button type="button" class="btn-back" data-close="gallery">◀ 뒤로</button>
+          <h2>사진</h2>
+          <span class="head-slot" id="galleryCount">0 / 24</span>
+        </div>
+        <div class="subbar">
+          <div class="subbar-row">
+            <span class="sb-label">📐 화면 비율</span>
+            <div class="sb-chips" id="ratioChips" role="group" aria-label="화면 비율">
+              <button type="button" class="chip" data-ratio="9:16">9:16</button>
+              <button type="button" class="chip is-on" data-ratio="16:9">16:9</button>
+              <button type="button" class="chip" data-ratio="1:1">1:1</button>
+            </div>
+          </div>
+          <div class="subbar-row">
+            <span class="sb-label">🖼 화면 배치</span>
+            <div class="sb-chips" id="fitChips" role="group" aria-label="화면 배치">
+              <button type="button" class="chip is-on" data-fit="cover">채우기</button>
+              <button type="button" class="chip" data-fit="contain">끼우기</button>
+              <button type="button" class="chip" data-fit="center">가운데</button>
+            </div>
+          </div>
+          <div class="subbar-row">
+            <span class="sb-label">🎨 뒷 배경</span>
+            <div class="sb-chips" id="bgChips" role="group" aria-label="뒷 배경">
+              <button type="button" class="chip" data-bgkind="white">흰색</button>
+              <button type="button" class="chip is-on" data-bgkind="black">검정</button>
+              <button type="button" class="chip" data-bgkind="blur">블러</button>
+            </div>
+          </div>
+          <div class="subbar-row">
+            <span class="sb-label">⏱ 사진 1장당</span>
+            <div class="sb-chips" id="durChips" role="group" aria-label="사진 1장당 시간">
+              <button type="button" class="chip is-on" data-dur="4">4초</button>
+              <button type="button" class="chip" data-dur="8">8초</button>
+              <button type="button" class="chip" data-dur="10">10초</button>
+            </div>
+          </div>
+        </div>
+        <div class="view-body">
+          <div class="gallery-grid" id="galleryGrid"></div>
+          <div class="gallery-empty" id="galleryEmpty">
+            <p>🖼️</p>
+            <p>아직 고른 사진이 없어요</p>
+          </div>
+          <p class="hint-line">사진을 꾹 누르면 순서를 바꿀 수 있어요</p>
+        </div>
+        <div class="view-foot">
+          <div class="btn-add-photo">
+            <input type="file" id="photoInput" accept="image/*" multiple class="native-file-overlay" aria-label="사진 추가하기" />
+            <span>➕ 사진 추가</span>
+          </div>
+          <button type="button" class="btn-confirm" id="btnGalleryOk">확인</button>
+        </div>
+      </div>
+
+      <!-- 2. 음악 -->
+      <div id="view-music" class="panel panel-music">
+        <div class="view-head">
+          <button type="button" class="btn-back" data-close="music">◀ 뒤로</button>
+          <h2>음악</h2>
+          <span class="head-slot"></span>
+        </div>
+        <div class="view-body">
+          <button type="button" class="big-btn paste" id="btnPasteLyrics">
+            <span class="bb-ico">📋</span>
+            <span class="bb-text"><span class="bb-title">가사 붙여넣기</span></span>
+          </button>
+
+          <div class="pl-box" id="playlistBox" hidden>
+            <div class="pl-head">
+              <span class="pl-title">🎼 플레이리스트 <b id="plCount">0곡</b></span>
+              <span class="pl-total" id="plTotal">0:00</span>
+            </div>
+            <div class="pl-list" id="playlistList"></div>
+          </div>
+
+          <div class="track-list" id="trackList"></div>
+
+          <div class="btn-import" id="btnImport">
+            <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple class="native-file-overlay" aria-label="내 음악 가져오기" />
+            <div class="imp-l">
+              <span class="track-ico" id="importIco">📂</span>
+              <span class="imp-text">
+                <span class="imp-name" id="importName">내 음악 가져오기</span>
+                <span class="imp-sub" id="importSub" hidden></span>
+              </span>
+            </div>
+            <span class="imp-r" id="importAction">파일 열기</span>
+          </div>
+
+          <div class="music-fields">
+            <span class="mf-label">✍️ 제목 · 가수명 <em>엔터로 줄을 바꿔요</em></span>
+            <textarea id="inputTitle" rows="1" maxlength="80" placeholder="큰제목 (노래 제목)" autocomplete="off" aria-label="큰제목"></textarea>
+            <textarea id="inputSub" rows="1" maxlength="80" placeholder="가수명 · 소제목" autocomplete="off" aria-label="가수명"></textarea>
+          </div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnMusicOk">확인</button>
+        </div>
+      </div>
+
+      <!-- 3. 가사 업로드 -->
+      <div id="view-lyrics" class="panel panel-lyrics">
+        <div class="view-head">
+          <button type="button" class="btn-back" data-close="lyrics">◀ 뒤로</button>
+          <h2>가사</h2>
+          <span class="head-slot"></span>
+        </div>
+        <div class="view-body">
+          <div class="big-btn" id="btnSrtUpload">
+            <input type="file" id="srtInput" accept=".srt,.txt,text/plain" class="native-file-overlay" aria-label="가사 파일 올리기" />
+            <span class="bb-ico">📄</span>
+            <span class="bb-text"><span class="bb-title">가사파일 업로드</span></span>
+          </div>
+
+          <div class="big-btn ai" id="btnAiPrompt">
+            <span class="bb-ico">🤖</span>
+            <span class="bb-text"><span class="bb-title">[ AI 가사 파일 만들기 ]</span></span>
+          </div>
+
+          <button type="button" class="big-btn edit" id="btnLyricEdit" hidden>
+            <span class="bb-ico">✏️</span>
+            <span class="bb-text"><span class="bb-title">가사 수정</span></span>
+          </button>
+
+          <div class="lyric-status" id="lyricStatus" hidden></div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnLyricsOk">확인</button>
+        </div>
+      </div>
+
+      <!-- 4. 효과 -->
+      <div id="view-effect" class="panel panel-effect">
+        <div class="view-head">
+          <button type="button" class="btn-back" data-close="effect">◀ 뒤로</button>
+          <h2>효과</h2>
+          <span class="head-slot"></span>
+        </div>
+        <div class="view-body">
+          <div class="effect-grid" id="effectGrid">
+            <button type="button" class="effect-card is-on" data-fx="none"><span class="ef-ico">🚫</span><span class="ef-name">없음</span></button>
+            <button type="button" class="effect-card" data-fx="snow"><span class="ef-ico">❄️</span><span class="ef-name">하얀 눈</span></button>
+            <button type="button" class="effect-card" data-fx="sparkle"><span class="ef-ico">✨</span><span class="ef-name">반짝이</span></button>
+            <button type="button" class="effect-card" data-fx="bokeh"><span class="ef-ico">🌟</span><span class="ef-name">따뜻한 빛망울</span></button>
+          </div>
+
+          <div class="fx-amount-row" id="fxAmountRow">
+            <span class="sb-label">💫 양 조절</span>
+            <input type="range" class="pm-range" id="fxAmount" min="0" max="100" step="1" value="60" aria-label="효과 양" />
+            <span class="sb-val" id="fxAmountVal">60%</span>
+          </div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnEffectOk">확인</button>
+        </div>
+      </div>
+
+      <!-- 5. 꾸미기 · 저장 -->
+      <div id="view-preview" class="panel panel-design">
+        <div class="view-head">
+          <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
+          <h2>꾸미기 · 저장</h2>
+          <span class="head-slot" id="previewTitle"></span>
+        </div>
+        <div class="view-body">
+          <div class="p-slider-row">
+            <span class="p-slider-label">💧 투명도</span>
+            <input type="range" class="pm-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="사진 투명도" />
+            <span class="p-slider-val" id="opacityVal">100%</span>
+          </div>
+          <div class="p-slider-row">
+            <span class="p-slider-label">📊 이퀄 크기</span>
+            <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
+            <span class="p-slider-val" id="eqSizeVal">100%</span>
+          </div>
+          <div class="p-slider-row">
+            <span class="p-slider-label">🎤 가사 크기</span>
+            <input type="range" class="pm-range" id="lyricSizeRange" min="50" max="220" step="1" value="100" aria-label="가사 글자 크기" />
+            <span class="p-slider-val" id="lyricSizeVal">100%</span>
+          </div>
+
+          <div class="opt-label">글꼴</div>
+          <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
+            <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name">단디체</span></button>
+            <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
+            <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
+            <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
+          </div>
+
+          <div class="opt-label">이퀄라이저</div>
+          <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
+            <button type="button" class="eq-chip is-on" data-eq="progress"><b>▍▍▍</b>진행파형</button>
+            <button type="button" class="eq-chip" data-eq="wave"><b>〰</b>파형</button>
+            <button type="button" class="eq-chip" data-eq="baseline"><b>▁▂▃</b>바닥막대</button>
+            <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
+            <button type="button" class="eq-chip" data-eq="player"><b>𝄞</b>플레이어</button>
+          </div>
+
+          <div class="opt-label">가사 애니</div>
+          <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
+            <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
+            <button type="button" class="eq-chip" data-anim="karaoke">노래방</button>
+            <button type="button" class="eq-chip" data-anim="updown">상하</button>
+            <button type="button" class="eq-chip" id="btnPanZoom" aria-pressed="false">팬줌</button>
+          </div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-save" id="btnSave">
+            <span class="sv-ico">🎬</span>
+            <span class="sv-text">
+              <span id="saveLabel">영상 저장</span>
+              <span class="sv-sub" id="saveSub">노래를 먼저 골라 주세요</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 저장 중 ============ -->
+  <div id="view-saving" class="overlay-view saving">
+    <div class="overlay-center">
+      <div class="save-card">
+        <svg class="save-char" aria-hidden="true"><use href="#char-clapper"/></svg>
+        <h2>영상 만드는 중</h2>
+        <div class="save-pct" id="savePct">0%</div>
+        <div class="save-bar"><i id="saveBar"></i></div>
+        <p class="save-note" id="saveNote">준비하고 있어요…</p>
+        <button type="button" class="btn-cancel" id="btnCancelSave">취소하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 완성 ============ -->
+  <div id="view-complete" class="overlay-view complete">
+    <div class="complete-inner">
+      <h2>🎉 영상 완성!</h2>
+      <div class="complete-video"><video id="completeVideo" controls playsinline></video></div>
+      <div class="complete-btns">
+        <div class="saved-badge">✅ 갤러리에 저장되었어요</div>
+        <button type="button" class="btn-share" id="btnShare">💬 공유하기</button>
+        <button type="button" class="btn-home" id="btnGoHome">🏠 처음으로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ AI 프롬프트 ============ -->
+  <div class="modal" id="aiModal" role="dialog" aria-modal="true" aria-label="AI 가사 파일 만들기">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>AI 가사 파일 만들기</h3>
+        <button type="button" class="btn-back" id="btnAiClose">닫기</button>
+      </div>
+      <p class="modal-note">아래 프롬프트를 그대로 쓰거나 고쳐서 AI 스튜디오에서 음원을 올리고 SRT 파일을 만들어 저장해요. 파일을 저장하고 이 화면으로 돌아오면 이 창은 저절로 닫혀요.</p>
+      <textarea class="prompt-area" id="aiPrompt" spellcheck="false" aria-label="AI 프롬프트">첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘.</textarea>
+      <a class="btn-ai-studio" id="aiStudioLink" href="https://aistudio.google.com/prompts/new_chat" target="_blank" rel="noopener">🚀 AI스튜디오</a>
+      <button type="button" class="btn-ghost" id="btnAiCopy">📋 프롬프트 복사</button>
+    </div>
+  </div>
+
+  <!-- ============ 가사 수정 (SRT 코드) ============ -->
+  <div class="modal" id="lyricEditModal" role="dialog" aria-modal="true" aria-label="가사 수정">
+    <div class="modal-card lyric-edit-card">
+      <div class="modal-head">
+        <h3>가사 수정</h3>
+        <button type="button" class="btn-back" id="btnLyricEditClose">닫기</button>
+      </div>
+      <p class="modal-note">고칠 가사를 칸에서 직접 고치세요. 시간은 그대로 둡니다.</p>
+      <div class="lyric-rows" id="lyricRows"></div>
+      <div class="lyric-edit-btns">
+        <button type="button" class="btn-ghost" id="btnLyricEditCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnLyricEditSave">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 가사 붙여넣기 ============ -->
+  <div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-label="가사 붙여넣기">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>가사 붙여넣기</h3>
+        <button type="button" class="btn-back" id="btnPasteClose">닫기</button>
+      </div>
+      <p class="modal-note">가사를 그대로 붙여넣으면 노래 길이에 맞춰 줄마다 시간을 나눠 넣어요. SRT 코드를 붙여넣으면 그 시간을 그대로 써요.</p>
+      <textarea class="prompt-area" id="pasteArea" spellcheck="false" aria-label="가사 붙여넣기 칸" placeholder="가사를 줄마다 붙여넣으세요"></textarea>
+      <button type="button" class="btn-ghost" id="btnPasteClip">📋 클립보드에서 가져오기</button>
+      <div class="lyric-edit-btns">
+        <button type="button" class="btn-ghost" id="btnPasteCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnPasteApply">적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 글자 수정 (팝업) ============ -->
+  <div class="modal" id="textModal" role="dialog" aria-modal="true" aria-label="글자 수정">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>글자 수정</h3>
+        <button type="button" class="btn-back" id="btnTextClose">닫기</button>
+      </div>
+      <p class="modal-note">화면에 보일 글자를 고치세요. 엔터로 줄을 바꿀 수 있어요.</p>
+      <textarea class="prompt-area" id="textEditArea" rows="3" maxlength="80" spellcheck="false" aria-label="글자 고치기" placeholder="글자를 입력하세요"></textarea>
+      <div class="text-edit-btns">
+        <button type="button" class="btn-ghost" id="btnTextDelete">🗑 지우기</button>
+        <button type="button" class="btn-ghost" id="btnTextCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnTextSave">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 새로 시작 ============ -->
+  <div class="modal" id="resetModal" role="dialog" aria-modal="true" aria-label="새로 시작할까요">
+    <div class="modal-card">
+      <div class="modal-head"><h3>새로 시작할까요?</h3></div>
+      <p class="modal-note">지금 고른 사진·음악·가사가 처음 상태로 돌아가요.</p>
+      <div class="reset-btns">
+        <button type="button" class="btn-ghost" id="btnResetCancel">취소</button>
+        <button type="button" class="btn-confirm" id="btnResetOk">새로 시작</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast-wrap" aria-live="polite"></div>
+
+<script src="js/core.js?v=20261206a"></script>
+<script src="js/lyrics.js?v=20261206a"></script>
+<script src="js/audio.js?v=20261206a"></script>
+<script src="js/pl-render.js?v=20261206a"></script>
+<script src="js/reels-app.js?v=20261206a"></script>
+</body>
+</html>
