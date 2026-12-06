@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261206m" />
+<link rel="stylesheet" href="reels.css?v=20261206n" />
 </head>
 <body>
 
@@ -201,6 +201,17 @@
         <path d="M17.4 13.2v5.4M14.7 15.9h5.4"/>
       </g>
     </symbol>
+    <symbol id="ico-eq" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3.6 10.2v3.6M8.2 6.4v11.2M12.8 4.2v15.6M17.4 7.4v9.2M22 10.8v2.4"/>
+      </g>
+    </symbol>
+    <symbol id="ico-drop" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.2c3 3.3 5.4 6.2 5.4 9.4a5.4 5.4 0 0 1-10.8 0c0-3.2 2.4-6.1 5.4-9.4z"/>
+        <path d="M9.6 13.6a2.4 2.4 0 0 0 2.4 2.4"/>
+      </g>
+    </symbol>
     <symbol id="ico-make" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="10.6" width="18" height="9.8" rx="2.2"/>
@@ -260,19 +271,29 @@
 
     <!-- 위: 브랜드 · 비율 · 새로 시작 -->
     <header class="reels-top">
-      <div class="rt-brand">
-        <svg aria-hidden="true"><use href="#char-brand"/></svg>
-        <span class="rtb-text">
-          <span class="rtb-kicker">Playlist maker</span>
-          <b class="rtb-title">플리 공방</b>
-        </span>
+      <div class="rt-row">
+        <div class="rt-brand">
+          <svg aria-hidden="true"><use href="#char-brand"/></svg>
+          <span class="rtb-text">
+            <span class="rtb-kicker">Playlist maker</span>
+            <b class="rtb-title">플리 공방</b>
+          </span>
+        </div>
+        <div class="rt-ratio" id="ratioChipsTop" role="group" aria-label="화면 비율">
+          <button type="button" class="rt-chip" data-ratio="9:16">9:16</button>
+          <button type="button" class="rt-chip" data-ratio="16:9">16:9</button>
+          <button type="button" class="rt-chip" data-ratio="1:1">1:1</button>
+        </div>
+        <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
       </div>
-      <div class="rt-ratio" id="ratioChipsTop" role="group" aria-label="화면 비율">
-        <button type="button" class="rt-chip" data-ratio="9:16">9:16</button>
-        <button type="button" class="rt-chip" data-ratio="16:9">16:9</button>
-        <button type="button" class="rt-chip" data-ratio="1:1">1:1</button>
+
+      <!-- 비율 막대 바로 아래 오른쪽 — 배경 투명도 -->
+      <div class="rt-opacity" id="rtOpacity" role="group" aria-label="배경 투명도">
+        <svg class="rt-op-ico" aria-hidden="true"><use href="#ico-drop"/></svg>
+        <span class="rt-op-name">투명도</span>
+        <input type="range" class="rt-op-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="배경 투명도 조절" />
+        <span class="rt-op-val" id="opacityVal">100%</span>
       </div>
-      <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
     </header>
 
     <!-- 재생 단추 바로 위: 화면 배치 바꾸기 (채우기 → 끼우기 → 가운데) -->
@@ -313,6 +334,9 @@
       </button>
       <button type="button" class="rm-btn" id="card-effect" aria-label="효과">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-effect"/></svg></span>
+      </button>
+      <button type="button" class="rm-btn" id="card-eq" aria-label="이퀄라이저">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-eq"/></svg></span>
       </button>
       <button type="button" class="rm-btn" id="btnAddText" aria-label="글자 추가">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-text"/></svg></span>
@@ -465,39 +489,14 @@
         </div>
       </div>
 
-      <!-- 5. 꾸미기 · 저장 -->
-      <div id="view-preview" class="panel panel-design">
+      <!-- 5. 이퀄라이저 -->
+      <div id="view-eq" class="panel panel-eq">
         <div class="view-head">
-          <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
-          <h2>꾸미기 · 저장</h2>
-          <span class="head-slot" id="previewTitle"></span>
+          <button type="button" class="btn-back" data-close="eq">◀ 뒤로</button>
+          <h2>이퀄라이저</h2>
+          <span class="head-slot"></span>
         </div>
         <div class="view-body">
-          <div class="p-slider-row">
-            <span class="p-slider-label">💧 투명도</span>
-            <input type="range" class="pm-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="사진 투명도" />
-            <span class="p-slider-val" id="opacityVal">100%</span>
-          </div>
-          <div class="p-slider-row">
-            <span class="p-slider-label">📊 이퀄 크기</span>
-            <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
-            <span class="p-slider-val" id="eqSizeVal">100%</span>
-          </div>
-          <div class="p-slider-row">
-            <span class="p-slider-label">🎤 가사 크기</span>
-            <input type="range" class="pm-range" id="lyricSizeRange" min="50" max="220" step="1" value="100" aria-label="가사 글자 크기" />
-            <span class="p-slider-val" id="lyricSizeVal">100%</span>
-          </div>
-
-          <div class="opt-label">글꼴</div>
-          <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
-            <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name">단디체</span></button>
-            <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
-            <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
-            <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
-          </div>
-
-          <div class="opt-label">이퀄라이저</div>
           <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
             <button type="button" class="eq-chip is-on" data-eq="capsule"><b>◖◗</b>캡슐파형</button>
             <button type="button" class="eq-chip" data-eq="player"><b>♫</b>플레이어</button>
@@ -506,8 +505,34 @@
             <button type="button" class="eq-chip" data-eq="center"><b>≋</b>센터파형</button>
             <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
           </div>
+          <div class="p-slider-row eq-size-row">
+            <span class="p-slider-label">📊 이퀄 크기</span>
+            <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
+            <span class="p-slider-val" id="eqSizeVal">100%</span>
+          </div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnEqOk">확인</button>
+        </div>
+      </div>
 
-          <div class="opt-label">가사 애니</div>
+      <!-- 6. 꾸미기 · 저장 -->
+      <div id="view-preview" class="panel panel-design">
+        <div class="view-head">
+          <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
+          <h2>꾸미기 · 저장</h2>
+          <span class="head-slot" id="previewTitle"></span>
+        </div>
+        <div class="view-body">
+          <div class="opt-label first">글꼴</div>
+          <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
+            <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name">단디체</span></button>
+            <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
+            <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
+            <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
+          </div>
+
+          <div class="opt-label">가사 애니메이션</div>
           <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
             <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
             <button type="button" class="eq-chip" data-anim="karaoke">노래방</button>
@@ -640,6 +665,6 @@
 <script src="js/lyrics.js?v=20261206a"></script>
 <script src="js/audio.js?v=20261206a"></script>
 <script src="js/pl-render.js?v=20261206a"></script>
-<script src="js/reels-app.js?v=20261206m"></script>
+<script src="js/reels-app.js?v=20261206n"></script>
 </body>
 </html>

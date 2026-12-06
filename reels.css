@@ -233,11 +233,18 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
   right: 0;
   z-index: 12;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: calc(8px + env(safe-area-inset-top)) 12px 20px;
   background: linear-gradient(180deg, rgba(8, 10, 14, .88) 0%, rgba(8, 10, 14, .52) 62%, rgba(8, 10, 14, 0) 100%);
   transition: opacity .22s ease;
+}
+.rt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .rt-brand {
   display: flex;
@@ -273,6 +280,80 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
   border: 1px solid rgba(255, 255, 255, .14);
   box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
   backdrop-filter: blur(8px);
+}
+
+/* ---------- 비율 막대 아래 · 오른쪽: 배경 투명도 ---------- */
+.rt-opacity {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 8px;
+  border-radius: 999px;
+  background: rgba(18, 22, 32, .74);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(8px);
+  transition: opacity .2s ease;
+}
+.rt-op-ico { width: 13px; height: 13px; flex: 0 0 auto; color: #93C5FD; }
+.rt-op-name {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: rgba(255, 255, 255, .72);
+  white-space: nowrap;
+}
+/* 슬라이더 — 손가락으로 잡기 쉽게 높이는 넉넉히, 보이는 줄은 4px */
+#rtOpacity .rt-op-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 92px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  outline: none;
+  flex: 0 0 auto;
+}
+#rtOpacity .rt-op-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+    #93C5FD 0%, #93C5FD var(--op-fill, 100%),
+    rgba(255, 255, 255, .20) var(--op-fill, 100%), rgba(255, 255, 255, .20) 100%);
+}
+#rtOpacity .rt-op-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #DBEAFE;
+  border: 2px solid #0E1420;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
+}
+#rtOpacity .rt-op-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .20);
+}
+#rtOpacity .rt-op-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #DBEAFE;
+  border: 2px solid #0E1420;
+}
+.rt-op-val {
+  min-width: 31px;
+  text-align: right;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, .82);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 .rt-chip {
   padding: 4px 9px;
@@ -521,6 +602,8 @@ body.sheet-open .reels-top .rt-ratio { pointer-events: auto; }
 body.sheet-open .rt-brand,
 body.sheet-open .rt-plus { opacity: 0; pointer-events: none; }
 body.sheet-open .rt-ratio { margin-left: 0; }
+/* 메뉴(시트)가 올라오면 위 오른쪽 투명도 줄은 미리보기를 가리지 않게 숨긴다 */
+body.sheet-open .rt-opacity { opacity: 0; pointer-events: none; }
 body.sheet-open .reels-caption { opacity: 0; pointer-events: none; }
 body.sheet-open { --ctl-bottom: calc(var(--sheet-vis) + 8px); }
 /* 메뉴를 터치해 시트가 올라오면 오른쪽 픽토그램은 통째로 사라지고
@@ -931,6 +1014,7 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   color: var(--dim);
   letter-spacing: -0.02em;
 }
+.opt-label.first { margin-top: 0; }
 .font-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .font-chip {
   display: flex;
@@ -962,6 +1046,11 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 }
 .eq-chip b { color: #93C5FD; font-size: 11px; }
 .eq-chip.is-on { border-color: var(--blue); background: var(--blue-soft); color: #BFDBFE; }
+/* 이퀄라이저 전용 메뉴 — 두 줄로 크게, 손가락으로 쉽게 */
+.panel-eq .eq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.panel-eq .eq-chip { justify-content: center; padding: 12px 8px; font-size: 12px; border-radius: 12px; }
+.panel-eq .eq-chip b { font-size: 13px; }
+.panel-eq .eq-size-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid #232B39; }
 .btn-save {
   flex: 1 1 auto;
   display: flex;
@@ -1207,6 +1296,8 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   .rm-ico svg { width: 26px; height: 26px; }
   .sb-label { flex-basis: 60px; }
   .reels-caption { right: 64px; }
+  #rtOpacity .rt-op-range { width: 78px; }
+  .rt-op-name { display: none; }
 }
 /* 가로로 눕혔을 때 (미리보기가 낮아도 시트는 그대로) */
 @media (orientation: landscape) and (max-height: 520px) {

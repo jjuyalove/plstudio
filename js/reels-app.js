@@ -118,6 +118,7 @@
       bindMusic();
       bindLyrics();
       bindEffect();
+      bindEq();
       bindPreview();
       bindGestures();
       bindSelBox();
@@ -214,9 +215,9 @@
   /* ============================================================
      화면 전환
      ============================================================ */
-  const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', preview: '꾸미기 · 저장' };
+  const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', preview: '꾸미기 · 저장' };
   /* 오른쪽 메뉴 단추 — 열린 화면의 단추에만 굵은 테두리를 두른다 */
-  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', preview: 'btnOpenPreview' };
+  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', eq: 'card-eq', preview: 'btnOpenPreview' };
   function markOpenMenu(name) {
     Object.keys(MENU_BTN).forEach((k) => {
       const b = $('#' + MENU_BTN[k]);
@@ -245,7 +246,7 @@
   let sheetOffset = 0;      // 지금 시트가 아래로 내려가 있는 거리(px) — 0이면 펼침
   const SHEET_LEAVE_MIN = 96;   // 이만큼만 남을 때까지 내리면 손을 뗄 때 시트가 사라진다
   const SHEET_PEEK_RATIO = 0.62; // 손잡이를 톡 눌렀을 때 접히는 비율
-  const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', preview: '꾸미기 · 저장' };
+  const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', preview: '꾸미기 · 저장' };
 
   function sheetH() {
     const sheet = $('#reelsSheet');
@@ -464,6 +465,8 @@
     $('#card-music').addEventListener('click', () => { syncMusic(); showView('music'); warmAllTracks(); });
     $('#card-lyrics').addEventListener('click', () => { syncLyrics(); showView('lyrics'); });
     $('#card-effect').addEventListener('click', () => { syncEffect(); showView('effect'); });
+    /* 이퀄라이저는 따로 뺀 메뉴 — 누르면 자기 시트가 올라온다 */
+    $('#card-eq').addEventListener('click', () => { syncEq(); showView('eq'); });
     $('#btnOpenPreview').addEventListener('click', openPreview);
     $('#btnReset').addEventListener('click', () => openModal('resetModal'));
     $('#btnResetCancel').addEventListener('click', () => closeModal('resetModal'));
@@ -478,6 +481,18 @@
       const b = e.target.closest('[data-ratio]');
       if (b) setAspect(b.dataset.ratio);
     });
+
+    /* 배경 투명도 — 비율 막대 바로 아래 오른쪽 슬라이더 (홈에서 바로 만질 수 있다) */
+    const opRange = $('#opacityRange');
+    if (opRange) {
+      opRange.addEventListener('input', (e) => {
+        st.bg.opacity = S.clamp(Number(e.target.value) / 100, 0.2, 1);
+        syncOpacity();
+        draw();
+        savePrefsSoon();
+      });
+      freezeWhileDrag(opRange);
+    }
 
     /* 편집화면 위의 버튼 */
     $('#btnPlay').addEventListener('click', togglePlay);
@@ -567,7 +582,7 @@
     R().resize();
     syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit();
     setSel(null);
-    syncPreviewOpts();
+    syncOpacity();
     fitStage();
     draw();
     toast('처음 상태로 돌아갔어요');
@@ -604,6 +619,12 @@
 
     const fxName = { none: '없음', snow: '하얀 눈', sparkle: '반짝이', bokeh: '빛망울' }[st.fx.kind] || '없음';
     setMenu('card-effect', st.fx.kind !== 'none', `효과 — ${fxName}`);
+
+    /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
+    const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
+    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록' }[st.eq.style] || '캡슐파형';
+    const eqCustom = st.eq.style !== 'capsule' || eqSc !== 100;
+    setMenu('card-eq', eqCustom, `이퀄라이저 — ${eqName} · ${eqSc}%`);
 
     const ex = (st.extras || []).length;
     setMenu('btnAddText', ex > 0, ex ? `글자 — ${ex}개` : '글자 추가');
@@ -1503,6 +1524,20 @@
   }
 
   /* ============================================================
+     5. 이퀄라이저 (따로 뺀 메뉴)
+     ============================================================ */
+  function bindEq() {
+    $('#eqSizeRange').addEventListener('input', (e) => {
+      st.els.eq.scale = S.clamp(Number(e.target.value) / 100, 0.4, 1.8);
+      $('#eqSizeVal').textContent = Math.round(st.els.eq.scale * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
+    freezeWhileDrag($('#eqSizeRange'));
+    $('#btnEqOk').addEventListener('click', () => { syncHome(); showView('home'); });
+  }
+
+  /* ============================================================
      미리보기
      ============================================================ */
   function openPreview() {
@@ -1510,30 +1545,23 @@
     syncFonts();
     syncEq();
     syncAnim();
-    syncPreviewOpts();
+    syncOpacity();
     updateSaveUI();
     showView('preview');
     setSel(selId || null);
     if (!st.tracks.length) toast('2. 음악에서 노래를 먼저 골라 주세요');
   }
 
-  /* 미리보기 조절 — 사진 투명도 · 이퀄라이저 크기 · 가사 글자 크기 */
-  function syncPreviewOpts() {
-    const pct = Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100);
+  /* 미리보기 조절 — 배경 투명도(위 오른쪽) · 이퀄라이저 크기(이퀄라이저 메뉴) */
+  function syncOpacity() {
+    const pct = S.clamp(Math.round((st.bg.opacity == null ? 1 : st.bg.opacity) * 100), 20, 100);
     const op = $('#opacityRange');
     const ov = $('#opacityVal');
-    if (op) op.value = String(pct);
+    if (op) {
+      op.value = String(pct);
+      op.style.setProperty('--op-fill', Math.round(((pct - 20) / 80) * 100) + '%');
+    }
     if (ov) ov.textContent = pct + '%';
-    const eq = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const er = $('#eqSizeRange');
-    const ev = $('#eqSizeVal');
-    if (er) er.value = String(eq);
-    if (ev) ev.textContent = eq + '%';
-    const ly = Math.round(((st.els.lyrics && st.els.lyrics.scale) || 1) * 100);
-    const lr = $('#lyricSizeRange');
-    const lv = $('#lyricSizeVal');
-    if (lr) lr.value = String(S.clamp(ly, 50, 220));
-    if (lv) lv.textContent = ly + '%';
   }
 
   /* 슬라이더를 만지는 동안에는 화면 시간을 멈춰 배경이 떨리지 않게 한다 */
@@ -1552,29 +1580,7 @@
     $('#btnPanZoom').addEventListener('click', () => setPanZoom(!panZoom));
     $('#btnAddText').addEventListener('click', addExtra);
 
-    /* 투명도 — 사진선택에서 미리보기로 옮겼다 */
-    $('#opacityRange').addEventListener('input', (e) => {
-      st.bg.opacity = S.clamp(Number(e.target.value) / 100, 0.2, 1);
-      $('#opacityVal').textContent = Math.round(st.bg.opacity * 100) + '%';
-      draw();
-      savePrefsSoon();
-    });
-    /* 이퀄라이저 크기 */
-    $('#eqSizeRange').addEventListener('input', (e) => {
-      st.els.eq.scale = S.clamp(Number(e.target.value) / 100, 0.4, 1.8);
-      $('#eqSizeVal').textContent = Math.round(st.els.eq.scale * 100) + '%';
-      draw();
-      savePrefsSoon();
-    });
-    /* 가사 글자 크기 */
-    $('#lyricSizeRange').addEventListener('input', (e) => {
-      const v = S.clamp(Number(e.target.value) / 100, 0.5, 2.2);
-      st.els.lyrics.scale = v;
-      $('#lyricSizeVal').textContent = Math.round(v * 100) + '%';
-      draw();
-      savePrefsSoon();
-    });
-    ['#opacityRange', '#eqSizeRange', '#lyricSizeRange'].forEach((s) => freezeWhileDrag($(s)));
+    /* 투명도 슬라이더는 위 오른쪽(홈)으로 옮겼다 — 아래 꾸미기 화면에는 두지 않는다 */
 
     $('#fontChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-font]');
@@ -1586,6 +1592,7 @@
       if (!b) return;
       st.eq.style = b.dataset.eq;
       syncEq();
+      syncHome();
       draw();
       savePrefs();
     });
@@ -2581,6 +2588,11 @@
   }
   function syncEq() {
     $$('#eqChips [data-eq]').forEach((b) => b.classList.toggle('is-on', b.dataset.eq === st.eq.style));
+    const sc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
+    const er = $('#eqSizeRange');
+    const ev = $('#eqSizeVal');
+    if (er) er.value = String(S.clamp(sc, 40, 180));
+    if (ev) ev.textContent = sc + '%';
   }
   function syncAnim() {
     $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', b.dataset.anim === (st.anim || 'fade')));
@@ -3738,7 +3750,7 @@
     syncAnim();
     syncTextFields();
     syncSoundBtn();
-    syncPreviewOpts();
+    syncOpacity();
     updateSaveUI();
     updateTimer();
     fitStage();
