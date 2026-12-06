@@ -262,17 +262,8 @@
     const vis = Math.max(0, h - off);
     document.documentElement.style.setProperty('--sheet-vis', vis + 'px');
     document.body.classList.toggle('sheet-lowered', off > 8);
-    /* 시트를 내리면 오른쪽 메뉴는 남은 미리보기 자리 가운데로 따라 올라간다 */
-    const menu = $('#reelsMenu');
-    if (menu) {
-      if (off > 8) {
-        const stage = $('.phone-stage');
-        const H = stage ? stage.clientHeight : window.innerHeight;
-        menu.style.top = Math.max(96, Math.round((H - vis) / 2)) + 'px';
-      } else {
-        menu.style.top = '';
-      }
-    }
+    /* 오른쪽 메뉴는 시트가 열려 있는 동안 CSS 로 통째로 숨긴다.
+       시트를 닫으면 원래 자리(가운데)로 그대로 돌아오도록 여기서는 건드리지 않는다. */
     const grip = $('#sheetGrip');
     if (grip) grip.setAttribute('aria-expanded', off > 8 ? 'false' : 'true');
     updateSelHandles();
@@ -1755,6 +1746,26 @@
     startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time);
   }
 
+  /* 미리보기 빈 곳을 톡 — 인스타 릴스처럼 재생 ↔ 멈춤 (가운데에 잠깐 표시)
+     1~4 편집 메뉴에서는 소리를 일부러 멈춰 두므로 건드리지 않는다. */
+  let flashTimer = 0;
+  function flashTap(icon) {
+    const f = $('#tapFlash');
+    if (!f) return;
+    const i = $('#tapFlashIco');
+    if (i) i.textContent = icon;
+    f.classList.add('is-on');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { f.classList.remove('is-on'); }, 520);
+  }
+  function togglePlayByTap() {
+    if (MENU_VIEWS[current]) return;
+    if (!st.tracks.length) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
+    const wasPlaying = playing;
+    togglePlay();
+    flashTap(wasPlaying ? '❚❚' : '▶');
+  }
+
   function pauseAudio() {
     if (playing) { st.time = S.engine.currentTime(); S.engine.pause(); }
     playing = false;
@@ -2659,7 +2670,6 @@
     const end = (e) => {
       const wasSingle = pts.size === 1;
       const tapped = tap && !tap.moved && wasSingle && (performance.now() - tap.t) < 400;
-      const noHit = tap && !tap.hitId;
       const tapId = tap ? tap.hitId : null;
       const alreadySelected = !!tapId && selAtDown === tapId;
       const wasSelectedAtDown = !!selAtDown;
@@ -2671,9 +2681,13 @@
           if (tapId && alreadySelected) {
             /* 글자를 두 번 톡 → 그 자리에서 바로 고친다 */
             openInlineEdit(tapId);
-          } else if (noHit && !panZoom && wasSelectedAtDown) {
-            /* 빈 곳을 툭 → 선택 풀기 */
-            setSel(null);
+          } else if (!tapId) {
+            /* 빈 곳을 톡 — 글자가 골라져 있으면 그것만 풀고,
+               아무것도 안 골라져 있으면 인스타 릴스처럼 재생 ↔ 멈춤 */
+            if (!panZoom && wasSelectedAtDown) setSel(null);
+            else togglePlayByTap();
+          } else {
+            /* 글자를 처음 톡 → 고르기만 한다 (재생은 건드리지 않는다) */
           }
         }
         tap = null;
