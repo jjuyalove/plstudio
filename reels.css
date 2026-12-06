@@ -35,6 +35,10 @@
   /* 시트를 내린 만큼 미리보기 자리가 따라 줄어든다 (JS 가 --sheet-vis 를 갱신한다) */
   --sheet-vis: var(--sheet-h);
   --ctl-bottom: 120px;
+  /* 16:9·1:1 미리보기를 앉히는 자리 — 위 막대 아래 ~ 아래 조작(배치·재생·크레딧) 위
+     (JS 가 실제 높이를 재서 --stage-top / --stage-bot 을 덮어쓴다) */
+  --stage-top: calc(58px + env(safe-area-inset-top));
+  --stage-bot: calc(var(--ctl-bottom) + 88px);
   /* 중요(주요 단추·강조) = 노랑빛 주황 · 일반(선택·테두리) = 파랑 */
   --sun: #F59E0B;
   --sun-bright: #F5A623;
@@ -117,6 +121,16 @@ body.sheet-open .reels-stage { padding: 8px 8px var(--sheet-vis); }
 /* 16:9·1:1 은 남은 자리 가운데에 앉는다 */
 .reels-stage[data-aspect="16:9"] .stage-host,
 .reels-stage[data-aspect="1:1"] .stage-host { align-items: center; }
+/* 메뉴·재생 단추가 없는 자리(위 막대 아래 ~ 아래 조작 위)를 미리보기 자리로 쓴다.
+   그래야 위아래 빈 곳이 같아져 화면 한가운데에 앉는다. (9:16·시트 열림은 그대로)
+   가로로 눕히면 그 자리가 너무 좁아 미리보기가 오히려 작아지므로 세로 화면에서만 쓴다. */
+@media (orientation: portrait) {
+  body:not(.sheet-open) .reels-stage[data-aspect="16:9"],
+  body:not(.sheet-open) .reels-stage[data-aspect="1:1"] {
+    padding-top: var(--stage-top);
+    padding-bottom: var(--stage-bot);
+  }
+}
 /* 시트를 끝까지 펼쳤을 때만 위쪽에 가로 꽉 차게 — 시트를 내리면 다시 가운데로 온다 */
 body.sheet-open:not(.sheet-lowered) .reels-stage .stage-host { align-items: flex-start; }
 .stage-wrap {

@@ -143,6 +143,7 @@
       updateSelHandles();
       R().resize();
       placeStage('home');
+      measureStageInsets();
       fitStage();
       draw();
       updateSaveUI();
@@ -165,12 +166,12 @@
         if (document.visibilityState === 'hidden') flushDraft();
       });
 
-      window.addEventListener('resize', () => { fitStage(); draw(); });
+      window.addEventListener('resize', () => { measureStageInsets(); fitStage(); draw(); });
       /* 크게보기에서 검은 여백을 눌러 닫힐 때, 그 손가락이 아래 단추로 이어지지 않게 */
       document.addEventListener('click', (e) => {
         if (performance.now() < swallowClickUntil) { e.preventDefault(); e.stopPropagation(); }
       }, true);
-      window.addEventListener('orientationchange', () => setTimeout(() => { fitStage(); draw(); }, 260));
+      window.addEventListener('orientationchange', () => setTimeout(() => { measureStageInsets(); fitStage(); draw(); }, 260));
       if (window.ResizeObserver) {
         const ro = new ResizeObserver(() => { fitStage(); draw(); });
         ['#stageArea'].forEach((sel) => {
@@ -178,8 +179,8 @@
         });
       }
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => draw()).catch(() => {});
-        if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => draw());
+        document.fonts.ready.then(() => { measureStageInsets(); fitStage(); draw(); }).catch(() => {});
+        if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { measureStageInsets(); fitStage(); draw(); });
       }
       /* 글꼴을 미리 받아 둔다 (전환할 때 글자가 튀지 않게) */
       ['700 40px "Dandi"', '700 40px "Dongle"', '400 40px "SchoolSafetyOcarina"', '400 40px "Jeongmeokbawi"']
@@ -298,6 +299,7 @@
     document.documentElement.style.setProperty('--sheet-vis', sheetH() + 'px');
     if (document.body.classList.contains('sheet-open')) {
       document.body.classList.remove('sheet-open');
+      measureStageInsets();
       animateFit();
     }
   }
@@ -1785,6 +1787,35 @@
     const total = S.tl.total || 0;
     const t = $('#timer');
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
+  }
+
+  /** 16:9 · 1:1 미리보기가 **위 막대와 아래 조작(가운데 단추·재생 줄·크레딧) 사이**의
+      빈 자리 한가운데에 오도록 그 자리 높이를 재서 CSS 에 넘긴다.
+      (기기마다 글꼴 크기·안전 영역이 달라도 실제 높이로 맞춘다)
+      시트를 닫는 중에는 재생 줄이 아직 내려오는 중이라, 지금 위치 대신
+      값을 계산해서 잡는다 (--ctl-bottom + 배치 단추 위 44px + 단추 높이). */
+  function measureStageInsets() {
+    try {
+      /* 시트가 열려 있으면 아래 조작이 시트 위로 올라가 있으니 재지 않는다 */
+      if (document.body.classList.contains('sheet-open')) return;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      const rootStyle = document.documentElement.style;
+      const top = $('.reels-top');
+      const topH = top ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
+      const ctlBottom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-bottom')) || 0;
+      let bot = 0;
+      const fit = $('#btnFit');
+      if (fit) bot = Math.max(bot, ctlBottom + 44 + fit.getBoundingClientRect().height);
+      const ctl = $('.reels-ctl');
+      if (ctl) bot = Math.max(bot, ctlBottom + ctl.getBoundingClientRect().height);
+      const cap = $('.reels-caption');
+      if (cap) {
+        const r = cap.getBoundingClientRect();
+        if (r.height > 0) bot = Math.max(bot, vh - r.top);
+      }
+      rootStyle.setProperty('--stage-top', Math.round(topH) + 'px');
+      if (bot > 0) rootStyle.setProperty('--stage-bot', Math.round(bot) + 'px');
+    } catch (e) { /* ignore */ }
   }
 
   /* 편집화면 크기 — 릴스 무대 자리 안에서 비율 그대로 최대한 크게 앉는다.
