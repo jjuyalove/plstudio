@@ -1120,14 +1120,39 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   justify-content: center;
   background: rgba(10, 12, 18, .55);
   border: 1px solid rgba(255, 255, 255, .22);
-  color: #FFFFFF;
-  font-size: 21px;
-  font-weight: 900;
-  letter-spacing: -0.04em;
   backdrop-filter: blur(4px);
   transform: scale(.86);
   transition: transform .2s ease;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, .5);
+  position: relative;
+}
+/* 멈춤 표시 — 두 기둥 */
+.tap-flash.is-pause span::before,
+.tap-flash.is-pause span::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 24px;
+  margin-top: -12px;
+  border-radius: 2px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+}
+.tap-flash.is-pause span::before { left: calc(50% - 10px); }
+.tap-flash.is-pause span::after { left: calc(50% + 3px); }
+/* 재생 표시 — 세모 */
+.tap-flash.is-play span::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -13px 0 0 -6px;
+  border-left: 22px solid #FFFFFF;
+  border-top: 13px solid transparent;
+  border-bottom: 13px solid transparent;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .45));
 }
 .tap-flash.is-on { opacity: 1; }
 .tap-flash.is-on span { transform: scale(1); }

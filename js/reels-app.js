@@ -1749,11 +1749,11 @@
   /* 미리보기 빈 곳을 톡 — 인스타 릴스처럼 재생 ↔ 멈춤 (가운데에 잠깐 표시)
      1~4 편집 메뉴에서는 소리를 일부러 멈춰 두므로 건드리지 않는다. */
   let flashTimer = 0;
-  function flashTap(icon) {
+  function flashTap(kind) {
     const f = $('#tapFlash');
     if (!f) return;
-    const i = $('#tapFlashIco');
-    if (i) i.textContent = icon;
+    f.classList.remove('is-play', 'is-pause');
+    f.classList.add(kind === 'pause' ? 'is-pause' : 'is-play');
     f.classList.add('is-on');
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => { f.classList.remove('is-on'); }, 520);
@@ -1763,7 +1763,7 @@
     if (!st.tracks.length) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
     const wasPlaying = playing;
     togglePlay();
-    flashTap(wasPlaying ? '❚❚' : '▶');
+    flashTap(wasPlaying ? 'pause' : 'play');
   }
 
   function pauseAudio() {
