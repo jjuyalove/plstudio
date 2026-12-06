@@ -686,7 +686,7 @@ body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
 .panel.is-open { display: flex; }
 
 /* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
-body.eq-sheet { --sheet-h: clamp(340px, 47dvh, 430px); }
+body.eq-sheet { --sheet-h: clamp(360px, 50dvh, 460px); }
 body.design-sheet { --sheet-h: clamp(300px, 40dvh, 370px); }
 body.lyrics-sheet { --sheet-h: clamp(300px, 45dvh, 420px); }
 body.effect-sheet { --sheet-h: clamp(330px, 47dvh, 440px); }
