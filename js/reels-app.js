@@ -262,6 +262,17 @@
     const vis = Math.max(0, h - off);
     document.documentElement.style.setProperty('--sheet-vis', vis + 'px');
     document.body.classList.toggle('sheet-lowered', off > 8);
+    /* 시트를 내리면 오른쪽 메뉴는 남은 미리보기 자리 가운데로 따라 올라간다 */
+    const menu = $('#reelsMenu');
+    if (menu) {
+      if (off > 8) {
+        const stage = $('.phone-stage');
+        const H = stage ? stage.clientHeight : window.innerHeight;
+        menu.style.top = Math.max(96, Math.round((H - vis) / 2)) + 'px';
+      } else {
+        menu.style.top = '';
+      }
+    }
     const grip = $('#sheetGrip');
     if (grip) grip.setAttribute('aria-expanded', off > 8 ? 'false' : 'true');
     updateSelHandles();
@@ -291,6 +302,8 @@
     }
     sheetOffset = 0;
     document.body.classList.remove('sheet-lowered');
+    const menu = $('#reelsMenu');
+    if (menu) menu.style.top = '';
     document.documentElement.style.setProperty('--sheet-vis', sheetH() + 'px');
     if (document.body.classList.contains('sheet-open')) {
       document.body.classList.remove('sheet-open');
