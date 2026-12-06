@@ -21,7 +21,7 @@
   const DEFAULT_TRACKS = [
     { key: 'star', name: '별 헤는 밤', src: 'music/1star_plimaker.mp3', alts: ['1star_plimaker.mp3'], emoji: '🌙' },
     { key: 'story', name: '오래된 별 이야기', src: 'music/2story_plimaker.mp3', alts: ['music/2stroy_plimaker.mp3', '2story_plimaker.mp3'], emoji: '✨' },
-    { key: 'flower', name: '담장끝에 핀 능소화', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🌺' }
+    { key: 'flower', name: '은행잎이 내리던 날', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🌺' }
   ];
 
   const PROMPT_DEFAULT = '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘';
