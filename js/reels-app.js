@@ -107,6 +107,7 @@
     st.eq = { style: 'center' };
     st.font = 'dandi';
     st.anim = 'fade';
+    st.lyricPt = 15;          // 가사(자막) 기본 크기 15pt
     st.cues = [];
     st.cueName = '';
     st.els = {

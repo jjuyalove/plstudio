@@ -580,9 +580,14 @@
   function titleSize() { return Math.min(W, H) * 0.088 * K(); }
   function subSize() { return Math.min(W, H) * 0.040 * K(); }
   function extraSize() { return Math.min(W, H) * 0.044 * K(); }
-  /* 가사(자막) 기본 크기 = 15pt — 폰 화면 390px 폭을 캔버스 짧은 변에 맞춘 비율로 환산한다.
-     (15pt = 20 CSS px → 1080×1920 캔버스에서 약 55px) */
-  function lyricSize() { return (15 * (96 / 72)) * (Math.min(W, H) / 390); }
+  /* 가사(자막) 기본 크기 — state.lyricPt(pt)가 있으면 그 크기로, 없으면 예전 그대로.
+     릴스(reels.html)는 15pt를 쓰고, 뮤직공방(senior.html)은 예전 크기를 그대로 쓴다.
+     (pt → 캔버스: 폰 화면 390px 폭 = 캔버스 짧은 변. 15pt = 20 CSS px ≈ 55px) */
+  function lyricSize() {
+    const pt = S.state && S.state.lyricPt;
+    if (pt > 0) return (pt * (96 / 72)) * (Math.min(W, H) / 390);
+    return Math.min(W, H) * 0.046 * K();
+  }
 
   function drawTextBox(el, basePx, opts) {
     if (!el) return null;
