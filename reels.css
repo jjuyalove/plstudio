@@ -263,23 +263,23 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
 .rt-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   flex: 0 0 auto;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .55);
 }
-.rt-brand svg { width: 46px; height: 46px; flex: 0 0 auto; filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .55)); }
+.rt-brand svg { width: 42px; height: 42px; flex: 0 0 auto; filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .55)); }
 .rtb-text { display: flex; flex-direction: column; line-height: 1.04; min-width: 0; }
 .rtb-kicker {
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.1em;
   color: var(--accent-ink);
   text-transform: uppercase;
   white-space: nowrap;
 }
 .rtb-title {
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 900;
   letter-spacing: -0.02em;
   color: #FFFFFF;
@@ -323,13 +323,14 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
 #rtOpacity .rt-op-range {
   -webkit-appearance: none;
   appearance: none;
-  width: 158px;
+  width: 146px;
   height: 24px;
   margin: 0;
   padding: 0;
   background: transparent;
   outline: none;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 104px;
 }
 #rtOpacity .rt-op-range::-webkit-slider-runnable-track {
   height: 5px;
@@ -1385,10 +1386,10 @@ body.design-sheet { --sheet-h: clamp(268px, 36dvh, 332px); }
   .rm-ico svg { width: 26px; height: 26px; }
   .sb-label { flex-basis: 72px; }
   .reels-caption { right: 64px; }
-  #rtOpacity .rt-op-range { width: 128px; }
+  #rtOpacity .rt-op-range { width: 116px; min-width: 92px; }
   .rt-op-name { display: none; }
-  .rt-brand svg { width: 40px; height: 40px; }
-  .rtb-title { font-size: 17px; }
+  .rt-brand svg { width: 38px; height: 38px; }
+  .rtb-title { font-size: 16px; }
 }
 /* 가로로 눕혔을 때 (미리보기가 낮아도 시트는 그대로) */
 @media (orientation: landscape) and (max-height: 520px) {
