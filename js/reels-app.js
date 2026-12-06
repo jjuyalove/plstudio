@@ -2083,7 +2083,13 @@
       if (box) {
         R().rects = R().rects || {};
         R().rects.eq = box;
-        if (R().showSel && R().selId === 'eq' && !reelsFullRes) drawEqSel(box);
+        if (R().showSel && R().selId === 'eq' && !reelsFullRes) {
+          /* 점선 상자·모서리 점이 예전과 같이 뜨도록 선택 틀도 우리가 잡아 준다 */
+          const { W, H } = R().size();
+          const pad = Math.max(6, Math.min(W, H) * 0.006);
+          R().selFrame = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
+          drawEqSel(box);
+        }
       }
     };
   }
