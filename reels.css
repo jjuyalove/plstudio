@@ -373,6 +373,7 @@ body.sheet-open .frame-box { border-radius: 10px; }
   transition: top .28s ease, gap .28s ease;
 }
 .rm-btn {
+  position: relative;
   width: 62px;
   display: flex;
   flex-direction: column;
@@ -439,7 +440,14 @@ body.sheet-open .rm-ico { width: 36px; height: 32px; border-radius: 10px; }
 body.sheet-open .rm-ico svg { width: 24px; height: 24px; }
 body.sheet-open .rm-ico.is-letter { font-size: 15px; }
 body.sheet-open .rm-label,
-body.sheet-open .rm-badge { display: none; }
+body.sheet-open .rm-badge {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 
 /* ---------- 바텀 시트 ---------- */
 .reels-sheet {
@@ -1015,7 +1023,7 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 96px;
+  top: calc(60px + env(safe-area-inset-top));
   z-index: 120;
   display: flex;
   flex-direction: column;
