@@ -410,6 +410,9 @@
     document.body.classList.toggle('eq-sheet', name === 'eq');
     document.body.classList.toggle('design-sheet', name === 'preview');
     document.body.classList.toggle('gallery-sheet', name === 'gallery');
+    document.body.classList.toggle('lyrics-sheet', name === 'lyrics');
+    document.body.classList.toggle('effect-sheet', name === 'effect');
+    document.body.classList.toggle('music-sheet', name === 'music');
 
     if (name === 'home' || name === 'saving' || name === 'complete') closeSheet();
     else openSheet(name);

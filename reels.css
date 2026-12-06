@@ -685,9 +685,12 @@ body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
 }
 .panel.is-open { display: flex; }
 
-/* 이퀄라이저·꾸미기 시트는 내용이 적어서 조금 낮게 — 그만큼 미리보기가 커진다 */
-body.eq-sheet { --sheet-h: clamp(320px, 44dvh, 400px); }
-body.design-sheet { --sheet-h: clamp(268px, 36dvh, 332px); }
+/* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
+body.eq-sheet { --sheet-h: clamp(340px, 47dvh, 430px); }
+body.design-sheet { --sheet-h: clamp(300px, 40dvh, 370px); }
+body.lyrics-sheet { --sheet-h: clamp(300px, 45dvh, 420px); }
+body.effect-sheet { --sheet-h: clamp(330px, 47dvh, 440px); }
+body.music-sheet { --sheet-h: clamp(340px, 50dvh, 470px); }
 
 .view-head {
   flex: 0 0 auto;
