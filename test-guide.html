@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>가운데 안내선 확인용</title>
+<style>
+  html, body { margin: 0; background: #101319; }
+  .wrap { width: 390px; height: 844px; transform: scale(.87); transform-origin: top left; }
+  iframe { width: 390px; height: 844px; border: 0; display: block; background: #0D0F14; }
+  #log { position: fixed; right: 8px; top: 8px; color: #fff; font: 12px/1.4 system-ui; background: rgba(0,0,0,.6); padding: 6px 8px; }
+</style>
+</head>
+<body>
+<div class="wrap"><iframe id="fr"></iframe></div>
+<div id="log">준비…</div>
+<script>
+  var log = document.getElementById('log');
+  var fr = document.getElementById('fr');
+  function when(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function run() {
+    var w = fr.contentWindow, d = w.document;
+    var R = w.SPS.Renderer;
+    var box = d.querySelector('#frameBox').getBoundingClientRect();
+    var layer = d.querySelector('#gestureLayer');
+    var rect = R.rects && R.rects.title;
+    if (!rect) { log.textContent = '제목 없음'; return; }
+    var cx = box.left + box.width * 0.5;
+    var startY = box.top + ((rect.y0 + rect.y1) / 2 / R.size().H) * box.height;
+    var endY = box.top + box.height * 0.5;
+    var mk = function (type, x, y) {
+      return new w.PointerEvent(type, { pointerId: 21, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 });
+    };
+    layer.dispatchEvent(mk('pointerdown', cx, startY));
+    await when(60);
+    for (var i = 1; i <= 8; i++) {
+      layer.dispatchEvent(mk('pointermove', cx, startY + (endY - startY) * i / 8));
+      await when(30);
+    }
+    var t = w.SPS.state.els.title;
+    log.textContent = '끄는 중 · x=' + t.x.toFixed(3) + ' y=' + t.y.toFixed(3);
+    window.__titleBox = R.rects.title;
+  }
+  fr.addEventListener('load', function () { setTimeout(function () { run().catch(function (e) { log.textContent = 'ERR ' + e.message; }); }, 1200); });
+  fr.src = 'reels.html?v=' + Date.now();
+</script>
+</body>
+</html>
