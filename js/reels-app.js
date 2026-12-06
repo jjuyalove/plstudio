@@ -391,6 +391,10 @@
     current = name;
     markOpenMenu(name);
 
+    /* 이퀄라이저·꾸미기 시트는 내용에 맞춰 조금 낮게 올린다 */
+    document.body.classList.toggle('eq-sheet', name === 'eq');
+    document.body.classList.toggle('design-sheet', name === 'preview');
+
     if (name === 'home' || name === 'saving' || name === 'complete') closeSheet();
     else openSheet(name);
 

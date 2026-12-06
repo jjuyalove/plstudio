@@ -665,6 +665,10 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 }
 .panel.is-open { display: flex; }
 
+/* 이퀄라이저·꾸미기 시트는 내용이 적어서 조금 낮게 — 그만큼 미리보기가 커진다 */
+body.eq-sheet { --sheet-h: clamp(320px, 44dvh, 400px); }
+body.design-sheet { --sheet-h: clamp(300px, 42dvh, 380px); }
+
 .view-head {
   flex: 0 0 auto;
   display: flex;
