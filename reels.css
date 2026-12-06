@@ -451,7 +451,7 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .sel-tag { top: 54px; }
 .rm-ico svg { width: 30px; height: 30px; color: #FFFFFF; }
 .rm-btn:active .rm-ico { transform: scale(.9); background: rgba(250, 204, 21, .22); }
 /* 고른 것이 있으면 노란 테두리 — 글자를 빼고 테두리로만 알린다 */
-.rm-btn.is-filled .rm-ico { border-color: rgba(250, 204, 21, .78); }
+.rm-btn.is-filled .rm-ico { border: 2px solid rgba(250, 204, 21, .85); }
 /* 지금 열려 있는 메뉴는 더 굵은 테두리 + 번짐 */
 .rm-btn.is-open .rm-ico {
   border: 2px solid var(--accent);
