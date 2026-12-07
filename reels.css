@@ -1519,6 +1519,7 @@ body.music-sheet { --sheet-h: clamp(350px, 48dvh, 470px); }
 /* 가로로 눕혔을 때 (미리보기가 낮아도 시트는 그대로) */
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --sheet-h: min(70dvh, 380px); }
+  body.effect-sheet { --sheet-h: min(88dvh, 400px); }
   .reels-menu { gap: 5px; }
   .rm-btn { width: 44px; }
   .rm-ico { width: 36px; height: 32px; }
