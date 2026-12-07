@@ -676,6 +676,17 @@
   let swallowClickUntil = 0;
 
   function resetAll() {
+    /* 0) 열려 있던 편집·팝업·메뉴를 모두 닫는다 —
+       편집 중이던 글자가 뒤늦게 되살아나거나 이퀄 메뉴가 열린 채 남지 않게 */
+    cancelInlineEdit();
+    editingExtraId = null;
+    closeAllModalsDirect();
+    /* 대기 중이거나 저장 중이던 임시 저장이 지운 뒤에 다시 남기지 않게 세대를 올린다 */
+    draftEpoch++;
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = 0; }
+    if (prefsTimer) { clearTimeout(prefsTimer); prefsTimer = 0; }
+    draftAgain = false;
+
     stopAudio();
     S.images.clear();
     builtinCache.clear();
@@ -708,8 +719,13 @@
     try { if (S.engine && S.engine.setMuted) S.engine.setMuted(false); } catch (e) { /* ignore */ }
     applyDefaults();
     R().resize();
-    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit(); syncPanZoom();
     setSel(null);
+    /* 홈으로 돌아와 메뉴 테두리(is-open)·시트도 처음 상태로 */
+    showView('home', false);
+    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit(); syncPanZoom();
+    /* 칸에 남아 있던 글자도 지운다 (글자 고치기 팝업·제목/가수 칸) */
+    const ta = $('#textEditArea');
+    if (ta) ta.value = '';
     syncOpacity();
     fitStage();
     draw();
@@ -3735,6 +3751,19 @@
     if (done) done.style.top = Math.round(Math.min(fh - 30, top + h + 5)) + 'px';
   }
 
+  /* 글자 고치기를 적용하지 않고 닫는다 ('새로 시작'에서 쓴다) */
+  function cancelInlineEdit() {
+    const wasEditing = !!inlineEdit;
+    inlineEdit = null;
+    const inp = $('#inlineText');
+    if (inp) { inp.value = ''; inp.hidden = true; try { inp.blur(); } catch (e) { /* ignore */ } }
+    const done = $('#inlineDone');
+    if (done) done.hidden = true;
+    document.body.classList.remove('is-inline-editing');
+    R().editingId = null;
+    if (wasEditing) draw();
+  }
+
   function commitInlineEdit(apply) {
     const cur = inlineEdit;
     inlineEdit = null;
@@ -4375,6 +4404,7 @@
   let draftSaving = false;
   let draftAgain = false;
   let draftRestoring = false;
+  let draftEpoch = 0;        // '새로 시작'으로 지울 때마다 올린다 — 늦게 끝난 저장이 지운 것을 되살리지 않게
 
   function openDraftDb() {
     if (draftDbPromise) return draftDbPromise;
@@ -4523,9 +4553,12 @@
     if (draftRestoring) return;
     if (draftTimer) { clearTimeout(draftTimer); draftTimer = 0; }
     if (draftSaving) { draftAgain = true; return; }
+    const epoch = draftEpoch;
     draftSaving = true;
     try {
       const snap = await buildDraft();
+      /* 만드는 사이에 '새로 시작'을 눌렀으면 이 스냅샷(예전 작업)은 버린다 */
+      if (epoch !== draftEpoch) return;
       if (!draftHasContent(snap)) { await draftDelete(); return; }
       const ok = await draftPut(snap);
       if (!ok) console.warn('[plshop] 임시 저장 공간이 부족해 남기지 못했어요');
@@ -4533,7 +4566,7 @@
       console.warn('[plshop] 임시 저장 실패', e);
     } finally {
       draftSaving = false;
-      if (draftAgain) { draftAgain = false; scheduleDraftSave(); }
+      if (draftAgain) { draftAgain = false; if (epoch === draftEpoch) scheduleDraftSave(); }
     }
   }
 

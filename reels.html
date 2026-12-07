@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261207e" />
+<link rel="stylesheet" href="reels.css?v=20261207f" />
 </head>
 <body>
 
@@ -161,34 +161,38 @@
       <path d="M52.5 67 Q56 64.5 59.5 67 Q56 70 52.5 67 Z" fill="#EF6C66"/>
     </symbol>
 
-    <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지 캐릭터가 헤드폰을 쓰고 음악을 듣는 모습
-         (디강이처럼 노란 ㄷ 모양 몸통 + 두 눈) 검정 배경에서도 또렷하게 -->
+    <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지 캐릭터가 동그란 몸으로 헤드폰을 쓰고 음악을 듣는 모습
+         (동그라미 몸통 + 두 눈 + 미소 + 음표) 검정 배경에서도 또렷하게 -->
     <symbol id="char-brand" viewBox="0 0 120 120">
-      <ellipse cx="60" cy="113" rx="31" ry="5" fill="#000000" opacity=".45"/>
-      <!-- 몸통: 노란 ㄷ (복실복실한 가장자리) -->
-      <g filter="url(#pom-fuzz)" opacity=".97">
-        <path d="M92 25 H50 C33 25 21 37 21 54 V87 C21 103 33 115 50 115 H92 C98 115 102 111 102 105 V94 C102 88 98 84 92 84 H74 V60 H92 C98 60 102 56 102 50 V35 C102 29 98 25 92 25 Z" fill="url(#grad-pom-yellow)"/>
-      </g>
+      <ellipse cx="60" cy="102" rx="27" ry="4.6" fill="#000000" opacity=".38"/>
+      <!-- 몸통: 동그란 먼지 (복실복실한 가장자리) -->
+      <circle cx="60" cy="63" r="33" fill="url(#grad-pom-yellow)" filter="url(#pom-fuzz)" opacity=".98"/>
       <!-- 먼지 결 느낌 — 몸통 위에 옅은 반점 -->
-      <g fill="#FDE68A" opacity=".55">
-        <circle cx="35" cy="70" r="2.6"/><circle cx="44" cy="96" r="3"/><circle cx="60" cy="100" r="2.2"/>
-        <circle cx="80" cy="104" r="2.6"/><circle cx="66" cy="38" r="2.2"/><circle cx="80" cy="34" r="1.8"/>
+      <g fill="#FDE68A" opacity=".6">
+        <circle cx="38" cy="52" r="2.4"/><circle cx="43" cy="82" r="2.8"/><circle cx="60" cy="90" r="2.1"/>
+        <circle cx="80" cy="84" r="2.5"/><circle cx="76" cy="42" r="2.2"/><circle cx="66" cy="34" r="1.7"/>
       </g>
-      <!-- 헤드폰 -->
-      <path d="M16 55 C14 20 96 15 104 50" stroke="#2C3E55" stroke-width="5.6" stroke-linecap="round" fill="none"/>
-      <ellipse cx="15" cy="58" rx="8.4" ry="12.6" transform="rotate(-10 15 58)" fill="#2C3E55"/>
-      <ellipse cx="18" cy="58" rx="4" ry="8.6" transform="rotate(-10 18 58)" fill="#EAF2FF"/>
-      <ellipse cx="104" cy="55" rx="8" ry="12" transform="rotate(10 104 55)" fill="#2C3E55"/>
-      <ellipse cx="101" cy="55" rx="3.8" ry="8.2" transform="rotate(10 101 55)" fill="#EAF2FF"/>
-      <!-- 두 눈 · 입 · 발 -->
-      <circle cx="42" cy="44" r="4" fill="#3F342F"/>
-      <circle cx="60" cy="44" r="4" fill="#3F342F"/>
-      <path d="M45 60 Q52.5 67.5 60 60" stroke="#3F342F" stroke-width="3" stroke-linecap="round" fill="none"/>
-      <path d="M40 114 Q38 120 31 121 M74 114 Q76 120 83 121" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
-      <!-- 음표 -->
-      <path d="M100 22 V10 L112 8 V20" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <circle cx="97" cy="22" r="3.4" fill="#93C5FD"/>
-      <circle cx="109" cy="20" r="3.4" fill="#93C5FD"/>
+      <!-- 헤드폰 — 동그란 머리에 씌운 모양 -->
+      <path d="M27 60 C27 27 93 27 93 60" stroke="#2C3E55" stroke-width="5.6" stroke-linecap="round" fill="none"/>
+      <ellipse cx="26" cy="64" rx="8.4" ry="12.4" transform="rotate(-9 26 64)" fill="#2C3E55"/>
+      <ellipse cx="29" cy="64" rx="4" ry="8.4" transform="rotate(-9 29 64)" fill="#EAF2FF"/>
+      <ellipse cx="94" cy="64" rx="8.4" ry="12.4" transform="rotate(9 94 64)" fill="#2C3E55"/>
+      <ellipse cx="91" cy="64" rx="4" ry="8.4" transform="rotate(9 91 64)" fill="#EAF2FF"/>
+      <!-- 두 볼 · 두 눈 · 미소 -->
+      <ellipse cx="45" cy="72" rx="4.4" ry="2.6" fill="#FB7185" opacity=".5"/>
+      <ellipse cx="75" cy="72" rx="4.4" ry="2.6" fill="#FB7185" opacity=".5"/>
+      <circle cx="50" cy="63" r="4.2" fill="#3F342F"/>
+      <circle cx="70" cy="63" r="4.2" fill="#3F342F"/>
+      <circle cx="51.4" cy="61.6" r="1.3" fill="#FFFFFF" opacity=".9"/>
+      <circle cx="71.4" cy="61.6" r="1.3" fill="#FFFFFF" opacity=".9"/>
+      <path d="M53.4 73 Q60 80 66.6 73" stroke="#3F342F" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <!-- 음표 — 콧노래 흘러나오는 느낌 -->
+      <path d="M99 25 V13 L111 10 V22" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="96" cy="25" r="3.4" fill="#93C5FD"/>
+      <circle cx="108" cy="22" r="3.4" fill="#93C5FD"/>
+      <path d="M14 33 V25 L20 24 V32" stroke="#93C5FD" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".9"/>
+      <circle cx="12" cy="33" r="2.6" fill="#93C5FD" opacity=".9"/>
+      <circle cx="18" cy="32" r="2.6" fill="#93C5FD" opacity=".9"/>
     </symbol>
 
     <!-- 오른쪽 메뉴용 깔끔한 픽토그램 (24칸, 같은 굵기 선) -->
@@ -324,7 +328,7 @@
               <button type="button" class="pz-opt" role="menuitemradio" data-pz="left" aria-checked="false">왼쪽 팬줌</button>
             </div>
           </div>
-          <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
+          <button type="button" class="rt-plus" id="btnReset" aria-label="새로 시작">＋</button>
         </div>
 
         <!-- 비율 막대 바로 아래 오른쪽 — 배경 투명도 (손가락으로 잡기 쉽게 길게) -->
@@ -755,7 +759,7 @@
   <div class="modal" id="resetModal" role="dialog" aria-modal="true" aria-label="새로 시작할까요">
     <div class="modal-card">
       <div class="modal-head"><h3>새로 시작할까요?</h3></div>
-      <p class="modal-note">지금 고른 사진·음악·가사가 처음 상태로 돌아가요.</p>
+      <p class="modal-note">지금 고른 사진·음악·가사는 물론 글자와 이퀄라이저까지 모두 처음 상태로 돌아가요.</p>
       <div class="reset-btns">
         <button type="button" class="btn-ghost" id="btnResetCancel">취소</button>
         <button type="button" class="btn-confirm" id="btnResetOk">새로 시작</button>
@@ -767,10 +771,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261207e"></script>
-<script src="js/lyrics.js?v=20261207e"></script>
-<script src="js/audio.js?v=20261207e"></script>
-<script src="js/pl-render.js?v=20261207e"></script>
-<script src="js/reels-app.js?v=20261207e"></script>
+<script src="js/core.js?v=20261207f"></script>
+<script src="js/lyrics.js?v=20261207f"></script>
+<script src="js/audio.js?v=20261207f"></script>
+<script src="js/pl-render.js?v=20261207f"></script>
+<script src="js/reels-app.js?v=20261207f"></script>
 </body>
 </html>
