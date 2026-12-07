@@ -478,6 +478,7 @@
 
   function showView(name, push) {
     if (inlineEdit) commitInlineEdit(true);
+    if (pzOpen) togglePzPop(false);   // 메뉴를 열면 팬줌 팝업은 닫는다
     $$('.panel, .overlay-view').forEach((v) => v.classList.toggle('is-open', v.id === 'view-' + name));
     current = name;
     markOpenMenu(name);

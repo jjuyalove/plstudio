@@ -275,7 +275,7 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
   flex: 0 0 auto;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .55);
 }
-.rt-brand svg { width: 64px; height: 64px; flex: 0 0 auto; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .60)); }
+.rt-brand svg { width: 70px; height: 70px; flex: 0 0 auto; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .60)); }
 .rtb-text { display: flex; flex-direction: column; line-height: 1.04; min-width: 0; }
 .rtb-kicker {
   font-size: 10px;
@@ -1506,7 +1506,7 @@ body.music-sheet { --sheet-h: clamp(350px, 48dvh, 470px); }
   /* 좁은 화면에서는 이퀄 칩의 작은 그림을 빼서 이름이 잘리지 않게 */
   .panel-eq .eq-chip b { display: none; }
   .rt-brand { gap: 6px; }
-  .rt-brand svg { width: 56px; height: 56px; }
+  .rt-brand svg { width: 60px; height: 60px; }
   .rtb-kicker { display: none; }
   .rtb-title { font-size: 19px; }
   .rt-chip { padding: 5px 9px; font-size: 13px; }
