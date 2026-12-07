@@ -83,6 +83,7 @@
   let panZoom = false;
   let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
   let eqChosen = false;   // 이퀄라이저 모양을 사용자가 직접 골랐는지 (처음엔 아무것도 고르지 않은 상태)
+  let lyColorTab = 1;     // 가사 색 탭 — 1: 첫째 줄, 2: 둘째 줄
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
   let playIdx = 0;        // 지금 재생 중인 곡 번호 (플레이리스트)
   let trackStartAt = 0;   // 곡을 튼 시각 — 곡 끝과 시간추적이 겹처 두 번 넘어가는 것을 막는다
@@ -111,7 +112,7 @@
     st.crossfade = 0;
     st.imageFallback = null;
     st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false, panMode: 'off' };
-    st.fx = { kind: 'none', amount: 0.6 };
+    st.fx = { kinds: [], kind: 'none', amount: 0.6, speed: 1, size: 1 };
     st.eq = { style: null, amp: 1, color: 'white' };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
     st.anim = 'fade';
@@ -122,7 +123,7 @@
       title: { text: '나의 플레이리스트', x: 0.5, y: 0.30, scale: 1, color: '#FFFFFF' },
       sub: { text: '', x: 0.5, y: 0.42, scale: 1, color: '#FFFFFF' },
       eq: { x: 0.5, y: 0.60, scale: 1 },
-      lyrics: { x: 0.5, y: 0.80, scale: 1, color: '#FFFFFF', karaokeColor: '#FFC93C' }
+      lyrics: { x: 0.5, y: 0.80, scale: 1, color: '#FFFFFF', color2: null, karaokeColor: '#FFC93C' }
     };
     st.extras = [];
     st.time = 0;
@@ -761,8 +762,8 @@
 
     setMenu('card-lyrics', st.cues.length > 0, st.cues.length ? `가사 — ${st.cues.length}줄` : '가사 — 없음');
 
-    const fxName = { none: '없음', snow: '하얀 눈', sparkle: '반짝이', bokeh: '빛망울' }[st.fx.kind] || '없음';
-    setMenu('card-effect', st.fx.kind !== 'none', `효과 — ${fxName}`);
+    const fxName = fxLabel();
+    setMenu('card-effect', fxKindsNow().length > 0, `효과 — ${fxName}`);
 
     /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
     const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
@@ -1628,6 +1629,24 @@
       draw();
       savePrefs();
     });
+    /* 첫째 줄 / 둘째 줄 탭 — 아래 색 칩은 한 줄만 보여 준다 */
+    const lyTabs = $('#lyColorTabs');
+    if (lyTabs) lyTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lyline]');
+      if (!b) return;
+      setLyColorTab(Number(b.dataset.lyline));
+    });
+    /* 둘째 줄 색 — '첫째 줄과 같게'면 color2 를 비워 둔다 */
+    const lyChips2 = $('#lyricColorChips2');
+    if (lyChips2) lyChips2.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lycolor]');
+      if (!b) return;
+      const v = b.dataset.lycolor;
+      st.els.lyrics.color2 = (v === 'same') ? null : v;
+      syncLyricColor();
+      draw();
+      savePrefs();
+    });
     $('#btnAiClose').addEventListener('click', () => closeModal('aiModal'));
     /* 프롬프트는 두 가지 — 각 카드의 복사 단추가 자기 칸을 복사한다 */
     $$('.apc-copy').forEach((btn) => {
@@ -1753,6 +1772,12 @@
     }
   }
 
+  /* 가사 색 탭 — 첫째 줄/둘째 줄을 바꿔 가며 한 줄의 칩만 보여 준다 */
+  function setLyColorTab(n) {
+    lyColorTab = Number(n) === 2 ? 2 : 1;
+    syncLyricColor();
+  }
+
   function syncLyricColor() {
     const cur = String((st.els.lyrics && st.els.lyrics.color) || '#FFFFFF').toUpperCase();
     $$('#lyricColorChips [data-lycolor]').forEach((b) => {
@@ -1760,6 +1785,24 @@
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    /* 둘째 줄 칩 — color2 가 없으면 '첫째 줄과 같게' */
+    const raw2 = st.els.lyrics && st.els.lyrics.color2;
+    const cur2 = raw2 ? String(raw2).toUpperCase() : 'SAME';
+    $$('#lyricColorChips2 [data-lycolor]').forEach((b) => {
+      const v = String(b.dataset.lycolor);
+      const on = v === 'same' ? cur2 === 'SAME' : v.toUpperCase() === cur2;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    /* 탭도 현재 상태에 맞춘다 */
+    const t1 = $('#lyTab1');
+    const t2 = $('#lyTab2');
+    if (t1) { t1.classList.toggle('is-on', lyColorTab === 1); t1.setAttribute('aria-selected', lyColorTab === 1 ? 'true' : 'false'); }
+    if (t2) { t2.classList.toggle('is-on', lyColorTab === 2); t2.setAttribute('aria-selected', lyColorTab === 2 ? 'true' : 'false'); }
+    const c1 = $('#lyricColorChips');
+    const c2 = $('#lyricColorChips2');
+    if (c1) c1.hidden = lyColorTab !== 1;
+    if (c2) c2.hidden = lyColorTab !== 2;
   }
 
   function syncLyrics() {
@@ -1838,7 +1881,17 @@
     $('#effectGrid').addEventListener('click', (e) => {
       const b = e.target.closest('[data-fx]');
       if (!b) return;
-      st.fx.kind = b.dataset.fx;
+      const k = b.dataset.fx;
+      if (k === 'none') {
+        st.fx.kinds = [];
+      } else {
+        /* 여러 개를 함께 켤 수 있다 — 누를 때마다 켜고 끈다 */
+        const cur = fxKindsNow().slice();
+        const i = cur.indexOf(k);
+        if (i >= 0) cur.splice(i, 1); else cur.push(k);
+        st.fx.kinds = cur;
+      }
+      st.fx.kind = st.fx.kinds[0] || 'none';   // 예전 필드도 같이 맞춰 둔다
       syncEffect();
       syncHome();
       draw();
@@ -1850,14 +1903,63 @@
       draw();
       savePrefsSoon();
     });
+    /* 속도 — 모든 효과의 움직임에 같이 적용 */
+    $('#fxSpeed').addEventListener('input', (e) => {
+      st.fx.speed = S.clamp(Number(e.target.value) / 100, 0.3, 2.5);
+      $('#fxSpeedVal').textContent = st.fx.speed.toFixed(1) + '×';
+      draw();
+      savePrefsSoon();
+    });
+    /* 굵기(크기) — 모든 효과의 알갱이 크기에 같이 적용 */
+    $('#fxSize').addEventListener('input', (e) => {
+      st.fx.size = S.clamp(Number(e.target.value) / 100, 0.4, 2.2);
+      $('#fxSizeVal').textContent = Math.round(st.fx.size * 100) + '%';
+      draw();
+      savePrefsSoon();
+    });
     $('#btnEffectOk').addEventListener('click', () => { syncHome(); showView('home'); });
   }
 
+  const FX_KEYS = ['snow', 'petal', 'rain', 'star', 'sparkle', 'bokeh'];
+  const FX_LABEL = { snow: '하얀 눈', petal: '꽃잎', rain: '비', star: '별빛', sparkle: '반짝이', bokeh: '따뜻한 빛망울' };
+  /* 지금 켜 둔 효과 목록 (예전 저장처럼 kind 하나짜리도 읽는다) */
+  function fxKindsNow() {
+    let list = st.fx && st.fx.kinds;
+    if (!Array.isArray(list)) {
+      const one = st.fx && st.fx.kind;
+      list = (one && one !== 'none') ? [one] : [];
+    }
+    return list.filter((k) => FX_KEYS.indexOf(k) >= 0);
+  }
+  function fxLabel() {
+    const kinds = fxKindsNow();
+    if (!kinds.length) return '없음';
+    return kinds.map((k) => FX_LABEL[k] || k).join(' + ');
+  }
+
   function syncEffect() {
-    $$('#effectGrid [data-fx]').forEach((b) => b.classList.toggle('is-on', b.dataset.fx === st.fx.kind));
+    const kinds = fxKindsNow();
+    $$('#effectGrid [data-fx]').forEach((b) => {
+      const k = b.dataset.fx;
+      const on = k === 'none' ? kinds.length === 0 : kinds.indexOf(k) >= 0;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     const pct = Math.round((st.fx.amount == null ? 0.6 : st.fx.amount) * 100);
-    $('#fxAmount').value = String(pct);
-    $('#fxAmountVal').textContent = pct + '%';
+    const range = $('#fxAmount');
+    if (range) range.value = String(pct);
+    const val = $('#fxAmountVal');
+    if (val) val.textContent = pct + '%';
+    const spd = st.fx.speed == null ? 1 : st.fx.speed;
+    const sr = $('#fxSpeed');
+    if (sr) sr.value = String(Math.round(spd * 100));
+    const sv = $('#fxSpeedVal');
+    if (sv) sv.textContent = Number(spd).toFixed(1) + '×';
+    const sz = st.fx.size == null ? 1 : st.fx.size;
+    const zr = $('#fxSize');
+    if (zr) zr.value = String(Math.round(sz * 100));
+    const zv = $('#fxSizeVal');
+    if (zv) zv.textContent = Math.round(sz * 100) + '%';
   }
 
   /* ============================================================
@@ -2874,6 +2976,12 @@
     const c = el && el.color;
     return (typeof c === 'string' && c) ? c : '#FFFFFF';
   }
+  /* 둘째 줄 색 — 따로 고르지 않았으면(color2 없음) 첫째 줄 색을 그대로 쓴다 */
+  function lyricColor2() {
+    const el = st.els && st.els.lyrics;
+    const c = el && el.color2;
+    return (typeof c === 'string' && c) ? c : lyricColor();
+  }
   function karaokeColor() {
     const el = st.els && st.els.lyrics;
     const c = el && el.karaokeColor;
@@ -2944,6 +3052,7 @@
     const cy = (el.y == null ? 0.8 : el.y) * H;
     const shift = (1 - hit.sIn) * row - hit.sOut * row;
     const color = lyricColor();
+    const color2 = lyricColor2();
     const setF = (size) => { g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`; };
 
     const rows = [
@@ -2968,7 +3077,9 @@
       g.globalAlpha = S.clamp(r.alpha, 0, 1);
       g.shadowBlur = r.size * 0.3;
       let widest = 0;
+      g.fillStyle = color;
       lines.forEach((ln, i) => {
+        g.fillStyle = i === 0 ? color : color2;
         g.fillText(ln, cx, top + i * lhR);
         widest = Math.max(widest, g.measureText(ln).width);
       });
@@ -2978,6 +3089,7 @@
         if (en) {
           const ep = r.size * 0.56;
           setF(ep);
+          g.fillStyle = color2;
           g.globalAlpha = S.clamp(r.alpha, 0, 1) * 0.85;
           g.fillText(en, cx, bottom + lhR * 0.55);
         }
@@ -3014,6 +3126,7 @@
     const cx = (el.x == null ? 0.5 : el.x) * W;
     const cy = (el.y == null ? 0.8 : el.y) * H;
     const color = lyricColor();
+    const color2 = lyricColor2();
     const setF = (size) => { g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`; };
 
     setF(base);
@@ -3051,6 +3164,7 @@
       lines.forEach((ln, li) => {
         const tokens = ln.split(/(\s+)/).filter((w) => w.length);
         setF(base);
+        g.fillStyle = li === 0 ? color : color2;
         const widths = tokens.map((w) => g.measureText(w).width);
         const total = widths.reduce((a, b2) => a + b2, 0);
         let x = cx - total / 2;
@@ -3079,6 +3193,7 @@
       /* 페이드 · 없음 · 노래방 — 줄 전체를 그린다 */
       g.globalAlpha = alpha;
       lines.forEach((ln, i) => {
+        g.fillStyle = i === 0 ? color : color2;
         g.fillText(ln, cx, top + i * lh + lift);
         widest = Math.max(widest, g.measureText(ln).width);
       });
@@ -3096,6 +3211,7 @@
     if (en && anim !== 'roll') {
       const ep = base * 0.56;
       setF(ep);
+      g.fillStyle = color2;
       g.globalAlpha = 0.85 * alpha;
       const ey = top + (lines.length - 1) * lh + lh * 0.58;
       g.fillText(en, cx, ey);
@@ -4525,7 +4641,7 @@
       eqEl: st.els.eq,
       els: { title: st.els.title, sub: st.els.sub, lyrics: st.els.lyrics },
       extras: st.extras || [],
-      fx: { kind: st.fx.kind, amount: st.fx.amount },
+      fx: { kinds: fxKindsNow(), kind: st.fx.kind, amount: st.fx.amount, speed: st.fx.speed, size: st.fx.size },
       font: st.font,
       anim: st.anim,
       muted: muted
@@ -4654,8 +4770,13 @@
     if (d.eqEl) Object.assign(st.els.eq, d.eqEl);
     if (Array.isArray(d.extras)) st.extras = d.extras.filter((x) => x && x.id);
     if (d.fx) {
-      st.fx.kind = d.fx.kind || 'none';
+      if (Array.isArray(d.fx.kinds)) st.fx.kinds = d.fx.kinds.filter((k) => FX_KEYS.indexOf(k) >= 0);
+      else if (d.fx.kind && d.fx.kind !== 'none') st.fx.kinds = [d.fx.kind];
+      else st.fx.kinds = [];
+      st.fx.kind = d.fx.kind || st.fx.kinds[0] || 'none';
       if (typeof d.fx.amount === 'number') st.fx.amount = S.clamp(d.fx.amount, 0, 1);
+      if (typeof d.fx.speed === 'number') st.fx.speed = S.clamp(d.fx.speed, 0.3, 2.5);
+      if (typeof d.fx.size === 'number') st.fx.size = S.clamp(d.fx.size, 0.4, 2.2);
     }
     if (d.font && R().FONT[d.font]) st.font = d.font;
     if (d.anim) st.anim = d.anim === 'updown' ? 'roll' : d.anim;
@@ -4704,7 +4825,7 @@
       localStorage.setItem(PREFS_KEY, JSON.stringify({
         aspect: st.aspect, font: st.font, eq: st.eq.style, eqChosen: !!eqChosen,
         eqAmp: st.eq.amp, eqColor: st.eq.color, panMode: st.bg.panMode,
-        fx: st.fx.kind, fxAmount: st.fx.amount,
+        fx: st.fx.kind, fxAmount: st.fx.amount, fxKinds: fxKindsNow(), fxSpeed: st.fx.speed, fxSize: st.fx.size,
         anim: st.anim, fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur
       }));
@@ -4723,7 +4844,11 @@
       if (d.eqColor && EQ_COLORS[d.eqColor]) st.eq.color = d.eqColor;
       if (PZ_MODES.indexOf(d.panMode) >= 0) { st.bg.panMode = d.panMode; panZoom = d.panMode !== 'off'; }
       if (d.fx) st.fx.kind = d.fx;
+      if (Array.isArray(d.fxKinds)) st.fx.kinds = d.fxKinds.filter((k) => FX_KEYS.indexOf(k) >= 0);
+      else if (d.fx && d.fx !== 'none') st.fx.kinds = [d.fx];
       if (typeof d.fxAmount === 'number') st.fx.amount = S.clamp(d.fxAmount, 0, 1);
+      if (typeof d.fxSpeed === 'number') st.fx.speed = S.clamp(d.fxSpeed, 0.3, 2.5);
+      if (typeof d.fxSize === 'number') st.fx.size = S.clamp(d.fxSize, 0.4, 2.2);
       if (d.anim) st.anim = d.anim === 'updown' ? 'roll' : d.anim;
       if (d.fit) st.bg.fit = d.fit;
       if (d.bgKind) st.bg.bgKind = d.bgKind;

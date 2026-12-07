@@ -495,8 +495,22 @@
         <div class="view-body">
           <!-- 가사 색 — 기본 흰색과 노란주황(따뜻한 주황빛 노란색)을 먼저 (맨 위에서 바로 고른다) -->
           <div class="opt-label first">가사 색상</div>
-          <div class="color-chips" id="lyricColorChips" role="group" aria-label="가사 색상">
+          <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
+          <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
+            <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
+            <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
+          </div>
+          <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
             <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
+            <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+            <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+            <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+            <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+            <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+          </div>
+          <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
+            <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
+            <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
             <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
             <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
             <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
@@ -541,9 +555,13 @@
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
+          <!-- 효과는 여러 개를 함께 켤 수 있다 (없음을 누르면 모두 꺼짐) -->
           <div class="effect-grid" id="effectGrid">
             <button type="button" class="effect-card is-on" data-fx="none"><span class="ef-ico">🚫</span><span class="ef-name">없음</span></button>
             <button type="button" class="effect-card" data-fx="snow"><span class="ef-ico">❄️</span><span class="ef-name">하얀 눈</span></button>
+            <button type="button" class="effect-card" data-fx="petal"><span class="ef-ico">🌸</span><span class="ef-name">꽃잎</span></button>
+            <button type="button" class="effect-card" data-fx="rain"><span class="ef-ico">🌧️</span><span class="ef-name">비</span></button>
+            <button type="button" class="effect-card" data-fx="star"><span class="ef-ico">⭐</span><span class="ef-name">별빛</span></button>
             <button type="button" class="effect-card" data-fx="sparkle"><span class="ef-ico">✨</span><span class="ef-name">반짝이</span></button>
             <button type="button" class="effect-card" data-fx="bokeh"><span class="ef-ico">🌟</span><span class="ef-name">따뜻한 빛망울</span></button>
           </div>
@@ -552,6 +570,16 @@
             <span class="sb-label">💫 양 조절</span>
             <input type="range" class="pm-range" id="fxAmount" min="0" max="100" step="1" value="60" aria-label="효과 양" />
             <span class="sb-val" id="fxAmountVal">60%</span>
+          </div>
+          <div class="fx-amount-row">
+            <span class="sb-label">🐢 속도</span>
+            <input type="range" class="pm-range" id="fxSpeed" min="30" max="250" step="5" value="100" aria-label="효과 속도" />
+            <span class="sb-val" id="fxSpeedVal">1.0×</span>
+          </div>
+          <div class="fx-amount-row">
+            <span class="sb-label">🔵 굵기</span>
+            <input type="range" class="pm-range" id="fxSize" min="40" max="220" step="5" value="100" aria-label="효과 굵기" />
+            <span class="sb-val" id="fxSizeVal">100%</span>
           </div>
         </div>
         <div class="view-foot">

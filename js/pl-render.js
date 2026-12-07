@@ -285,6 +285,23 @@
     return S.clamp(a == null ? 0.6 : a, 0, 1);
   }
 
+  /* 켜 둔 효과 목록 — 예전 저장(kind 하나)도 그대로 읽는다 */
+  const FX_ORDER = ['snow', 'petal', 'rain', 'star', 'sparkle', 'bokeh'];
+  function fxKinds() {
+    const fx = S.state.fx || {};
+    let list = fx.kinds;
+    if (!Array.isArray(list)) list = (fx.kind && fx.kind !== 'none') ? [fx.kind] : [];
+    return FX_ORDER.filter((k) => list.indexOf(k) >= 0);
+  }
+  function fxSpeed() {
+    const v = S.state.fx && S.state.fx.speed;
+    return S.clamp(v == null ? 1 : v, 0.3, 3);
+  }
+  function fxSize() {
+    const v = S.state.fx && S.state.fx.size;
+    return S.clamp(v == null ? 1 : v, 0.4, 2.5);
+  }
+
   /* 눈발 — 굵기·속도·투명도를 제각각으로 (프레임공방처럼 진짜 눈 날리듯) */
   const snowCache = { key: '', list: [] };
   let flakeSprite = null;
@@ -340,12 +357,13 @@
     const list = snowParticles();
     const sp = getFlakeSprite();
     const spanX = W + 60, spanY = H + 60;
+    const spd = fxSpeed(), sz = fxSize();
     ctx.save();
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      const y = ((p.y0 + t * p.speed) % spanY) - 30;
-      const x = (((p.x0 + Math.sin(t * p.swayFreq + p.phase) * p.sway + t * p.drift) % spanX) + spanX) % spanX - 30;
-      const size = Math.max(1.6, p.r * 2.5);
+      const y = ((p.y0 + t * p.speed * spd) % spanY) - 30;
+      const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 30;
+      const size = Math.max(1.6, p.r * 2.5 * sz);
       ctx.globalAlpha = S.clamp(p.alpha, 0, 1);
       ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
     }
@@ -354,12 +372,13 @@
 
   function drawSparkle(t) {
     const amt = fxAmount();
+    const spd = fxSpeed(), sz = fxSize();
     const N = Math.round(10 + 44 * amt);
     for (let i = 0; i < N; i++) {
       const x = hash(i + 21) * W;
       const y = hash(i + 33) * H;
-      const tw = 0.5 + 0.5 * Math.sin(t * (1.6 + hash(i) * 1.6) + hash(i + 2) * 6.28);
-      const r = (5 + hash(i + 4) * 14) * (0.55 + 0.45 * tw) * (0.7 + amt * 0.6) * (Math.min(W, H) / 1080);
+      const tw = 0.5 + 0.5 * Math.sin(t * (1.6 + hash(i) * 1.6) * spd + hash(i + 2) * 6.28);
+      const r = (5 + hash(i + 4) * 14) * (0.55 + 0.45 * tw) * (0.7 + amt * 0.6) * (Math.min(W, H) / 1080) * sz;
       const a = (0.2 + 0.7 * tw) * (0.45 + amt * 0.55);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(255,248,214,${a})`);
@@ -380,11 +399,12 @@
 
   function drawBokeh(t) {
     const amt = fxAmount();
+    const spd = fxSpeed(), sz = fxSize();
     const N = Math.round(6 + 22 * amt);
     for (let i = 0; i < N; i++) {
-      const r = (38 + hash(i + 3) * 110) * (Math.min(W, H) / 1080);
-      const x = (((hash(i) * W + Math.sin(t * 0.25 + i * 2) * 40) % W) + W) % W;
-      const y = H + 120 - ((hash(i + 1) * (H + 260) + t * (14 + hash(i + 5) * 22)) % (H + 260));
+      const r = (38 + hash(i + 3) * 110) * (Math.min(W, H) / 1080) * sz;
+      const x = (((hash(i) * W + Math.sin(t * 0.25 * spd + i * 2) * 40) % W) + W) % W;
+      const y = H + 120 - ((hash(i + 1) * (H + 260) + t * (14 + hash(i + 5) * 22) * spd) % (H + 260));
       const a = (0.06 + hash(i + 8) * 0.11) * (0.5 + amt * 0.8);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(255,214,140,${a})`);
@@ -397,10 +417,121 @@
   }
 
   function drawFx(t) {
-    const kind = (S.state.fx && S.state.fx.kind) || 'none';
-    if (kind === 'snow') drawSnow(t);
-    else if (kind === 'sparkle') drawSparkle(t);
-    else if (kind === 'bokeh') drawBokeh(t);
+    const kinds = fxKinds();
+    if (!kinds.length) return;
+    for (let i = 0; i < kinds.length; i++) {
+      const k = kinds[i];
+      if (k === 'snow') drawSnow(t);
+      else if (k === 'petal') drawPetal(t);
+      else if (k === 'rain') drawRain(t);
+      else if (k === 'star') drawStar(t);
+      else if (k === 'sparkle') drawSparkle(t);
+      else if (k === 'bokeh') drawBokeh(t);
+    }
+  }
+
+  /* 꽃잎 — 분홍 꽃잎이 날리며 천천히 떨어진다 */
+  let petalSprite = null;
+  function getPetalSprite() {
+    if (petalSprite) return petalSprite;
+    const s = 64;
+    const c = document.createElement('canvas');
+    c.width = s; c.height = s;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(s / 2, 6, s / 2, s - 6);
+    grd.addColorStop(0, 'rgba(255, 209, 224, 0.98)');
+    grd.addColorStop(1, 'rgba(247, 160, 186, 0.92)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(s / 2, 6);
+    g.bezierCurveTo(s - 8, 18, s - 16, s - 12, s / 2, s - 6);
+    g.bezierCurveTo(16, s - 12, 8, 18, s / 2, 6);
+    g.fill();
+    g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(s / 2, 10);
+    g.lineTo(s / 2, s - 10);
+    g.stroke();
+    petalSprite = c;
+    return c;
+  }
+
+  function drawPetal(t) {
+    const amt = fxAmount();
+    const spd = fxSpeed(), sz = fxSize();
+    const S0 = Math.min(W, H) / 1080;
+    const sp = getPetalSprite();
+    const n = Math.round(12 + 40 * amt);
+    const spanY = H + 140, spanX = W + 100;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const r1 = hash(i + 41), r2 = hash(i + 52), r3 = hash(i + 63), r4 = hash(i + 74);
+      const size = (24 + r1 * 24) * S0 * (0.7 + amt * 0.5) * sz;
+      const speed = (34 + r3 * 58) * S0 * spd;
+      const y = ((r2 * spanY + t * speed) % spanY) - 70;
+      const x = (((r1 * spanX + Math.sin(t * (0.6 + r4 * 0.9) * spd + i * 1.7) * 26 * S0) % spanX) + spanX) % spanX - 50;
+      const rot = t * (0.7 + r3 * 1.3) * spd + i * 1.3;
+      ctx.save();
+      ctx.globalAlpha = 0.55 + r4 * 0.4;
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* 비 — 가늘고 긴 빗줄기가 비스듬히 내린다 */
+  function drawRain(t) {
+    const amt = fxAmount();
+    const spd = fxSpeed(), sz = fxSize();
+    const S0 = Math.min(W, H) / 1080;
+    const n = Math.round(30 + 100 * amt);
+    const spanY = H + 200, spanX = W + 140;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const r1 = hash(i + 101), r2 = hash(i + 111), r3 = hash(i + 121), r4 = hash(i + 131);
+      const len = (30 + r1 * 52) * S0 * sz;
+      const speed = (760 + r2 * 680) * S0 * spd;
+      const y = ((r3 * spanY + t * speed) % spanY) - 100;
+      const x = (((r4 * spanX + t * 120 * S0 * spd * 0.18) % spanX) + spanX) % spanX - 70;
+      ctx.globalAlpha = 0.26 + r2 * 0.44;
+      ctx.strokeStyle = 'rgba(196, 226, 255, 0.9)';
+      ctx.lineWidth = Math.max(0.9, (1.1 + r1 * 1.6) * sz);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - len * 0.22, y + len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* 별빛 — 네 갈래 별이 총총하게 반짝인다 */
+  function drawStar(t) {
+    const amt = fxAmount();
+    const spd = fxSpeed(), sz = fxSize();
+    const S0 = Math.min(W, H) / 1080;
+    const n = Math.round(18 + 70 * amt);
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const r1 = hash(i + 201), r2 = hash(i + 211), r3 = hash(i + 221), r4 = hash(i + 231);
+      const x = r1 * W;
+      const y = r2 * H;
+      const tw = 0.5 + 0.5 * Math.sin(t * (1.1 + r3 * 2.1) * spd + r4 * 6.28);
+      const r = (4 + r3 * 8) * S0 * sz * (0.55 + 0.5 * tw);
+      ctx.globalAlpha = (0.22 + 0.72 * tw) * (0.42 + amt * 0.58);
+      ctx.fillStyle = 'rgba(224, 240, 255, 1)';
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.quadraticCurveTo(x + r * 0.16, y - r * 0.16, x + r, y);
+      ctx.quadraticCurveTo(x + r * 0.16, y + r * 0.16, x, y + r);
+      ctx.quadraticCurveTo(x - r * 0.16, y + r * 0.16, x - r, y);
+      ctx.quadraticCurveTo(x - r * 0.16, y - r * 0.16, x, y - r);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /* ---------- 이퀄라이저 ---------- */
@@ -709,12 +840,15 @@
     ctx.textBaseline = 'middle';
     setFont(px);
     const color = el.color || '#FFFFFF';
+    /* 둘째 줄 색 — 따로 고르지 않았으면(color2 없음) 첫째 줄과 같게 그린다 */
+    const color2 = el.color2 || color;
     ctx.fillStyle = color;
     ctx.globalAlpha = alpha;
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
     ctx.shadowBlur = px * 0.3;
     let widest = 0;
     lines.forEach((ln, i) => {
+      ctx.fillStyle = i === 0 ? color : color2;
       ctx.fillText(ln, cx, top + i * lh);
       widest = Math.max(widest, ctx.measureText(ln).width);
     });
@@ -751,6 +885,7 @@
     if (cue.en && cue.en.trim() && cue.en !== cue.ko) {
       const ep = px * 0.56;
       ctx.font = `${f.weight} ${Math.max(8, ep)}px ${f.family}`;
+      ctx.fillStyle = color2;
       ctx.globalAlpha = alpha * 0.85;
       ctx.fillText(cue.en, cx, top + (lines.length - 1) * lh + lh * 0.62);
     }

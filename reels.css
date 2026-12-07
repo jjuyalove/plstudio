@@ -477,6 +477,31 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   color: #FFFFFF;
 }
 .color-chip.is-on i { box-shadow: 0 0 0 2px rgba(127, 180, 218, .55); }
+/* 둘째 줄 칩은 숨겨 두었다가 탭을 누를 때만 보인다 (한 줄만 보이게) */
+.color-chips[hidden] { display: none; }
+.color-chip i.c-same { background: linear-gradient(135deg, #FFFFFF 0 50%, #FFB830 50% 100%); }
+/* 가사 첫째 줄 / 둘째 줄 탭 */
+.ly-color-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: #171B26;
+  border: 1px solid #283040;
+}
+.ly-tab {
+  padding: 6px 15px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #AEB9C9;
+}
+.ly-tab.is-on {
+  background: linear-gradient(180deg, var(--vb-lt), var(--vb));
+  color: #FFFFFF;
+}
 
 /* ---------- 재생 조작 ---------- */
 .reels-ctl {
@@ -771,7 +796,7 @@ body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
 body.eq-sheet { --sheet-h: clamp(400px, 58dvh, 580px); }
 body.design-sheet { --sheet-h: clamp(340px, 50dvh, 480px); }
 body.lyrics-sheet { --sheet-h: clamp(330px, 55dvh, 540px); }
-body.effect-sheet { --sheet-h: clamp(350px, 48dvh, 460px); }
+body.effect-sheet { --sheet-h: clamp(470px, 68dvh, 700px); }
 body.music-sheet { --sheet-h: clamp(350px, 48dvh, 470px); }
 
 .view-head {
@@ -1112,26 +1137,26 @@ body.music-sheet { --sheet-h: clamp(350px, 48dvh, 470px); }
 }
 
 /* 효과 */
-.effect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.effect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .effect-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  padding: 17px 8px;
+  gap: 5px;
+  padding: 12px 8px;
   border-radius: 13px;
   background: #171B26;
   border: 1px solid #283040;
 }
-.effect-card .ef-ico { font-size: 30px; }
-.effect-card .ef-name { font-size: 17px; font-weight: 800; color: var(--ink); }
+.effect-card .ef-ico { font-size: 26px; line-height: 1.1; }
+.effect-card .ef-name { font-size: 15.5px; font-weight: 800; color: var(--ink); }
 .effect-card.is-on {
   border-color: var(--vb-hi);
   background: linear-gradient(180deg, rgba(74, 123, 167, .38), rgba(59, 110, 156, .30));
   box-shadow: 0 3px 12px rgba(59, 110, 156, .32);
 }
 .effect-card.is-on .ef-name { color: #FFFFFF; }
-.fx-amount-row { display: flex; align-items: center; gap: 9px; margin-top: 14px; }
+.fx-amount-row { display: flex; align-items: center; gap: 9px; margin-top: 9px; }
 .sb-val { font-size: 15px; font-weight: 700; color: #A9B4C4; min-width: 42px; text-align: right; }
 
 /* 꾸미기 · 저장 */
