@@ -20,7 +20,12 @@
     dandi:   { family: '"Dandi", "Nanum Myeongjo", serif', weight: 700, sizeScale: 1.0,  lineRatio: 1.72 },
     dongle:  { family: '"Dongle", "Pretendard", sans-serif', weight: 700, sizeScale: 1.3, lineRatio: 1.5 },
     ocarina: { family: '"SchoolSafetyOcarina", "Pretendard", cursive, sans-serif', weight: 400, sizeScale: 1.04, lineRatio: 1.68 },
-    bawi:    { family: '"JeongMeokBawi", "Jeongmeokbawi", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.08, lineRatio: 1.68 }
+    bawi:    { family: '"JeongMeokBawi", "Jeongmeokbawi", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.08, lineRatio: 1.68 },
+    /* 릴스에서 새로 더한 무료 글꼴 4종 — senior.html·index.html 은 이 이름을 쓰지 않아 영향이 없다 */
+    maruburi:    { family: '"MaruBuri", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.72 },
+    gowundodum:  { family: '"Gowun Dodum", "Pretendard", sans-serif', weight: 400, sizeScale: 1.04, lineRatio: 1.70 },
+    songmyung:   { family: '"Song Myung", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.05, lineRatio: 1.72 },
+    nanumpen:    { family: '"Nanum Pen Script", "SchoolSafetyOcarina", cursive', weight: 400, sizeScale: 1.28, lineRatio: 1.60 }
   };
   R.FONT = FONT;
 
@@ -218,11 +223,31 @@
 
     /* 팬줌(자동 확대·이동)은 켰을 때만 — 기본은 사진이 가만히 있다 */
     const zoomCur = bg.kenBurns ? 1 + 0.06 * (local / dur) : 1;
-    drawOnePhoto(list[i], t, alpha, withZoom(view(list[i]), zoomCur));
+    /* 릴스의 팬줌 3종 — 한 장이 보이는 시간(사진 길이)에 맞춰 처음부터 끝까지 완주 */
+    const pv = panView(bg.panMode, local, dur);
+    drawOnePhoto(list[i], t, alpha, mergeView(withZoom(view(list[i]), zoomCur), pv));
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
-      drawOnePhoto(list[(i + 1) % n], t, k * alpha, withZoom(view(list[(i + 1) % n]), 1));
+      const pvNext = panView(bg.panMode, 0, dur);
+      drawOnePhoto(list[(i + 1) % n], t, k * alpha, mergeView(withZoom(view(list[(i + 1) % n]), 1), pvNext));
     }
+  }
+
+  /* 팬줌 — 사진 한 장의 보이는 시간(local/dur)에 맞춰 움직인다.
+     bg.panMode 는 릴스만 넣는 값이라 다른 화면은 예전 그대로다. */
+  function panView(mode, local, dur) {
+    if (!mode || mode === 'off') return null;
+    const p = S.clamp(local / Math.max(0.5, dur), 0, 1);
+    const e = p * p * (3 - 2 * p);           // 천천히 시작해 천천히 멈춘다
+    if (mode === 'in') return { s: 1.03 + 0.11 * e, x: 0, y: 0 };
+    if (mode === 'right') return { s: 1.18, x: -0.075 + 0.15 * e, y: 0 };
+    if (mode === 'left') return { s: 1.18, x: 0.075 - 0.15 * e, y: 0 };
+    return null;
+  }
+  function mergeView(base, pan) {
+    if (!pan) return base;
+    const b = base || { s: 1, x: 0, y: 0 };
+    return { s: (b.s || 1) * pan.s, x: (b.x || 0) + pan.x, y: (b.y || 0) + pan.y };
   }
 
   function withZoom(v, extra) {

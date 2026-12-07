@@ -8,14 +8,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261207c';
+  window.PLREELS_BUILD = '20261207d';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
-<title>🎬 릴스 플리 공방</title>
-<meta name="description" content="인스타그램 릴스처럼 화면 가득 미리보고, 아래에서 메뉴를 꺼내는 플레이리스트 영상 만들기" />
-<meta name="application-name" content="릴스 플리 공방" />
-<meta name="apple-mobile-web-app-title" content="릴스 플리 공방" />
+<title>🎵 플리 공방</title>
+<meta name="description" content="화면 가득 미리보고, 아래에서 메뉴를 꺼내는 플레이리스트 영상 만들기" />
+<meta name="application-name" content="플리 공방" />
+<meta name="apple-mobile-web-app-title" content="플리 공방" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -25,8 +25,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
+<!-- 새로 더한 무료 글꼴 4종 (모두 무료·상업용 가능) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
+<link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261207c" />
+<link rel="stylesheet" href="reels.css?v=20261207d" />
 </head>
 <body>
 
@@ -158,29 +161,34 @@
       <path d="M52.5 67 Q56 64.5 59.5 67 Q56 70 52.5 67 Z" fill="#EF6C66"/>
     </symbol>
 
-    <!-- 플리 공방 브랜드 — 파랑 먼지 캐릭터가 헤드폰을 쓰고 음악을 듣는 모습
-         검정 배경에서도 또렷하게 보이도록 팔·다리는 흰색으로 -->
+    <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지 캐릭터가 헤드폰을 쓰고 음악을 듣는 모습
+         (디강이처럼 노란 ㄷ 모양 몸통 + 두 눈) 검정 배경에서도 또렷하게 -->
     <symbol id="char-brand" viewBox="0 0 120 120">
-      <path d="M26 62 C26 24, 90 24, 90 62" stroke="#2C3E55" stroke-width="6.4" stroke-linecap="round" fill="none"/>
-      <ellipse cx="25" cy="66" rx="8.4" ry="14.6" transform="rotate(-8 25 66)" fill="#2C3E55"/>
-      <ellipse cx="28" cy="66" rx="4" ry="10.4" transform="rotate(-8 28 66)" fill="#EAF2FF"/>
-      <ellipse cx="91" cy="66" rx="8.4" ry="14.6" transform="rotate(8 91 66)" fill="#2C3E55"/>
-      <ellipse cx="88" cy="66" rx="4" ry="10.4" transform="rotate(8 88 66)" fill="#EAF2FF"/>
-      <!-- 흰 다리·팔 (검정 배경에서도 잘 보이게) -->
-      <g stroke="#FFFFFF" stroke-linecap="round" fill="none">
-        <path d="M45 91 Q44 103 35 106" stroke-width="5"/>
-        <path d="M71 91 Q72 103 81 106" stroke-width="5"/>
-        <path d="M31 76 Q22 84 17 77" stroke-width="4.6"/>
-        <path d="M85 76 Q94 84 99 77" stroke-width="4.6"/>
+      <ellipse cx="60" cy="113" rx="31" ry="5" fill="#000000" opacity=".45"/>
+      <!-- 몸통: 노란 ㄷ (복실복실한 가장자리) -->
+      <g filter="url(#pom-fuzz)" opacity=".97">
+        <path d="M92 25 H50 C33 25 21 37 21 54 V87 C21 103 33 115 50 115 H92 C98 115 102 111 102 105 V94 C102 88 98 84 92 84 H74 V60 H92 C98 60 102 56 102 50 V35 C102 29 98 25 92 25 Z" fill="url(#grad-pom-yellow)"/>
       </g>
-      <circle cx="58" cy="66" r="31" fill="url(#grad-pom-blue)" filter="url(#pom-fuzz)"/>
-      <path d="M44 64 Q48.5 70 53 64" stroke="#3F342F" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-      <path d="M64 64 Q68.5 70 73 64" stroke="#3F342F" stroke-width="3.6" stroke-linecap="round" fill="none"/>
-      <path d="M52 75 Q58.5 81.5 65 75" stroke="#3F342F" stroke-width="3.4" stroke-linecap="round" fill="none"/>
-      <path d="M100 30 V16 L114 13 V27" stroke="#2C3E55" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <circle cx="97" cy="30" r="4" fill="#2C3E55"/>
-      <circle cx="111" cy="26" r="4" fill="#2C3E55"/>
-      <path d="M14 32 L16.4 38.2 L22.6 40.6 L16.4 43 L14 49.2 L11.6 43 L5.4 40.6 L11.6 38.2 Z" fill="#93C5FD"/>
+      <!-- 먼지 결 느낌 — 몸통 위에 옅은 반점 -->
+      <g fill="#FDE68A" opacity=".55">
+        <circle cx="35" cy="70" r="2.6"/><circle cx="44" cy="96" r="3"/><circle cx="60" cy="100" r="2.2"/>
+        <circle cx="80" cy="104" r="2.6"/><circle cx="66" cy="38" r="2.2"/><circle cx="80" cy="34" r="1.8"/>
+      </g>
+      <!-- 헤드폰 -->
+      <path d="M16 55 C14 20 96 15 104 50" stroke="#2C3E55" stroke-width="5.6" stroke-linecap="round" fill="none"/>
+      <ellipse cx="15" cy="58" rx="8.4" ry="12.6" transform="rotate(-10 15 58)" fill="#2C3E55"/>
+      <ellipse cx="18" cy="58" rx="4" ry="8.6" transform="rotate(-10 18 58)" fill="#EAF2FF"/>
+      <ellipse cx="104" cy="55" rx="8" ry="12" transform="rotate(10 104 55)" fill="#2C3E55"/>
+      <ellipse cx="101" cy="55" rx="3.8" ry="8.2" transform="rotate(10 101 55)" fill="#EAF2FF"/>
+      <!-- 두 눈 · 입 · 발 -->
+      <circle cx="42" cy="44" r="4" fill="#3F342F"/>
+      <circle cx="60" cy="44" r="4" fill="#3F342F"/>
+      <path d="M45 60 Q52.5 67.5 60 60" stroke="#3F342F" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <path d="M40 114 Q38 120 31 121 M74 114 Q76 120 83 121" stroke="#3F342F" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <!-- 음표 -->
+      <path d="M100 22 V10 L112 8 V20" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="97" cy="22" r="3.4" fill="#93C5FD"/>
+      <circle cx="109" cy="20" r="3.4" fill="#93C5FD"/>
     </symbol>
 
     <!-- 오른쪽 메뉴용 깔끔한 픽토그램 (24칸, 같은 굵기 선) -->
@@ -302,15 +310,32 @@
             <button type="button" class="rt-chip" data-ratio="16:9">16:9</button>
             <button type="button" class="rt-chip" data-ratio="1:1">1:1</button>
           </div>
+          <!-- 팬줌 — 예전에는 꾸미기 메뉴 안에 있었는데, 미리보기 위(비율 막대 바로 아래)로 옮겼다.
+               톡 하면 끄기·기본(느린 팬줌)·오른쪽·왼쪽을 고르는 팝업이 열린다. -->
+          <div class="rt-pz-wrap">
+            <button type="button" class="rt-pz" id="btnPanZoom" aria-pressed="false" aria-haspopup="menu" aria-expanded="false" aria-label="팬줌 — 끄기">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="14" rx="3"/><path d="M14.6 9.4 20.4 6.5v11l-5.8-2.9"/></g></svg>
+              <span class="rt-pz-label" id="pzLabel">팬줌</span>
+            </button>
+            <div class="rt-pz-pop" id="pzPop" role="menu" aria-label="팬줌 종류" hidden>
+              <button type="button" class="pz-opt" role="menuitemradio" data-pz="off" aria-checked="true">끄기</button>
+              <button type="button" class="pz-opt" role="menuitemradio" data-pz="in" aria-checked="false">기본 (느린 팬줌)</button>
+              <button type="button" class="pz-opt" role="menuitemradio" data-pz="right" aria-checked="false">오른쪽 팬줌</button>
+              <button type="button" class="pz-opt" role="menuitemradio" data-pz="left" aria-checked="false">왼쪽 팬줌</button>
+            </div>
+          </div>
           <button type="button" class="rt-plus" id="btnReset" aria-label="처음부터">＋</button>
         </div>
 
         <!-- 비율 막대 바로 아래 오른쪽 — 배경 투명도 (손가락으로 잡기 쉽게 길게) -->
-        <div class="rt-opacity" id="rtOpacity" role="group" aria-label="배경 투명도" title="배경 투명도">
-          <svg class="rt-op-ico" aria-hidden="true"><use href="#ico-drop"/></svg>
-          <input type="range" class="rt-op-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="배경 투명도 조절" />
-          <span class="rt-op-val" id="opacityVal">100%</span>
+        <div class="rt-row rt-row2">
+          <div class="rt-opacity" id="rtOpacity" role="group" aria-label="배경 투명도" title="배경 투명도">
+            <svg class="rt-op-ico" aria-hidden="true"><use href="#ico-drop"/></svg>
+            <input type="range" class="rt-op-range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="배경 투명도 조절" />
+            <span class="rt-op-val" id="opacityVal">100%</span>
+          </div>
         </div>
+
       </div>
     </header>
 
@@ -464,6 +489,17 @@
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
+          <!-- 가사 색 — 기본 흰색과 노란주황(따뜻한 주황빛 노란색)을 먼저 (맨 위에서 바로 고른다) -->
+          <div class="opt-label first">가사 색상</div>
+          <div class="color-chips" id="lyricColorChips" role="group" aria-label="가사 색상">
+            <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
+            <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+            <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+            <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+            <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+            <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+          </div>
+
           <button type="button" class="big-btn paste" id="btnPasteLyrics">
             <span class="bb-ico">📋</span>
             <span class="bb-text"><span class="bb-title">가사 붙여넣기</span></span>
@@ -486,6 +522,7 @@
           </button>
 
           <div class="lyric-status" id="lyricStatus" hidden></div>
+
         </div>
         <div class="view-foot">
           <button type="button" class="btn-confirm" id="btnLyricsOk">확인</button>
@@ -542,6 +579,19 @@
             <input type="range" class="pm-range" id="eqSizeRange" min="40" max="180" step="1" value="100" aria-label="이퀄라이저 크기" />
             <span class="p-slider-val" id="eqSizeVal">100%</span>
           </div>
+          <div class="p-slider-row">
+            <span class="p-slider-label">〰 파형 크기</span>
+            <input type="range" class="pm-range" id="eqAmpRange" min="40" max="200" step="1" value="100" aria-label="이퀄라이저 파형 크기" />
+            <span class="p-slider-val" id="eqAmpVal">100%</span>
+          </div>
+          <div class="opt-label">이퀄 색상</div>
+          <div class="color-chips" id="eqColorChips" role="group" aria-label="이퀄라이저 색상">
+            <button type="button" class="color-chip is-on" data-eqcolor="white" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
+            <button type="button" class="color-chip" data-eqcolor="amber" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+            <button type="button" class="color-chip" data-eqcolor="sky" aria-pressed="false"><i style="background:#60A5FA"></i>파랑</button>
+            <button type="button" class="color-chip" data-eqcolor="mint" aria-pressed="false"><i style="background:#5EEAD4"></i>민트</button>
+            <button type="button" class="color-chip" data-eqcolor="pink" aria-pressed="false"><i style="background:#F9A8D4"></i>핑크</button>
+          </div>
         </div>
         <div class="view-foot">
           <button type="button" class="btn-confirm" id="btnEqOk">확인</button>
@@ -562,14 +612,19 @@
             <button type="button" class="font-chip" data-font="dongle"><span class="fc-sample font-dongle">가나다</span><span class="fc-name">동글동글</span></button>
             <button type="button" class="font-chip" data-font="ocarina"><span class="fc-sample font-ocarina">가나다</span><span class="fc-name">손글씨</span></button>
             <button type="button" class="font-chip" data-font="bawi"><span class="fc-sample font-bawi">가나다</span><span class="fc-name">정묵체</span></button>
+            <button type="button" class="font-chip" data-font="maruburi"><span class="fc-sample font-maruburi">가나다</span><span class="fc-name">마루부리</span></button>
+            <button type="button" class="font-chip" data-font="gowundodum"><span class="fc-sample font-gowundodum">가나다</span><span class="fc-name">고운돋움</span></button>
+            <button type="button" class="font-chip" data-font="songmyung"><span class="fc-sample font-songmyung">가나다</span><span class="fc-name">송명</span></button>
+            <button type="button" class="font-chip" data-font="nanumpen"><span class="fc-sample font-nanumpen">가나다</span><span class="fc-name">나눔펜</span></button>
           </div>
 
           <div class="opt-label">가사 애니메이션</div>
           <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
+            <button type="button" class="eq-chip" data-anim="story" title="글자가 리듬감 있게 크게 작게">스토리</button>
+            <button type="button" class="eq-chip" data-anim="roll" title="윗줄·지금·아랫줄이 함께 돌아가요">롤</button>
+            <button type="button" class="eq-chip" data-anim="karaoke" title="부르는 대로 채워져요">노래방</button>
             <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
-            <button type="button" class="eq-chip" data-anim="karaoke">노래방</button>
-            <button type="button" class="eq-chip" data-anim="updown">상하</button>
-            <button type="button" class="eq-chip" id="btnPanZoom" aria-pressed="false">팬줌</button>
+            <button type="button" class="eq-chip" data-anim="none">없음</button>
           </div>
         </div>
         <div class="view-foot">
@@ -712,10 +767,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261207c"></script>
-<script src="js/lyrics.js?v=20261207c"></script>
-<script src="js/audio.js?v=20261207c"></script>
-<script src="js/pl-render.js?v=20261207c"></script>
-<script src="js/reels-app.js?v=20261207c"></script>
+<script src="js/core.js?v=20261207d"></script>
+<script src="js/lyrics.js?v=20261207d"></script>
+<script src="js/audio.js?v=20261207d"></script>
+<script src="js/pl-render.js?v=20261207d"></script>
+<script src="js/reels-app.js?v=20261207d"></script>
 </body>
 </html>
