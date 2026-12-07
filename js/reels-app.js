@@ -69,6 +69,8 @@
   let rafId = 0;
   let lastFrameAt = 0;
   let visualTime = 0;
+  let gallerySelId = null;   // 사진 메뉴에서 골라 손으로 만지는 사진
+  let galleryPinT = null;    // 사진 메뉴가 열려 있는 동안 미리보기를 그 사진에 붙잡아 두는 시간
   let exporting = null;
   let lastOut = null;
   let savedBlobUrl = null;
@@ -76,6 +78,7 @@
   let photoSeq = 0;
   let holdTimer = 0;
   let dragPhoto = null;
+  let thumbTap = null;   // 사진 카드를 짧게 톡 했는지 (톡하면 그 사진을 미리보기에 띄운다)
   let selId = null;
   let panZoom = false;
   let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
@@ -100,6 +103,8 @@
      ============================================================ */
   function applyDefaults() {
     eqChosen = false;
+    gallerySelId = null;
+    galleryPinT = null;
     st.aspect = '9:16';
     st.tracks = [];
     st.activeId = null;
@@ -222,6 +227,8 @@
      재생 중이면 노래 시간, 멈춰 있으면 이퀄라이저가 살아 있게 흐르는 시간을 쓴다.
      (그리는 곳이 여러 곳이라 시간을 한 군데로 모아야 화면이 떨리지 않는다) */
   function nowT() {
+    /* 사진 메뉴에서는 고른 사진 하나에 화면을 붙잡아 둔다 */
+    if (current === 'gallery' && galleryPinT != null) return galleryPinT;
     if (dragFreezeT != null) return dragFreezeT;
     return playing ? (st.time || 0) : (visualTime || 0);
   }
@@ -324,6 +331,8 @@
       measureStageInsets();
       animateFit();
     }
+    /* 시트를 손으로 끝까지 내려 닫았을 때도 사진 만지기를 멈춘다 */
+    if (current === 'gallery') endGalleryEdit();
   }
 
   /* 시트가 오르내리는 동안 미리보기 크기를 부드럽게 따라가게 한다 */
@@ -425,6 +434,10 @@
 
     /* 1~4 메뉴에 들어가면 소리는 바로 멈춘다 */
     if (MENU_VIEWS[name]) pauseAudio();
+
+    /* 사진 메뉴: 고른 사진 하나를 미리보기에 붙잡아 두고 손으로 옮기고 키운다 */
+    if (name === 'gallery') beginGalleryEdit();
+    else endGalleryEdit();
 
     if (name === 'preview') {
       const tr = activeTrack();
@@ -598,6 +611,8 @@
     panZoom = false;
     playIdx = 0;
     dragFreezeT = null;
+    gallerySelId = null;
+    galleryPinT = null;
     selDrag = null;
     if (st.bg) st.bg.kenBurns = false;
     const pz = $('#btnPanZoom');
@@ -688,8 +703,8 @@
 
     $('#galleryGrid').addEventListener('pointerdown', onThumbDown);
     $('#galleryGrid').addEventListener('pointermove', onThumbMove);
-    $('#galleryGrid').addEventListener('pointerup', onThumbUp);
-    $('#galleryGrid').addEventListener('pointercancel', onThumbUp);
+    $('#galleryGrid').addEventListener('pointerup', (e) => onThumbUp(e, true));
+    $('#galleryGrid').addEventListener('pointercancel', (e) => onThumbUp(e, false));
   }
 
   function setAspect(a) {
@@ -703,10 +718,82 @@
     savePrefs();
   }
 
+  /* ---------- 사진 메뉴에서 고른 사진 하나 다루기 ----------
+     사진 메뉴가 열려 있을 때만 그 사진을 끌어 옮기고 두 손가락으로 키운다. */
+  function galleryPinTimeFor(id) {
+    const i = st.bg.photos.indexOf(id);
+    if (i < 0) return null;
+    const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
+    /* 사진이 바뀌는 경계(페이드)에서 떨어진 자리에 세운다 */
+    return i * dur + Math.min(dur * 0.4, dur - 0.9);
+  }
+
+  /** 사진 하나의 이동·배율 값 (pl-render 가 그대로 읽는 st.bg.view[사진id]) */
+  function galleryView(id) {
+    if (!id || st.bg.photos.indexOf(id) < 0) return null;
+    const rec = S.images.get(id);
+    if (!rec) return null;
+    const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
+    if (typeof view.s !== 'number' || !isFinite(view.s)) view.s = 1;
+    if (typeof view.x !== 'number' || !isFinite(view.x)) view.x = 0;
+    if (typeof view.y !== 'number' || !isFinite(view.y)) view.y = 0;
+    return { id, rec, view };
+  }
+
+  function markGallerySel() {
+    $$('#galleryGrid .thumb').forEach((el) => {
+      const on = !!gallerySelId && el.dataset.id === gallerySelId;
+      el.classList.toggle('is-selected', on);
+      if (on) el.setAttribute('aria-current', 'true');
+      else el.removeAttribute('aria-current');
+    });
+  }
+
+  function selectGalleryPhoto(id, opts) {
+    if (!id || st.bg.photos.indexOf(id) < 0) return;
+    const changed = gallerySelId !== id;
+    gallerySelId = id;
+    galleryPinT = galleryPinTimeFor(id);
+    galleryView(id);
+    markGallerySel();
+    setSel(null);
+    draw();
+    if (changed && (!opts || opts.silent !== true)) {
+      toast(`사진 ${st.bg.photos.indexOf(id) + 1}번 — 끌어서 옮기고, 두 손가락으로 키워요`);
+    }
+  }
+
+  /** 사진 메뉴를 열 때 — 지금 보이던 사진부터 잡아 두고, 아니면 기억해 둔 사진 */
+  function beginGalleryEdit() {
+    if (!st.bg.photos.length) {
+      gallerySelId = null;
+      galleryPinT = null;
+      markGallerySel();
+      return;
+    }
+    let id = gallerySelId;
+    if (!id || st.bg.photos.indexOf(id) < 0) {
+      const n = st.bg.photos.length;
+      const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
+      const idx = Math.floor(Math.max(0, visualTime || st.time || 0) / dur) % n;
+      id = st.bg.photos[idx];
+    }
+    selectGalleryPhoto(id, { silent: true });
+  }
+
+  /** 사진 메뉴를 닫을 때 — 보던 사진에서 그대로 이어지게 (재생 위치 st.time 은 건드리지 않는다) */
+  function endGalleryEdit() {
+    if (galleryPinT == null) return;
+    visualTime = galleryPinT;
+    galleryPinT = null;
+  }
+
   function syncGallery() {
     $('#galleryCount').textContent = `${st.bg.photos.length} / ${PHOTO_MAX}`;
     $$('#durChips [data-dur]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.dur) === Number(st.bg.photoDur)));
     renderGallery();
+    /* 사진 길이가 바뀌면 붙잡아 둔 자리도 다시 계산한다 */
+    if (current === 'gallery' && gallerySelId) galleryPinT = galleryPinTimeFor(gallerySelId);
   }
 
   function renderGallery() {
@@ -728,6 +815,7 @@
     /* 사진이 없으면 시트를 낮춰 빈 상자가 크게 남지 않게 (있으면 다시 높게) */
     document.body.classList.toggle('has-no-photos', st.bg.photos.length === 0);
     refreshSheetHeight();
+    markGallerySel();
   }
 
   /** 시트 높이가 바뀌었을 때(사진이 생기거나 없어질 때) 미리보기 자리도 다시 맞춘다 */
@@ -756,17 +844,22 @@
     }
     if (files.length > room) toast(`사진은 ${PHOTO_MAX}장까지예요`);
     syncGallery();
+    if (current === 'gallery' && st.bg.photos.length) {
+      /* 방금 넣은 사진을 바로 잡아 준다 — 끌어 옮기고 키울 수 있게 */
+      selectGalleryPhoto(st.bg.photos[st.bg.photos.length - 1], { silent: true });
+      toast('사진을 끌어서 옮기고, 두 손가락으로 키워요');
+    }
     syncHome();
     draw();
     savePrefs();
   }
 
-  function loadImage(file) {
+  function loadImage(file, keepId) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const id = 'p' + (++photoSeq) + S.uid();
+        const id = keepId || ('p' + (++photoSeq) + S.uid());
         S.images.set(id, { id, name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
         resolve(S.images.get(id));
       };
@@ -784,6 +877,13 @@
     S.images.delete(id);
     if (st.bg.view) delete st.bg.view[id];
     draftPhotoBlobs.delete(id);
+    /* 지우던 사진을 잡고 있었으면 옆 사진으로 넘긴다 */
+    if (gallerySelId === id) {
+      const next = st.bg.photos[Math.min(i, st.bg.photos.length - 1)] || null;
+      gallerySelId = null;
+      galleryPinT = null;
+      if (next) selectGalleryPhoto(next, { silent: true });
+    }
     syncGallery();
     syncHome();
     draw();
@@ -795,11 +895,14 @@
     const del = e.target.closest('[data-del]');
     if (del) {
       e.preventDefault();
+      thumbTap = null;
       removePhoto(del.dataset.del);
       return;
     }
     const card = e.target.closest('.thumb');
     if (!card) return;
+    /* 짧게 톡 하면 이 사진을 미리보기에 띄운다 (꾹 누르면 순서 바꾸기) */
+    thumbTap = { id: card.dataset.id, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
     clearTimeout(holdTimer);
     const startX = e.clientX, startY = e.clientY;
     const idx = Number(card.dataset.idx);
@@ -826,6 +929,7 @@
   }
 
   function onThumbMove(e) {
+    if (thumbTap && !dragPhoto && Math.hypot(e.clientX - thumbTap.x, e.clientY - thumbTap.y) > 9) thumbTap.moved = true;
     if (!dragPhoto) return;
     e.preventDefault();
     if (dragPhoto.ghost) {
@@ -851,9 +955,17 @@
     }
   }
 
-  function onThumbUp() {
+  function onThumbUp(e, canSelect) {
     clearTimeout(holdTimer);
-    if (!dragPhoto) return;
+    const tap = thumbTap;
+    thumbTap = null;
+    if (!dragPhoto) {
+      /* 꾹 누르지 않고 짧게 톡 → 그 사진을 미리보기로 (스크롤이면 고르지 않는다) */
+      if (canSelect !== false && tap && !tap.moved && performance.now() - tap.t < 500) {
+        selectGalleryPhoto(tap.id);
+      }
+      return;
+    }
     dragPhoto.card.classList.remove('is-hold');
     if (dragPhoto.ghost) dragPhoto.ghost.remove();
     dragPhoto = null;
@@ -2904,6 +3016,7 @@
     let drag = null;
     let tap = null;
     let swipe = null;   // 글자를 잡지 않은 손가락의 왼쪽 밀기 (뒷 배경 바꾸기)
+    let pinch = null;   // 사진 메뉴에서 두 손가락으로 키우고 줄이는 중
 
     const toCanvas = (clientX, clientY) => {
       const r = box.getBoundingClientRect();
@@ -2937,19 +3050,43 @@
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
 
+      /* 사진 메뉴에서만 — 고른 사진을 한 손가락으로 옮기고 두 손가락으로 키운다 */
+      const inGallery = current === 'gallery' && sheetName === 'gallery';
+      const photo = inGallery ? galleryView(gallerySelId) : null;
+
       if (pts.size > 1) {
-        /* 두 손가락 제스처는 쓰지 않는다 (핀치 제거) — 손을 다 떼기 전까지 아무것도 하지 않는다 */
+        /* 두 손가락: 사진 메뉴에서는 키우기·줄이기, 다른 화면에서는 아무것도 하지 않는다 */
         tap = null;
         drag = null;
         swipe = null;
+        pinch = null;
+        if (photo && pts.size === 2) {
+          const [a, b] = Array.from(pts.values());
+          pinch = {
+            id: photo.id,
+            view: photo.view,
+            startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+            startS: photo.view.s || 1,
+            startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+            startView: { x: photo.view.x || 0, y: photo.view.y || 0 }
+          };
+        }
         return;
       }
 
       if (pts.size === 1) {
         swipe = { x: e.clientX, y: e.clientY, used: false };
-        const id = panZoom ? null : hit(p);
+        const id = (panZoom || inGallery) ? null : hit(p);
         tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id };
         selAtDown = selId;
+        if (inGallery) {
+          /* 사진만 만진다 — 글자 고르기·재생 토글은 건드리지 않는다 */
+          drag = photo ? {
+            mode: 'photo', id: photo.id, view: photo.view, start: p,
+            startView: { s: photo.view.s || 1, x: photo.view.x || 0, y: photo.view.y || 0 }
+          } : null;
+          return;
+        }
         if (panZoom) {
           const ph = currentPhotoView();
           drag = ph ? {
@@ -2973,13 +3110,31 @@
       if (inlineEdit) return;
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
-      if (pts.size > 1) return;
+      if (pts.size > 1) {
+        /* 두 손가락 — 사진 메뉴에서 핀치(확대·축소)와 함께 두 손가락 사이를 따라 이동 */
+        if (pinch && pinch.view && pts.size === 2) {
+          e.preventDefault();
+          const [a, b] = Array.from(pts.values());
+          const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+          const { W, H } = R().size();
+          const s = S.clamp((pinch.startS || 1) * (dist / pinch.startDist), 0.4, 4);
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const lim = pinch.id ? photoPanLimit(pinch.id, s) : null;
+          const lx = lim ? lim.x : panLimit(s);
+          const ly = lim ? lim.y : panLimit(s);
+          pinch.view.s = Math.round(s * 1000) / 1000;
+          pinch.view.x = S.clamp(pinch.startView.x + (mid.x - pinch.startMid.x) / W, -lx, lx);
+          pinch.view.y = S.clamp(pinch.startView.y + (mid.y - pinch.startMid.y) / H, -ly, ly);
+          draw();
+        }
+        return;
+      }
       if (tap) {
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap.moved = true;
         if (tap.moved) e.preventDefault();
       }
       /* 글자를 잡지 않은 채 왼쪽으로 밀면 뒷 배경 — 끼우기·가운데일 때만 (플릭 한 번에 한 단계) */
-      if (!drag && swipe && !swipe.used && !panZoom && st.bg.fit !== 'cover') {
+      if (!drag && swipe && !swipe.used && !panZoom && current !== 'gallery' && st.bg.fit !== 'cover') {
         const dx = e.clientX - swipe.x;
         const dy = e.clientY - swipe.y;
         if (dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
@@ -3008,9 +3163,11 @@
         savePrefsSoon();
       } else if (drag.mode === 'photo' && drag.view && drag.startView) {
         /* 사진만 움직인다 — x·y는 화면 폭에 대한 비율(1:1로 따라온다) */
-        const lim = panLimit(drag.view.s || 1);
-        drag.view.x = S.clamp((drag.startView.x || 0) + (p.x - drag.start.x) / W, -lim, lim);
-        drag.view.y = S.clamp((drag.startView.y || 0) + (p.y - drag.start.y) / H, -lim, lim);
+        const lim = drag.id ? photoPanLimit(drag.id, drag.view.s || 1) : null;
+        const lx = lim ? lim.x : panLimit(drag.view.s || 1);
+        const ly = lim ? lim.y : panLimit(drag.view.s || 1);
+        drag.view.x = S.clamp((drag.startView.x || 0) + (p.x - drag.start.x) / W, -lx, lx);
+        drag.view.y = S.clamp((drag.startView.y || 0) + (p.y - drag.start.y) / H, -ly, ly);
         draw();
       }
     });
@@ -3022,6 +3179,7 @@
       const alreadySelected = !!tapId && selAtDown === tapId;
       const wasSelectedAtDown = !!selAtDown;
       pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
         drag = null;
         dragFreezeT = null;
@@ -3231,6 +3389,27 @@
   /* 사진을 움직일 수 있는 한계 — 확대한 만큼만 움직여 배경이 비지 않게 */
   function panLimit(s) {
     return Math.min(0.5, Math.max(0.02, ((s || 1) - 1) * 0.5 + 0.005));
+  }
+
+  /* 사진 메뉴용 — 이 사진이 화면 밖으로 나가지 않는 선까지만 움직인다.
+     (화면을 꽉 채우는 사진은 잘리고 남는 쪽으로는 넉넉히 움직일 수 있다) */
+  function photoPanLimit(id, s) {
+    const rec = S.images.get(id);
+    if (!rec || !rec.w || !rec.h) {
+      const v = panLimit(s);
+      return { x: v, y: v };
+    }
+    const { W, H } = R().size();
+    const fit = st.bg.fit || 'cover';
+    const base = fit === 'contain' ? Math.min(W / rec.w, H / rec.h)
+      : fit === 'center' ? Math.min(1, Math.min(W / rec.w, H / rec.h))
+      : Math.max(W / rec.w, H / rec.h);
+    const sc = base * Math.max(0.4, s || 1);
+    const iw = rec.w * sc, ih = rec.h * sc;
+    return {
+      x: Math.max(0, (iw - W) / 2 / Math.max(1, W)),
+      y: Math.max(0, (ih - H) / 2 / Math.max(1, H))
+    };
   }
 
   /* ============================================================
@@ -3883,7 +4062,7 @@
         blob = await photoToBlob(rec);
         if (blob) draftPhotoBlobs.set(id, blob);
       }
-      if (blob) photos.push({ name: rec.name || '', blob });
+      if (blob) photos.push({ id, name: rec.name || '', blob });
     }
     const tracks = [];
     for (const tr of st.tracks) {
@@ -3982,7 +4161,8 @@
         if (!p || !p.blob) continue;
         try {
           const file = new File([p.blob], p.name || 'photo.jpg', { type: p.blob.type || 'image/jpeg' });
-          const rec = await loadImage(file);
+          /* 사진마다 id를 그대로 살려야 st.bg.view[사진id]의 위치·배율도 그대로 돌아온다 */
+          const rec = await loadImage(file, p.id || null);
           st.bg.photos.push(rec.id);
           draftPhotoBlobs.set(rec.id, p.blob);
         } catch (e) { /* skip */ }

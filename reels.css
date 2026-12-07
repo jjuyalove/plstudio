@@ -828,8 +828,23 @@ body.music-sheet { --sheet-h: clamp(330px, 47dvh, 450px); }
   overflow: hidden;
   background: #1B202C;
   border: 1px solid #2A3242;
+  /* 위아래로는 목록이 굴러가고, 옆으로는 끌어서 순서를 바꿀 수 있게 */
+  touch-action: pan-y;
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 사진 메뉴에서 지금 미리보고 있는 사진 — 파란 테두리로 확실히 */
+.thumb.is-selected {
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, .85), 0 4px 12px rgba(59, 130, 246, .35);
+}
+.thumb.is-selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 2px rgba(96, 165, 250, .95);
+  pointer-events: none;
+}
 .thumb-no {
   position: absolute;
   left: 4px;
