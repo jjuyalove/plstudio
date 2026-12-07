@@ -99,6 +99,7 @@
      기본값 · 시작
      ============================================================ */
   function applyDefaults() {
+    eqChosen = false;
     st.aspect = '9:16';
     st.tracks = [];
     st.activeId = null;
