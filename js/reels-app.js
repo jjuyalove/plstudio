@@ -56,8 +56,9 @@
   const EQ_OLD = { progress: 'capsule', wave: 'center', baseline: 'bars' };
   const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, off: 1 };
   function normEq(style) {
+    if (style == null || style === '') return null;   // 아무것도 고르지 않은 처음 상태
     const s = EQ_OLD[style] || style;
-    return EQ_STYLES[s] ? s : 'capsule';
+    return EQ_STYLES[s] ? s : null;
   }
 
   let current = 'home';
@@ -78,6 +79,7 @@
   let selId = null;
   let panZoom = false;
   let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
+  let eqChosen = false;   // 이퀄라이저 모양을 사용자가 직접 골랐는지 (처음엔 아무것도 고르지 않은 상태)
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
   let playIdx = 0;        // 지금 재생 중인 곡 번호 (플레이리스트)
   let trackStartAt = 0;   // 곡을 튼 시각 — 곡 끝과 시간추적이 겹처 두 번 넘어가는 것을 막는다
@@ -104,7 +106,7 @@
     st.imageFallback = null;
     st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false };
     st.fx = { kind: 'none', amount: 0.6 };
-    st.eq = { style: 'capsule' };
+    st.eq = { style: null };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
     st.anim = 'fade';
     st.lyricPt = 15;          // 가사(자막) 기본 크기 15pt
@@ -648,8 +650,8 @@
 
     /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
     const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', off: '없음' }[st.eq.style] || '캡슐파형';
-    const eqCustom = st.eq.style !== 'capsule' || eqSc !== 100;
+    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', off: '없음' }[st.eq.style] || '선택 안 함';
+    const eqCustom = st.eq.style != null || eqSc !== 100;
     setMenu('card-eq', eqCustom, `이퀄라이저 — ${eqName} · ${eqSc}%`);
 
     const ex = (st.extras || []).length;
@@ -1685,6 +1687,7 @@
       const b = e.target.closest('[data-eq]');
       if (!b) return;
       st.eq.style = b.dataset.eq;
+      eqChosen = true;
       syncEq();
       syncHome();
       draw();
@@ -2617,11 +2620,13 @@
     const baseFull = R().setFullRes;
     R().setFullRes = function (on) { reelsFullRes = !!on; return baseFull.call(R(), on); };
     R().draw = function (t) {
-      const style = (st.eq && st.eq.style) || 'capsule';
-      const paint = EQ_PAINT[style];
+      const style = st.eq ? st.eq.style : null;   // null = 아무것도 고르지 않은 처음 상태 (안 그린다)
+      const paint = style ? EQ_PAINT[style] : null;
       /* 상하 애니메이션 — 가사는 우리가 세 줄로 그린다 */
       const roll = st.anim === 'updown' && !R().editingId;
-      if (!paint && !roll) {
+      /* 그릴 이퀄이 없거나(처음) 직접 그리는 그림이면 pl-render 쪽 이퀄은 잠깐 꺼 둔다 */
+      const hideBaseEq = style == null || !!paint;
+      if (!paint && !roll && !hideBaseEq) {
         baseDraw.call(R(), t);
         drawGuides();
         return;
@@ -2629,7 +2634,7 @@
       const eqWas = st.eq.style;
       const editWas = R().editingId;
       /* pl-render 가 자기 이퀄라이저·가사를 안 그리게 잠깐 꺼 둔다 */
-      if (paint) st.eq.style = 'off';
+      if (hideBaseEq) st.eq.style = 'off';
       if (roll) R().editingId = 'lyrics';
       try { baseDraw.call(R(), t); }
       finally { st.eq.style = eqWas; R().editingId = editWas; }
@@ -3898,6 +3903,7 @@
       cueName: st.cueName || '',
       bg: { fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, view: st.bg.view || {} },
       eq: st.eq.style,
+      eqChosen: !!eqChosen,
       eqEl: st.els.eq,
       els: { title: st.els.title, sub: st.els.sub, lyrics: st.els.lyrics },
       extras: st.extras || [],
@@ -4031,7 +4037,7 @@
     }
     if (d.font && R().FONT[d.font]) st.font = d.font;
     if (d.anim) st.anim = d.anim;
-    if (d.eq) st.eq.style = normEq(d.eq);
+    if (d.eqChosen && d.eq) { st.eq.style = normEq(d.eq); eqChosen = true; }
     if (d.muted) {
       muted = true;
       try { if (S.engine && S.engine.setMuted) S.engine.setMuted(true); } catch (e) { /* ignore */ }
@@ -4070,7 +4076,7 @@
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
-        aspect: st.aspect, font: st.font, eq: st.eq.style, fx: st.fx.kind, fxAmount: st.fx.amount,
+        aspect: st.aspect, font: st.font, eq: st.eq.style, eqChosen: !!eqChosen, fx: st.fx.kind, fxAmount: st.fx.amount,
         anim: st.anim, fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur
       }));
@@ -4084,7 +4090,7 @@
       const d = JSON.parse(raw);
       if (ASPECTS[d.aspect]) st.aspect = d.aspect;
       if (d.font && R().FONT[d.font]) st.font = d.font;
-      if (d.eq) st.eq.style = normEq(d.eq);
+      if (d.eqChosen && d.eq) { st.eq.style = normEq(d.eq); eqChosen = true; }
       if (d.fx) st.fx.kind = d.fx;
       if (typeof d.fxAmount === 'number') st.fx.amount = S.clamp(d.fxAmount, 0, 1);
       if (d.anim) st.anim = d.anim;
