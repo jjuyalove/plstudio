@@ -4,14 +4,12 @@
 <meta charset="UTF-8" />
 <title>390x844 check</title>
 <style>
-  html, body { margin: 0; padding: 0; background: #333; overflow: hidden; }
-  #wrap { width: 340px; height: 735px; overflow: hidden; }
-  /* 화면 안에 390x844 를 그대로 그리고, 보기만 0.87 로 줄인다 (레이아웃은 390x844 그대로) */
-  #fr { display: block; width: 390px; height: 844px; border: 0; transform: scale(0.87); transform-origin: top left; }
+  html, body { margin: 0; padding: 0; background: #333; }
+  #fr { display: block; width: 390px; height: 844px; border: 0; }
 </style>
 </head>
 <body>
-<div id="wrap"><iframe id="fr" src="reels.html?v=20261207a"></iframe></div>
+<iframe id="fr" src="reels.html?v=20261207a"></iframe>
 <script>
   window.__logs = [];
   const fr = document.getElementById('fr');
