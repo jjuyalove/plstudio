@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>390x844 check</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #333; }
+  #fr { display: block; width: 390px; height: 844px; border: 0; }
+</style>
+</head>
+<body>
+<iframe id="fr" src="reels.html?v=20261207a"></iframe>
+<script>
+  window.__logs = [];
+  const fr = document.getElementById('fr');
+  fr.addEventListener('load', () => {
+    try {
+      const w = fr.contentWindow;
+      ['error', 'warn'].forEach((k) => {
+        const orig = w.console[k].bind(w.console);
+        w.console[k] = function () {
+          try { window.__logs.push([k, Array.from(arguments).map(String).join(' ')]); } catch (e) {}
+          orig.apply(null, arguments);
+        };
+      });
+      w.addEventListener('error', (e) => window.__logs.push(['err', e.message || '']));
+      w.addEventListener('unhandledrejection', (e) => window.__logs.push(['rej', String(e.reason)]));
+    } catch (e) {
+      window.__logs.push(['hookfail', String(e)]);
+    }
+  });
+</script>
+</body>
+</html>
