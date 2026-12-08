@@ -1240,21 +1240,27 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 12px 8px;
-  border-radius: 13px;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 11px;
   background: #171B26;
   border: 1px solid #283040;
 }
-.effect-card .ef-ico { font-size: 26px; line-height: 1.1; }
-.effect-card .ef-name { font-size: 17px; font-weight: 800; color: var(--ink); }
+.effect-card .ef-ico { font-size: 21px; line-height: 1.05; }
+.effect-card .ef-name { font-size: 15.5px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
 .effect-card.is-on {
   border-color: var(--vb-hi);
   background: linear-gradient(180deg, rgba(74, 123, 167, .38), rgba(59, 110, 156, .30));
   box-shadow: 0 3px 12px rgba(59, 110, 156, .32);
 }
 .effect-card.is-on .ef-name { color: #FFFFFF; }
-.fx-amount-row { display: flex; align-items: center; gap: 9px; margin-top: 9px; }
+/* 효과 옵션 — 줄 사이를 넓게 두어 하나씩 집기 쉽게 */
+.fx-amount-row { display: flex; align-items: center; gap: 10px; margin-top: 0; padding: 12px 0; }
+.fx-amount-row + .fx-amount-row { border-top: 1px dashed rgba(255, 255, 255, .07); }
+.fx-amount-row .sb-label { flex: 0 0 92px; font-size: 16px; }
+.fx-amount-row .pm-range { height: 8px; }
+.fx-amount-row .pm-range::-webkit-slider-thumb { width: 24px; height: 24px; }
+.fx-amount-row .pm-range::-moz-range-thumb { width: 22px; height: 22px; }
 .sb-val { font-size: 16.5px; font-weight: 700; color: #A9B4C4; min-width: 42px; text-align: right; }
 
 /* 꾸미기 · 저장 */

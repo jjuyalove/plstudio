@@ -243,9 +243,13 @@
     if (current === 'gallery' && galleryPinT != null) return galleryPinT;
     if (dragFreezeT != null) return dragFreezeT;
     /* 가사 메뉴에서는 첫 줄을 미리보기에 띄워 둔다 — 멈춰 있어도 글자 색이 바로 보이게.
-       (재생을 누르면 원래대로 노래 시간을 따라간다) */
+       (막 나오기 시작한 0.05초는 페이드인 중이라 흐릿해서, 살짝 지난 자리에 세운다)
+       재생을 누르면 원래대로 노래 시간을 따라간다. */
     if (current === 'lyrics' && !playing && st.cues && st.cues.length) {
-      return Math.max(0, (Number(st.cues[0].start) || 0) + 0.05);
+      const c0 = st.cues[0];
+      const s0 = Math.max(0, Number(c0.start) || 0);
+      const e0 = Number(c0.end) > s0 ? Number(c0.end) : s0 + 1;
+      return s0 + Math.min(0.45, Math.max(0.08, (e0 - s0) * 0.5));
     }
     return playing ? (st.time || 0) : (visualTime || 0);
   }
@@ -2004,13 +2008,7 @@
      5. 이퀄라이저 (따로 뺀 메뉴)
      ============================================================ */
   function bindEq() {
-    $('#eqSizeRange').addEventListener('input', (e) => {
-      st.els.eq.scale = S.clamp(Number(e.target.value) / 100, 0.4, 1.8);
-      $('#eqSizeVal').textContent = Math.round(st.els.eq.scale * 100) + '%';
-      draw();
-      savePrefsSoon();
-    });
-    freezeWhileDrag($('#eqSizeRange'));
+    /* 이퀄 크기는 슬라이더가 아니라 미리보기 테두리를 끌어 맞춘다 (st.els.eq.scale) */
     /* 파형 크기 — 막대·파형의 높이만 키우고 줄인다 */
     $('#eqAmpRange').addEventListener('input', (e) => {
       st.eq.amp = S.clamp(Number(e.target.value) / 100, 0.4, 2);
@@ -3564,12 +3562,7 @@
   }
   function syncEq() {
     $$('#eqChips [data-eq]').forEach((b) => b.classList.toggle('is-on', b.dataset.eq === st.eq.style));
-    const sc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const er = $('#eqSizeRange');
-    const ev = $('#eqSizeVal');
-    if (er) er.value = String(S.clamp(sc, 40, 180));
-    if (ev) ev.textContent = sc + '%';
-    /* 파형 크기 */
+    /* 파형 크기 — 이퀄 크기는 미리보기에서 손으로 맞춘다 */
     const amp = Math.round((st.eq.amp == null ? 1 : st.eq.amp) * 100);
     const ar = $('#eqAmpRange');
     const av = $('#eqAmpVal');
