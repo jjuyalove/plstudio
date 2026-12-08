@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261208e" />
+<link rel="stylesheet" href="reels.css?v=20261208f" />
 </head>
 <body>
 
@@ -57,6 +57,13 @@
     </radialGradient>
     <!-- 플리 공방 브랜드 캐릭터 전용 그라디언트 (노란 먼지 몸통 · 헤드폰 패드) -->
     <radialGradient id="grad-char-yellow" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FEF3A2"/><stop offset="38%" stop-color="#FDE047"/><stop offset="76%" stop-color="#FACD15"/><stop offset="100%" stop-color="#F0A117"/>
+    </radialGradient>
+    <!-- 은행잎(기본 음원 3번) 아이콘 색 -->
+    <linearGradient id="ginkgo-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/><stop offset="52%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EAB308"/>
+    </linearGradient>
+    <radialGradient id="grad-char-top" gradientUnits="userSpaceOnUse" cx="51.8" cy="49.9" r="45">
       <stop offset="0%" stop-color="#FEF3A2"/><stop offset="38%" stop-color="#FDE047"/><stop offset="76%" stop-color="#FACD15"/><stop offset="100%" stop-color="#F0A117"/>
     </radialGradient>
     <radialGradient id="grad-char-pad" cx="40%" cy="35%" r="70%">
@@ -169,7 +176,7 @@
     </symbol>
 
     <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지가 헤드폰을 쓰고 음악을 듣는 캐릭터
-         · 몸통은 물결(스캘럽) 실루엣으로 복슬복슬하게, 눈은 크고 반짝이게, 볼은 발그레하게 -->
+         · 턱·볼은 매끈하게, 복슬복슬한 털은 머리 위(헤드폰 밴드 위/뒤)로, 눈은 크고 반짝이게, 볼은 발그레하게 -->
     <symbol id="char-brand" viewBox="0 0 120 120">
       <ellipse cx="60" cy="97" rx="20.5" ry="3.3" fill="#000000" opacity=".28"/>
       <!-- 음표 — 오른쪽 위(두 음 이어서) · 왼쪽 위(한 음) -->
@@ -184,7 +191,10 @@
       <ellipse cx="11.6" cy="41" rx="2.6" ry="2.2" transform="rotate(-18 11.6 41)" fill="#93C5FD" opacity=".9"/>
       <ellipse cx="20.6" cy="39.2" rx="2.6" ry="2.2" transform="rotate(-18 20.6 39.2)" fill="#93C5FD" opacity=".9"/>
       <!-- 몸통 — 복슬복슬한 물결 실루엣 -->
-      <path d="M60.0 32.0 C65.0 28.2 68.7 28.9 71.9 34.4 C77.9 32.7 81.1 34.9 81.9 41.1 C88.1 41.9 90.3 45.1 88.6 51.1 C94.1 54.3 94.8 58.0 91.0 63.0 C94.8 68.0 94.1 71.7 88.6 74.9 C90.3 80.9 88.1 84.1 81.9 84.9 C81.1 91.1 77.9 93.3 71.9 91.6 C68.7 97.1 65.0 97.8 60.0 94.0 C55.0 97.8 51.3 97.1 48.1 91.6 C42.1 93.3 38.9 91.1 38.1 84.9 C31.9 84.1 29.7 80.9 31.4 74.9 C25.9 71.7 25.2 68.0 29.0 63.0 C25.2 58.0 25.9 54.3 31.4 51.1 C29.7 45.1 31.9 41.9 38.1 41.1 C38.9 34.9 42.1 32.7 48.1 34.4 C51.3 28.9 55.0 28.2 60.0 32.0 Z" fill="url(#grad-char-yellow)"/>
+      <!-- 몸통 — 턱과 볼은 매끈한 타원, 머리 위만 복슬복슬한 털(아래 왕관) -->
+      <path d="M60.0 32.0 C64.5 32.0 68.9 32.8 73.0 34.4 C77.1 35.9 80.9 38.2 84.0 41.1 C87.2 43.9 89.7 47.4 91.4 51.1 C93.1 54.9 94.0 58.9 94.0 63.0 C94.0 67.1 93.1 71.1 91.4 74.9 C89.7 78.6 87.2 82.1 84.0 84.9 C80.9 87.8 77.1 90.1 73.0 91.6 C68.9 93.2 64.5 94.0 60.0 94.0 C55.5 94.0 51.1 93.2 47.0 91.6 C42.9 90.1 39.1 87.8 36.0 84.9 C32.8 82.1 30.3 78.6 28.6 74.9 C26.9 71.1 26.0 67.1 26.0 63.0 C26.0 58.9 26.9 54.9 28.6 51.1 C30.3 47.4 32.8 43.9 36.0 41.1 C39.1 38.2 42.9 35.9 47.0 34.4 C51.1 32.8 55.5 32.0 60.0 32.0 Z" fill="url(#grad-char-yellow)"/>
+      <!-- 머리 위 복슬복슬한 털 — 둥근 솜털 7덩이를 겹쳐 만든 왕관 (헤드폰 밴드 뒤에 깔린다) -->
+      <path d="M29.9 32.5 a5.6 5.6 0 1 0 11.2 0 a5.6 5.6 0 1 0 -11.2 0 Z M34.2 28.6 a6.8 6.8 0 1 0 13.6 0 a6.8 6.8 0 1 0 -13.6 0 Z M41.5 25.2 a8.0 8.0 0 1 0 16.0 0 a8.0 8.0 0 1 0 -16.0 0 Z M50.8 23.2 a9.2 9.2 0 1 0 18.4 0 a9.2 9.2 0 1 0 -18.4 0 Z M62.5 25.2 a8.0 8.0 0 1 0 16.0 0 a8.0 8.0 0 1 0 -16.0 0 Z M72.2 28.6 a6.8 6.8 0 1 0 13.6 0 a6.8 6.8 0 1 0 -13.6 0 Z M78.9 32.5 a5.6 5.6 0 1 0 11.2 0 a5.6 5.6 0 1 0 -11.2 0 Z M37.0 30.0 a23.0 9.5 0 1 0 46.0 0 a23.0 9.5 0 1 0 -46.0 0 Z" fill="url(#grad-char-top)"/>
       <!-- 이마의 은은한 광택 -->
       <ellipse cx="45" cy="43" rx="14" ry="6.6" transform="rotate(-26 45 43)" fill="#FFFFFF" opacity=".22"/>
       <!-- 헤드폰 — 머리 위로 넘어가는 밴드 -->
@@ -508,8 +518,22 @@
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
-          <!-- 가사 색 — 기본 흰색과 노란주황(따뜻한 주황빛 노란색)을 먼저 (맨 위에서 바로 고른다) -->
-          <div class="opt-label first">가사 색상</div>
+          <!-- 맨 위 두 가지 길 — 가사파일 업로드 / 가사 직접쓰기 (2열, 색을 넣어 한눈에) -->
+          <div class="ly-actions">
+            <div class="big-btn ly-btn up" id="btnSrtUpload">
+              <input type="file" id="srtInput" accept=".srt,.txt,text/plain" class="native-file-overlay" aria-label="가사 파일 올리기" />
+              <span class="bb-ico">📄</span>
+              <span class="bb-text"><span class="bb-title">가사파일 업로드</span></span>
+            </div>
+            <button type="button" class="big-btn ly-btn write" id="btnPasteLyrics">
+              <span class="bb-ico">✍️</span>
+              <span class="bb-text"><span class="bb-title">가사 직접쓰기</span></span>
+            </button>
+          </div>
+          <!-- 올린 가사가 있으면 바로 알린다 (파일 이름 + 줄 수) -->
+          <div class="lyric-status" id="lyricStatus" hidden></div>
+          <!-- 그 아래 가사 색 — 기본 흰색과 노란주황(따뜻한 주황빛 노란색) -->
+          <div class="opt-label">가사 색상</div>
           <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
           <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
             <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
@@ -533,17 +557,6 @@
             <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
           </div>
 
-          <button type="button" class="big-btn paste" id="btnPasteLyrics">
-            <span class="bb-ico">📋</span>
-            <span class="bb-text"><span class="bb-title">가사 붙여넣기</span></span>
-          </button>
-
-          <div class="big-btn" id="btnSrtUpload">
-            <input type="file" id="srtInput" accept=".srt,.txt,text/plain" class="native-file-overlay" aria-label="가사 파일 올리기" />
-            <span class="bb-ico">📄</span>
-            <span class="bb-text"><span class="bb-title">가사파일 업로드</span></span>
-          </div>
-
           <div class="big-btn ai" id="btnAiPrompt">
             <span class="bb-ico">🤖</span>
             <span class="bb-text"><span class="bb-title">[ AI 가사 파일 만들기 ]</span></span>
@@ -554,7 +567,6 @@
             <span class="bb-text"><span class="bb-title">가사 수정</span></span>
           </button>
 
-          <div class="lyric-status" id="lyricStatus" hidden></div>
 
         </div>
         <div class="view-foot">
@@ -765,14 +777,14 @@
   </div>
 
   <!-- ============ 가사 붙여넣기 ============ -->
-  <div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-label="가사 붙여넣기">
+  <div class="modal" id="pasteModal" role="dialog" aria-modal="true" aria-label="가사 직접쓰기">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>가사 붙여넣기</h3>
+        <h3>가사 직접쓰기</h3>
         <button type="button" class="btn-back" id="btnPasteClose">닫기</button>
       </div>
-      <p class="modal-note">가사를 그대로 붙여넣으면 노래 길이에 맞춰 줄마다 시간을 나눠 넣어요. SRT 코드를 붙여넣으면 그 시간을 그대로 써요.</p>
-      <textarea class="prompt-area" id="pasteArea" spellcheck="false" aria-label="가사 붙여넣기 칸" placeholder="가사를 줄마다 붙여넣으세요"></textarea>
+      <p class="modal-note">가사를 직접 쓰거나 그대로 붙여넣으면 노래 길이에 맞춰 줄마다 시간을 나눠 넣어요. SRT 코드를 붙여넣으면 그 시간을 그대로 써요.</p>
+      <textarea class="prompt-area" id="pasteArea" spellcheck="false" aria-label="가사 직접쓰기 칸" placeholder="가사를 줄마다 쓰거나 붙여넣으세요"></textarea>
       <button type="button" class="btn-ghost" id="btnPasteClip">📋 클립보드에서 가져오기</button>
       <div class="lyric-edit-btns">
         <button type="button" class="btn-ghost" id="btnPasteCancel">취소</button>
@@ -814,10 +826,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261208e"></script>
-<script src="js/lyrics.js?v=20261208e"></script>
-<script src="js/audio.js?v=20261208e"></script>
-<script src="js/pl-render.js?v=20261208e"></script>
-<script src="js/reels-app.js?v=20261208e"></script>
+<script src="js/core.js?v=20261208f"></script>
+<script src="js/lyrics.js?v=20261208f"></script>
+<script src="js/audio.js?v=20261208f"></script>
+<script src="js/pl-render.js?v=20261208f"></script>
+<script src="js/reels-app.js?v=20261208f"></script>
 </body>
 </html>

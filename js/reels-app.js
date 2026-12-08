@@ -21,7 +21,8 @@
   const DEFAULT_TRACKS = [
     { key: 'star', name: '별 헤는 밤', src: 'music/1star_plimaker.mp3', alts: ['1star_plimaker.mp3'], emoji: '🌙' },
     { key: 'story', name: '오래된 별 이야기', src: 'music/2story_plimaker.mp3', alts: ['music/2stroy_plimaker.mp3', '2story_plimaker.mp3'], emoji: '✨' },
-    { key: 'flower', name: '은행잎이 내리던 날', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🌺' }
+    { key: 'flower', name: '은행잎이 내리던 날', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🍂',
+      icon: '<svg class="ginkgo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.8 C9.2 16.2 4.6 14.4 1.7 12.6 C5.2 8.4 8.2 6.6 10.6 6.6 C11.2 7.0 11.7 7.5 12 7.9 C12.3 7.5 12.8 7.0 13.4 6.6 C15.8 6.6 18.8 8.4 22.3 12.6 C19.4 14.4 14.8 16.2 12 17.8 Z" fill="url(#ginkgo-grad)"/><path d="M12 17.8V21.6" stroke="#CA8A04" stroke-width="1.7" stroke-linecap="round"/></svg>' }
   ];
 
   const PROMPT_DEFAULT = '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘';
@@ -85,7 +86,7 @@
   let thumbTap = null;   // 사진 카드를 짧게 톡 했는지 (톡하면 그 사진을 미리보기에 띄운다)
   let selId = null;
   let panZoom = false;
-  let titleAuto = true;   // 제목을 곡 이름에서 자동으로 채웠는지 (곡을 바꾸면 같이 바뀐다)
+  let titleAuto = true;   // 예전에 '곡 이름에서 자동으로 채운 제목'인지 표시하던 값 — 이제 곡을 골라도 제목은 건드리지 않는다
   let eqChosen = false;   // 이퀄라이저 모양을 사용자가 직접 골랐는지 (처음엔 아무것도 고르지 않은 상태)
   let lyColorTab = 1;     // 가사 색 탭 — 1: 첫째 줄, 2: 둘째 줄
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
@@ -212,6 +213,9 @@
         ['#stageArea'].forEach((sel) => {
           const n = $(sel); if (n) ro.observe(n);
         });
+        /* 곡 정보 높이가 달라지면(제목이 두 줄이 되는 등) 재생 줄 자리도 따라 옮긴다 */
+        const capEl = $('.reels-caption');
+        if (capEl) new ResizeObserver(() => measureStageInsets()).observe(capEl);
       }
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => { measureStageInsets(); fitStage(); draw(); }).catch(() => {});
@@ -238,6 +242,11 @@
     /* 사진 메뉴에서는 고른 사진 하나에 화면을 붙잡아 둔다 */
     if (current === 'gallery' && galleryPinT != null) return galleryPinT;
     if (dragFreezeT != null) return dragFreezeT;
+    /* 가사 메뉴에서는 첫 줄을 미리보기에 띄워 둔다 — 멈춰 있어도 글자 색이 바로 보이게.
+       (재생을 누르면 원래대로 노래 시간을 따라간다) */
+    if (current === 'lyrics' && !playing && st.cues && st.cues.length) {
+      return Math.max(0, (Number(st.cues[0].start) || 0) + 0.05);
+    }
     return playing ? (st.time || 0) : (visualTime || 0);
   }
   function draw() { R().draw(nowT()); updateSelHandles(); }
@@ -809,6 +818,8 @@
     /* 릴스 아래쪽 곡 정보 */
     const capT = $('#capTitle');
     if (capT) capT.textContent = String(st.els.title.text || '').split('\n').map((s) => s.trim()).filter(Boolean).join(' / ') || '나의 플레이리스트';
+    /* 제목이 바뀌어 캡션 높이가 달라지면 재생 줄 자리도 다시 잡는다 */
+    requestAnimationFrame(measureStageInsets);
 
     syncSoundBtn();
     updateTimer();
@@ -1329,13 +1340,15 @@
     DEFAULT_TRACKS.forEach((t) => {
       const tr = st.tracks.find((x) => x.builtin === t.key);
       const live = !!tr && playing && st.tracks[playIdx] === tr;
+      /* 방금 터치해 튼 곡(또는 담아 둔 곡)은 줄 전체를 색으로 표시한다 */
+      const on = !!tr && (st.activeId === tr.id || live);
       const has = avail[t.key] !== false;
       const state = live ? '❚❚ 멈춤' : (tr ? '담김' : (has ? '＋ 담기' : '준비 중'));
       const row = document.createElement('div');
-      row.className = 'track-row' + (live ? ' is-on' : '');
+      row.className = 'track-row' + (on ? ' is-on' : '') + (live ? ' is-live' : '');
       row.innerHTML = `
         <button type="button" class="track-main" data-pick="${t.key}">
-          <span class="track-ico">${t.emoji}</span>
+          <span class="track-ico">${t.icon || t.emoji}</span>
           <span class="track-name">${t.name}</span>
           <span class="track-state">${state}</span>
         </button>
@@ -1437,6 +1450,7 @@
     playTrack(tr);
   }
 
+  /** 예전에 곡 이름으로 자동 채운 제목인지 알아보던 함수 (지금은 제목을 자동으로 바꾸지 않는다) */
   function isAutoTitle(text) {
     const s = String(text == null ? '' : text).trim();
     if (!s) return true;
@@ -1447,20 +1461,11 @@
     return false;
   }
 
-  /** 곡을 고르면 **큰 주제(제목)만** 곡 이름(파일명에서 확장자를 뺀 것)으로 바꿄다.
-      가수명(소제목)은 곡을 골라도 절대 채우지 않는다 — 빈 칸으로 둔다. */
-  function applyTrackToLook(tr, first) {
+  /** 곡을 골라도 **제목·가수명은 건드리지 않는다.**
+      제목은 사용자가 직접 고쳐 쓰는 값이라, 곡 이름으로 자동으로 바꾸지 않는다.
+      (예전에는 곡을 고르면 제목이 곡 이름으로 덮어써져서 써 둔 제목이 사라졌다) */
+  function applyTrackToLook(tr) {
     if (!tr) return;
-    const ti = st.els.title;
-    const auto = first || titleAuto || isAutoTitle(ti.text);
-    if (auto) {
-      ti.text = tr.name;
-      titleAuto = true;
-      syncTextFields();
-    }
-    /* 소제목(가수명)은 곡을 골라도 채우지 않는다 — 제목이 곡 이름으로 바뀔 때는 비운다 */
-    const sub = st.els.sub;
-    if (sub && (auto || isAutoTitle(sub.text))) sub.text = '';
     syncHome();
     savePrefs();
     draw();
@@ -1844,7 +1849,8 @@
     if (st.cues.length) {
       box.hidden = false;
       box.classList.add('is-on');
-      box.textContent = `✅ ${st.cueName || '가사'} · ${st.cues.length}줄`;
+      box.innerHTML = `<b>✓ ${escapeHtml(st.cueName || '가사')} (${st.cues.length}줄)</b>`
+        + '<span class="ls-hint">미리보기에서 글자 색을 바로 바꿔 볼 수 있어요</span>';
       $('#btnSrtUpload').classList.add('is-done');
       edit.hidden = false;
     } else {
@@ -2332,17 +2338,22 @@
       rootStyle.setProperty('--stage-top', Math.round(topH) + 'px');
       /* 시트가 열려 있으면 아래 조작이 시트 위로 올라가 있으니 아래쪽은 재지 않는다 */
       if (document.body.classList.contains('sheet-open')) return;
-      const ctlBottom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-bottom')) || 0;
+      /* 곡 정보(캐릭터·곡 제목·태그)와 재생 줄이 겹치지 않게 —
+         캡션 윗선보다 12px 위에 재생 줄을 앉힌다 (제목이 두 줄이면 그만큼 더 올라간다) */
+      const cap = $('.reels-caption');
+      let capTop = vh;
+      if (cap) {
+        const rc = cap.getBoundingClientRect();
+        if (rc.height > 0) capTop = rc.top;
+      }
+      const ctlBottom = Math.max(120, Math.round(vh - capTop) + 12);
+      rootStyle.setProperty('--ctl-bottom', ctlBottom + 'px');
       let bot = 0;
       const fit = $('#btnFit');
       if (fit) bot = Math.max(bot, ctlBottom + 44 + fit.getBoundingClientRect().height);
       const ctl = $('.reels-ctl');
       if (ctl) bot = Math.max(bot, ctlBottom + ctl.getBoundingClientRect().height);
-      const cap = $('.reels-caption');
-      if (cap) {
-        const r = cap.getBoundingClientRect();
-        if (r.height > 0) bot = Math.max(bot, vh - r.top);
-      }
+      if (cap && capTop < vh) bot = Math.max(bot, vh - capTop);
       if (bot > 0) rootStyle.setProperty('--stage-bot', Math.round(bot) + 'px');
     } catch (e) { /* ignore */ }
   }
