@@ -4467,9 +4467,18 @@
           const gtime = i / FPS;
           localT = Math.max(0, gtime - segStart);
           paintOut(gtime);
-          const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          /* 영상 앞머리(약 1.2초)는 확실한 스냅숏(ImageBitmap)으로 넘긴다.
+             기기·GPU 에 따라 인코더가 켜지는 동안 캔버스를 그대로 넘기면
+             그 프레임이 빈(검정) 그림으로 잡히는 일이 있어, 앞부분만 안전하게 간다. */
+          let bmp = null;
+          if (i < FPS + 6) {
+            try { bmp = await createImageBitmap(outCv); } catch (e) { bmp = null; }
+          }
+          const frame = bmp
+            ? new VideoFrame(bmp, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) })
+            : new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
           try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
-          finally { frame.close(); }
+          finally { frame.close(); if (bmp) { try { bmp.close(); } catch (e) { /* ignore */ } } }
 
           doneFrames++;
           if (i % 15 === 0 || i === totalFrames - 1) {
