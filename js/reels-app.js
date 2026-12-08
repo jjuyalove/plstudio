@@ -283,8 +283,8 @@
   let sheetName = '';
   let sheetOffset = 0;      // 지금 시트가 아래로 내려가 있는 거리(px) — 0이면 펼침
   let sheetExpanded = 0;    // 손잡이를 당겨 올려 더 키운 높이(px) — 0이면 CSS 기본 높이
-  const SHEET_LEAVE_MIN = 96;   // 이만큼만 남을 때까지 내리면 손을 뗄 때 시트가 사라진다
-  const SHEET_PEEK_RATIO = 0.62; // 손잡이를 톡 눌렀을 때 접히는 비율
+  const SHEET_CLOSE_RATIO = 0.45; // 시트 높이의 이만큼 넘게 내리면 손을 뗄 때 닫힌다
+  const SHEET_FLING = 0.55;       // 이보다 빠르게(px/ms) 아래로 튕기면 조금만 내려도 닫힌다
   const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', preview: '꾸미기 · 저장' };
 
   function sheetH() {
@@ -383,15 +383,21 @@
     sheetExpanded = Math.max(0, Math.round(px) - Math.round(baseH || 0));
   }
 
-  /** 손잡이를 아래로 내리면 **손가락을 뗀 그 자리에서 멈춘다** (자유 정지).
-      끝까지(화면 아래로) 내리면 시트가 사라지고, 살짝만 내리면 그 높이에 머문다.
-      스크롤이 있는 메뉴는 손잡이를 **위로 당겨** 시트를 더 크게 올릴 수 있다.
-      손잡이를 톡 누르면 접기/펴기, 닫기는 ◀ 뒤로 / 확인 / 끝까지 내리기. */
+  /** 손잡이(ㅡ)를 톡 누르면 메뉴가 **바로 닫힌다**.
+      손잡이를 아래로 내리면 손가락을 뗀 그 자리에서 멈추고, 절반쯤 내리거나
+      빠르게 튕기면 닫힌다 (화면 끝까지 끌지 않아도 되게).
+      스크롤이 있는 메뉴는 손잡이를 **위로 당겨** 시트를 더 크게 올릴 수 있다. */
   function bindSheet() {
     const sheet = $('#reelsSheet');
     const grip = $('#sheetGrip');
     if (!sheet || !grip) return;
     let drag = null;
+    let moveRaf = 0;
+    /* 미리보기 다시 그리기는 한 프레임에 한 번만 — 손가락은 끊김 없이 따라간다 */
+    const queueFit = () => {
+      if (moveRaf) return;
+      moveRaf = requestAnimationFrame(() => { moveRaf = 0; fitStage(); draw(); });
+    };
 
     grip.addEventListener('pointerdown', (ev) => {
       if (!sheetName) return;
@@ -400,10 +406,13 @@
       const nowH = sheetH();
       drag = {
         y0: ev.clientY,
+        prevY: ev.clientY,
         baseH: Math.max(120, nowH - sheetExpanded),   // 늘리기 전(CSS 기본) 높이
         extra: sheetExpanded,                          // 이미 늘려 둔 높이
         moved: 0,
-        dy: 0,
+        vel: 0,                                        // 아래로 가는 속도 (px/ms)
+        lastY: ev.clientY,
+        lastT: ev.timeStamp || performance.now(),
         canUp: panelCanPullUp()
       };
       sheet.classList.add('is-dragging');
@@ -412,53 +421,72 @@
       if (!drag) return;
       const dy = ev.clientY - drag.y0;
       drag.moved = Math.max(drag.moved, Math.abs(dy));
-      drag.dy = dy;
-      if (dy < 0) {
-        /* 위로 당기기 — 스크롤할 내용이 있는 메뉴만 */
-        if (!drag.canUp) { return; }
-        const room = Math.max(0, sheetMaxHeight() - drag.baseH);
-        const extra = Math.min(-dy, room);
-        const had = drag.extra;
-        drag.extra = extra;
-        if (extra > 0 || had > 0) {
-          setSheetHeight(drag.baseH + extra, drag.baseH);
-          applySheetOffset(0);
-          fitStage();
-          draw();
+      const step = ev.clientY - drag.prevY;      // 이번에 움직인 만큼(위로는 -)
+      drag.prevY = ev.clientY;
+      const now = ev.timeStamp || performance.now();
+      const dt = now - drag.lastT;
+      if (dt > 0) {
+        const v = (ev.clientY - drag.lastY) / dt;
+        drag.vel = drag.vel * 0.55 + v * 0.45;   // 손떨림은 조금 눅여 준다
+        drag.lastY = ev.clientY;
+        drag.lastT = now;
+      }
+      if (step < 0) {
+        /* 위로 — 먼저 내려가 있던 시트를 제자리로 올리고, 그 다음 높이를 키운다 */
+        let up = -step;
+        if (sheetOffset > 0) {
+          const back = Math.min(sheetOffset, up);
+          applySheetOffset(sheetOffset - back);
+          up -= back;
         }
+        if (up > 0 && drag.canUp) {
+          const room = Math.max(0, sheetMaxHeight() - drag.baseH);
+          const extra = Math.min(drag.extra + up, room);
+          if (extra > 0) {
+            drag.extra = extra;
+            setSheetHeight(drag.baseH + extra, drag.baseH);
+          }
+        }
+        queueFit();
         return;
       }
       /* 아래로 — 늘려 둔 만큼을 먼저 줄이고, 그 다음 시트를 내린다 */
-      let rest = dy;
+      let rest = step;
       if (drag.extra > 0) {
         const cut = Math.min(drag.extra, rest);
         drag.extra -= cut;
         rest -= cut;
-        setSheetHeight(drag.baseH + drag.extra, drag.baseH);
+        /* 다 줄였으면 직접 잡아 둔 높이를 풀어 CSS 기본 높이로 되돌린다 */
+        if (drag.extra > 0) setSheetHeight(drag.baseH + drag.extra, drag.baseH);
+        else setSheetHeight(0);
       }
-      applySheetOffset(rest);
-      fitStage();
-      draw();
+      if (rest > 0) applySheetOffset(sheetOffset + rest);
+      queueFit();
     });
-    const end = () => {
+    const end = (ev) => {
       if (!drag) return;
       const d = drag;
       drag = null;
+      if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
       sheet.classList.remove('is-dragging');
       if (!sheetName) return;
       const h = sheetH();
       if (d.moved < 6) {
-        /* 손잡이를 톡 — 늘렸던 시트는 원래 높이로 접고, 아니면 접기/펴기 */
-        if (d.extra > 0 || sheet.style.height) { setSheetHeight(0); applySheetOffset(0); }
-        else applySheetOffset(sheetOffset > 8 ? 0 : Math.round(h * SHEET_PEEK_RATIO));
-      } else if (d.dy >= h - SHEET_LEAVE_MIN && d.extra <= 0.5) {
-        /* 끝까지 내리면 메뉴가 사라진다 */
+        /* 손잡이(ㅡ)를 톡 — 메뉴를 바로 닫는다 */
         closeSheet();
         return;
-      } else {
-        /* 멈춘 그 높이에서 그대로 */
-        applySheetOffset(sheetOffset);
       }
+      /* 손을 떼기 직전에 멈춰 있었으면 튕긴 것으로 보지 않는다 */
+      const now = (ev && ev.timeStamp) || performance.now();
+      const vel = now - d.lastT > 120 ? 0 : d.vel;
+      const closeAt = Math.min(h * SHEET_CLOSE_RATIO, h - 80);
+      if (d.extra <= 0.5 && (sheetOffset >= closeAt || (vel > SHEET_FLING && sheetOffset > 24))) {
+        /* 절반쯤 내렸거나 빠르게 튕기면 메뉴가 사라진다 */
+        closeSheet();
+        return;
+      }
+      /* 멈춘 그 높이에서 그대로 */
+      applySheetOffset(sheetOffset);
       fitStage();
       draw();
       animateFit();
@@ -469,9 +497,7 @@
     grip.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        if (sheet.style.height) { setSheetHeight(0); applySheetOffset(0); }
-        else applySheetOffset(sheetOffset > 8 ? 0 : Math.round(sheetH() * SHEET_PEEK_RATIO));
-        animateFit();
+        if (sheetName) closeSheet();
       }
     });
     /* 화면이 돌아가거나 커졌을 때 내려가 있던 시트가 화면 밖으로 나가지 않게 */
