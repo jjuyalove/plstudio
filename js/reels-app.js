@@ -4362,11 +4362,19 @@
     const muxer = new window.Mp4Muxer.Muxer(muxerOptions);
 
     let encErr = null;
-    const videoEncoder = new VideoEncoder({
-      output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { encErr = encErr || e; } },
-      error: (e) => { encErr = e; }
-    });
-    videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
+    /* 영상 인코더는 **첫 프레임을 넣기 직전에** 만든다.
+       (음원 풀기·소리 분석을 먼저 하느라 몇 초가 걸리는데, 그 사이 놀고 있던 인코더가
+        기기에 따라 앞부분을 빈 그림으로 내보내는 일이 있었다) */
+    let videoEncoder = null;
+    const ensureVideoEncoder = () => {
+      if (videoEncoder) return videoEncoder;
+      videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { encErr = encErr || e; } },
+        error: (e) => { encErr = e; }
+      });
+      videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
+      return videoEncoder;
+    };
 
     let aErr = null;
     let audioEncoder = null;
@@ -4465,10 +4473,12 @@
 
         const firstFrame = Math.round(segStart * FPS);
         const lastFrame = ti + 1 < st.tracks.length ? Math.min(totalFrames, Math.round(segEnd * FPS)) : totalFrames;
+        const venc = ensureVideoEncoder();
+        if (!venc) throw new Error('영상 인코더를 쓸 수 없어요');
         for (let i = firstFrame; i < lastFrame; i++) {
           if (!exporting || exporting.cancelled || encErr) break;
           let guard = 0;
-          while (videoEncoder.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
+          while (venc.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
             await nextTask(); guard++;
           }
           if (!exporting || exporting.cancelled || encErr) break;
@@ -4477,7 +4487,7 @@
           localT = Math.max(0, gtime - segStart);
           paintOut(gtime);
           const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
-          try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
+          try { venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
           finally { frame.close(); }
 
           doneFrames++;
@@ -4516,10 +4526,10 @@
       if (!exporting || exporting.cancelled) return null;
       if (encErr) throw encErr;
       if (aErr) throw aErr;
-      await videoEncoder.flush();
+      if (videoEncoder) await videoEncoder.flush();
       if (audioEncoder) await audioEncoder.flush();
     } finally {
-      try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
+      try { if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
       R().setFullRes(false);
