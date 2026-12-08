@@ -22,7 +22,18 @@
     dongle:  { family: '"Dongle", "Pretendard", sans-serif', weight: 700, sizeScale: 1.3, lineRatio: 1.5 },
     ocarina: { family: '"SchoolSafetyOcarina", "Pretendard", cursive, sans-serif', weight: 400, sizeScale: 1.04, lineRatio: 1.68 },
     bawi:    { family: '"JeongMeokBawi", "Jeongmeokbawi", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.08, lineRatio: 1.68 },
-    /* 릴스에서 새로 더한 무료 글꼴 4종 — senior.html·index.html 은 이 이름을 쓰지 않아 영향이 없다 */
+    /* 릴스 글꼴 12종 (2026-12-08) — 키는 reels.html 의 글꼴 단추와 같다 */
+    pretendard:  { family: '"Pretendard", "Pretendard Variable", sans-serif', weight: 700, sizeScale: 1.0, lineRatio: 1.68 },
+    paperlogy:   { family: '"Paperlogy", "Pretendard", sans-serif', weight: 700, sizeScale: 1.0, lineRatio: 1.66 },
+    neujoh:      { family: '"Neujoh", "Pretendard", sans-serif', weight: 400, sizeScale: 1.05, lineRatio: 1.72 },
+    memoment:    { family: '"memomentKkukKkuk", "Pretendard", cursive', weight: 400, sizeScale: 1.04, lineRatio: 1.70 },
+    gamdasal:    { family: '"Gamdasal", "Pretendard", sans-serif', weight: 400, sizeScale: 1.0, lineRatio: 1.66 },
+    heejoy:      { family: '"Heejoy", "Pretendard", cursive', weight: 400, sizeScale: 1.02, lineRatio: 1.70 },
+    bookk:       { family: '"BookkMyungjo", "Nanum Myeongjo", serif', weight: 700, sizeScale: 1.04, lineRatio: 1.74 },
+    chosungs:    { family: '"ChosunGs", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.76 },
+    kyobohand:   { family: '"KyoboHand", "Pretendard", cursive', weight: 400, sizeScale: 1.05, lineRatio: 1.70 },
+    eulyoo:      { family: '"Eulyoo1945", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.76 },
+    /* 예전 글꼴 — senior.html·index.html 이 쓰는 키라 지우지 않는다 */
     maruburi:    { family: '"MaruBuri", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.72 },
     gowundodum:  { family: '"Gowun Dodum", "Pretendard", sans-serif', weight: 400, sizeScale: 1.04, lineRatio: 1.70 },
     songmyung:   { family: '"Song Myung", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.05, lineRatio: 1.72 },

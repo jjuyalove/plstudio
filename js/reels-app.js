@@ -411,6 +411,12 @@
       if (moveRaf) return;
       moveRaf = requestAnimationFrame(() => { moveRaf = 0; fitStage(); draw(); });
     };
+    /* ㅡ 를 톡 누르거나 끝까지 내려 닫으면 **메뉴를 나와 첫 화면으로** 돌아간다
+       (◀ 뒤로 와 같은 자리 — 메뉴 화면에 머물러 있으면 빈 곳 톡으로 재생이 안 된다) */
+    const closeMenu = () => {
+      if (MENU_VIEWS[current] || sheetName) { syncHome(); showView('home'); }
+      else closeSheet();
+    };
 
     grip.addEventListener('pointerdown', (ev) => {
       if (!sheetName) return;
@@ -485,8 +491,8 @@
       if (!sheetName) return;
       const h = sheetH();
       if (d.moved < 6) {
-        /* 손잡이(ㅡ)를 톡 — 메뉴를 바로 닫는다 */
-        closeSheet();
+        /* 손잡이(ㅡ)를 톡 — 메뉴를 바로 닫고 첫 화면으로 */
+        closeMenu();
         return;
       }
       /* 손을 떼기 직전에 멈춰 있었으면 튕긴 것으로 보지 않는다 */
@@ -495,7 +501,7 @@
       const closeAt = Math.min(h * SHEET_CLOSE_RATIO, h - 80);
       if (d.extra <= 0.5 && (sheetOffset >= closeAt || (vel > SHEET_FLING && sheetOffset > 24))) {
         /* 절반쯤 내렸거나 빠르게 튕기면 메뉴가 사라진다 */
-        closeSheet();
+        closeMenu();
         return;
       }
       /* 멈춘 그 높이에서 그대로 */
@@ -510,7 +516,7 @@
     grip.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        if (sheetName) closeSheet();
+        if (sheetName) closeMenu();
       }
     });
     /* 화면이 돌아가거나 커졌을 때 내려가 있던 시트가 화면 밖으로 나가지 않게 */
@@ -2153,7 +2159,7 @@
     st.bg.kenBurns = false;    // 릴스는 panMode 하나로만 움직인다
     panZoom = m !== 'off';
     syncPanZoom();
-    setSel(panZoom ? null : (selId || 'title'));
+    setSel(selId || 'title');
     updateSelHandles();
     draw();
     savePrefs();
@@ -2220,7 +2226,7 @@
       lastFrameAt = now;
       if (playing) advancePlayback();
       /* 선택한 글자의 점선박스는 첫 화면·미리보기 어디서나, 재생 중에도 보인다 */
-      const showSel = !panZoom && !!selId && isStageView(current);
+      const showSel = !!selId && isStageView(current);
       R().showSel = showSel;
       const tag = $('#selTag');
       if (tag) tag.hidden = !showSel;
@@ -3357,7 +3363,7 @@
   function setSel(id) {
     selId = id;
     R().selId = id;
-    R().showSel = !panZoom && !!id && isStageView(current);
+    R().showSel = !!id && isStageView(current);
     const t = $('#inputTitle');
     const s = $('#inputSub');
     if (t) t.classList.toggle('is-active', id === 'title');
@@ -3371,7 +3377,7 @@
     const box = $('#selBox');
     if (!box) return;
     const frame = R().selFrame;
-    const show = !!frame && !panZoom && !inlineEdit && isStageView(current) && !!selId && R().showSel;
+    const show = !!frame && !inlineEdit && isStageView(current) && !!selId && R().showSel;
     if (!show) {
       if (!box.hidden) box.hidden = true;
       handleKey = '';
@@ -3649,7 +3655,7 @@
 
       if (pts.size === 1) {
         swipe = { x: e.clientX, y: e.clientY, used: false };
-        const id = (panZoom || inGallery) ? null : hit(p);
+        const id = inGallery ? null : hit(p);
         tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, hitId: id };
         selAtDown = selId;
         if (inGallery) {
@@ -3657,14 +3663,6 @@
           drag = photo ? {
             mode: 'photo', id: photo.id, view: photo.view, start: p,
             startView: { s: photo.view.s || 1, x: photo.view.x || 0, y: photo.view.y || 0 }
-          } : null;
-          return;
-        }
-        if (panZoom) {
-          const ph = currentPhotoView();
-          drag = ph ? {
-            mode: 'photo', view: ph.view, start: p,
-            startView: { s: ph.view.s || 1, x: ph.view.x || 0, y: ph.view.y || 0 }
           } : null;
           return;
         }
@@ -3707,7 +3705,7 @@
         if (tap.moved) e.preventDefault();
       }
       /* 글자를 잡지 않은 채 왼쪽으로 밀면 뒷 배경 — 끼우기·가운데일 때만 (플릭 한 번에 한 단계) */
-      if (!drag && swipe && !swipe.used && !panZoom && current !== 'gallery' && st.bg.fit !== 'cover') {
+      if (!drag && swipe && !swipe.used && current !== 'gallery' && st.bg.fit !== 'cover') {
         const dx = e.clientX - swipe.x;
         const dy = e.clientY - swipe.y;
         if (dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
@@ -3764,7 +3762,7 @@
           } else if (!tapId) {
             /* 빈 곳을 톡 — 글자가 골라져 있으면 그것만 풀고,
                아무것도 안 골라져 있으면 인스타 릴스처럼 재생 ↔ 멈춤 */
-            if (!panZoom && wasSelectedAtDown) setSel(null);
+            if (wasSelectedAtDown) setSel(null);
             else togglePlayByTap();
           } else {
             /* 글자를 처음 톡 → 고르기만 한다 (재생은 건드리지 않는다) */
@@ -4465,7 +4463,7 @@
       S.engine.levelOverride = null;
       R().setFullRes(false);
       if (R().setExportSize) R().setExportSize(null, null);
-      R().showSel = !panZoom;
+      R().showSel = !!selId && isStageView(current);
     }
 
     if (!exporting || exporting.cancelled) return null;
@@ -4506,7 +4504,7 @@
       try { stream = cv.captureStream(30); }
       catch (e) {
         R().setFullRes(false);
-        R().showSel = !panZoom;
+        R().showSel = !!selId && isStageView(current);
         resolve(null);
         return;
       }
@@ -4523,7 +4521,7 @@
         try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
         stopAudio();
         R().setFullRes(false);
-        R().showSel = !panZoom;
+        R().showSel = !!selId && isStageView(current);
         fitStage(); draw();
         const cancelled = !job || job.cancelled || exporting !== job;
         if (job) {

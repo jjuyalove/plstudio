@@ -85,10 +85,63 @@ input, textarea { user-select: text; -webkit-user-select: text; font-family: inh
 button { font-family: inherit; border: 0; background: none; cursor: pointer; color: inherit; padding: 0; }
 h1, h2, h3, p { margin: 0; }
 
+
+/* ---- 릴스 글꼴 12종 (2026-12-08 · 제작사/눈누 웹폰트) ---- */
+@font-face {
+  font-family: 'Pretendard'; font-weight: 700; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/woff2/Pretendard-Bold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy'; font-weight: 700; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-7Bold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Neujoh'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2610081905@r/r/%EB%8A%90%EC%A2%8B%EC%B2%B4R.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'memomentKkukKkuk'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2508-2@1.0/memomentKkukKkuk.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gamdasal'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2611101345@font-412/font-412/%EA%B0%90%EB%8B%A4%EC%82%B4%EC%B2%B4.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Heejoy'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2611080015@heejoy-thin/heejoy-thin/HEEJOY-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'BookkMyungjo'; font-weight: 700; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.1/BookkMyungjo-Bd.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'ChosunGs'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/ChosunGs.woff') format('woff');
+}
+@font-face {
+  font-family: 'KyoboHand'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/KyoboHand.woff') format('woff');
+}
+@font-face {
+  font-family: 'Eulyoo1945'; font-weight: 400; font-style: normal; font-display: swap;
+  src: url('https://cdn.jsdelivr.net/gh/sunghyunzz/eulyoo1945/Eulyoo1945-Regular.woff2') format('woff2');
+}
 .font-dandi { font-family: 'Dandi', 'Nanum Myeongjo', serif; font-weight: 700; }
 .font-dongle { font-family: 'Dongle', 'Pretendard', sans-serif; font-weight: 700; }
 .font-ocarina { font-family: 'SchoolSafetyOcarina', 'Pretendard', cursive, sans-serif; }
 .font-bawi { font-family: 'Jeongmeokbawi', 'Nanum Myeongjo', serif; }
+/* 릴스 글꼴 12종 — 단추 글자도 그 글씨체로 보여 준다 */
+.font-pretendard { font-family: 'Pretendard', sans-serif; font-weight: 700; }
+.font-paperlogy { font-family: 'Paperlogy', 'Pretendard', sans-serif; font-weight: 700; }
+.font-neujoh { font-family: 'Neujoh', 'Pretendard', sans-serif; }
+.font-memoment { font-family: 'memomentKkukKkuk', 'Pretendard', cursive; }
+.font-gamdasal { font-family: 'Gamdasal', 'Pretendard', sans-serif; }
+.font-heejoy { font-family: 'Heejoy', 'Pretendard', cursive; }
+.font-bookk { font-family: 'BookkMyungjo', 'Nanum Myeongjo', serif; font-weight: 700; }
+.font-chosungs { font-family: 'ChosunGs', 'Nanum Myeongjo', serif; }
+.font-kyobohand { font-family: 'KyoboHand', 'Pretendard', cursive; }
+.font-eulyoo { font-family: 'Eulyoo1945', 'Nanum Myeongjo', serif; }
 /* 새로 더한 무료 글꼴 4종 */
 .font-maruburi { font-family: 'MaruBuri', 'Nanum Myeongjo', serif; }
 .font-gowundodum { font-family: 'Gowun Dodum', 'Pretendard', sans-serif; }
@@ -1295,7 +1348,7 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   letter-spacing: -0.02em;
 }
 .opt-label.first { margin-top: 0; }
-.font-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.font-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .font-chip {
   display: flex;
   flex-direction: column;
@@ -1306,8 +1359,15 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   background: #171B26;
   border: 1px solid #283040;
 }
-.font-chip .fc-sample { font-size: 20px; color: var(--ink); }
-.font-chip .fc-name { font-size: 15px; font-weight: 700; color: #A9B4C4; }
+.font-chip .fc-sample { font-size: 18px; line-height: 1.15; color: var(--ink); }
+.font-chip .fc-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #A9B4C4;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
 .font-chip.is-on { border-color: var(--vb-hi); background: rgba(59, 110, 156, .28); }
 .font-chip.is-on .fc-name { color: #FFFFFF; }
 .eq-grid { display: flex; flex-wrap: wrap; gap: 7px; }

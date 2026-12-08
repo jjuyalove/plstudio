@@ -28,7 +28,12 @@
     if (this.ctx) return this.ctx;
     const AC = global.AudioContext || global.webkitAudioContext;
     if (!AC) throw new Error('이 브라우저는 Web Audio를 지원하지 않아요.');
-    const ctx = (this.ctx = new AC());
+    /* 안드로이드 크롬 기본값(interactive)은 버퍼가 짧아, 캔버스를 그리느라 바쁘면
+       소리가 끊기고 지지직거린다. 듣기용은 버퍼가 넉넉한 playback으로 연다. */
+    let ctx = null;
+    try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { ctx = null; }
+    if (!ctx) ctx = new AC();
+    this.ctx = ctx;
 
     this.master = ctx.createGain();
     this.master.gain.value = 1;
