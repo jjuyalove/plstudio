@@ -1798,3 +1798,134 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   .rm-ico { width: 36px; height: 32px; }
   .rm-ico svg { width: 26px; height: 26px; }
 }
+
+/* ============================================================
+   2026-12-08 · 머리(위 막대)와 꼬리(곡 정보)를 **흰 바탕**으로
+   — 사용자 요청: "빗금친 부분을 헤더와 테일로 해서 흰색배경하면 안되나?"
+     (위: 브랜드·비율·투명도 / 아래: 프로필·제목·태그·made by)
+
+   바뀌는 것은 **색과 캐릭터 그림뿐**이다. 자리·간격·순서·글자는 그대로 두고
+   흰 바탕에서 읽히도록 대비만 맞춘다. 가운데 미리보기 자리는 손대지 않는다.
+   ============================================================ */
+:root {
+  /* 캐릭터 사진 크기 — 위 막대와 아래 곡 정보에서 **꼭 같은 값**을 쓴다 */
+  --char-size: 56px;
+  --paper: #FFFFFF;      /* 흰 띠 */
+  --paper-2: #F3F4F6;    /* 흰 띠 위의 옅은 회색 알약(비율·투명도·팬줌) */
+  --paper-line: #E5E7EB; /* 그 알약의 테두리 */
+  --ink-strong: #111827; /* 제목·본문 */
+  --ink-soft: #6B7280;   /* 보조 글자 */
+  --ink-link: #2563EB;   /* 파랑 (태그·made by) */
+}
+
+/* ---------- 캐릭터 사진 (위 막대 · 아래 곡 정보 공통) ---------- */
+.charbrand {
+  display: block;
+  width: var(--char-size);
+  height: var(--char-size);
+  flex: 0 0 auto;
+  object-fit: contain;
+  background: var(--paper);   /* 흰 바탕과 이어지게 — 테두리·회색 판 없음 */
+  border: 0;
+  border-radius: 50%;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* ---------- 머리 : 흰 띠 ---------- */
+.reels-top {
+  background: var(--paper);
+  box-shadow: none;
+}
+/* 흰 바탕에서는 글자 그림자를 뺀다 (회색 번짐 방지) */
+.rt-brand { text-shadow: none; }
+.rtb-kicker { color: var(--ink-soft); }
+.rtb-title { color: var(--ink-strong); }
+
+/* 비율 알약 — 흰 띠 위의 옅은 회색 판 + 연한 테두리 */
+.rt-ratio {
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.rt-chip { color: var(--ink-soft); }
+/* 고른 비율 — 흰 바탕 위에서도 한눈에: 짙은 남색 판 + 흰 글자 */
+.rt-chip.is-on {
+  background: var(--vb-deep);
+  border-color: var(--vb-deep);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(43, 70, 94, .28);
+}
+
+/* 투명도 알약 */
+.rt-opacity {
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.rt-op-ico { color: var(--ink-link); }
+.rt-op-name { color: var(--ink-soft); }
+.rt-op-val { color: var(--ink-strong); }
+/* 슬라이더 — 채운 곳은 파랑, 빈 곳은 연한 회색, 손잡이는 짙은 색 */
+#rtOpacity .rt-op-range::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg,
+    #2563EB 0%, #2563EB var(--op-fill, 100%),
+    #D1D5DB var(--op-fill, 100%), #D1D5DB 100%);
+}
+#rtOpacity .rt-op-range::-webkit-slider-thumb {
+  background: var(--ink-strong);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .35);
+}
+#rtOpacity .rt-op-range::-moz-range-track { background: #D1D5DB; }
+#rtOpacity .rt-op-range::-moz-range-thumb {
+  background: var(--ink-strong);
+  border: 2px solid #FFFFFF;
+}
+
+/* 팬줌 단추 — 흰 바탕용 옅은 회색 판 + 짙은 아이콘·글자 (켜졌을 때의 파랑은 그대로) */
+.rt-pz {
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  color: var(--ink-strong);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.rt-pz.is-on {
+  background: linear-gradient(180deg, var(--vb-lt), var(--vb));
+  border-color: var(--vb-hi);
+  color: #FFFFFF;
+  box-shadow: 0 3px 12px rgba(43, 70, 94, .35);
+}
+
+/* ＋(새로 시작) — 지금의 파랑은 그대로 두고 흰 바탕에 맞게 그림자만 옅게 */
+.rt-plus { box-shadow: 0 2px 10px rgba(15, 23, 42, .22), inset 0 1px 0 rgba(255, 255, 255, .18); }
+
+/* ---------- 꼬리 : 흰 띠 ---------- */
+.reels-caption { text-shadow: none; }
+/* 곡 정보 뒤로 화면 끝까지 깔리는 흰 띠 — 글자 상자(14px·74px 안쪽)보다 밖으로 넓게 */
+.reels-caption::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  right: -100px;
+  top: -6px;                                    /* 재생 줄과 6px 떨어져 — 알약이 잘려 보이지 않게 */
+  bottom: calc(-12px - env(safe-area-inset-bottom));
+  background: var(--paper);
+  z-index: -1;
+}
+.rc-user { color: var(--ink-soft); }
+.rc-user b { color: var(--ink-strong); }
+.rc-user span { color: var(--ink-soft); }
+.rc-title { color: #0F172A; }
+.rc-tag { color: var(--ink-link); }
+.rc-made { color: var(--ink-soft); }
+.rc-made b { color: var(--ink-link); }
+.rc-meta { color: var(--ink-soft); }
+
+/* 시트 그림자가 닫힌 시트에서도 위로 번져 **흰 꼬리 띠를 회색으로 덮던 것**을 막는다
+   (닫힌 시트는 화면 밖에 있으니 그림자가 필요 없다. 열려 있을 때만 남긴다) */
+.reels-sheet { box-shadow: none; }
+body.sheet-open .reels-sheet { box-shadow: 0 -12px 34px rgba(0, 0, 0, .60); }
