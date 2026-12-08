@@ -182,23 +182,19 @@ body.sheet-open .reels-stage { padding: var(--stage-top) 8px var(--sheet-vis); }
   align-items: center;
   justify-content: center;
 }
-/* 9:16 은 릴스처럼 위에서부터 채운다 */
-.reels-stage[data-aspect="9:16"] .stage-host { align-items: flex-start; }
-/* 16:9·4:5·1:1 은 남은 자리 가운데에 앉는다 */
-.reels-stage[data-aspect="16:9"] .stage-host,
-.reels-stage[data-aspect="4:5"] .stage-host,
-.reels-stage[data-aspect="1:1"] .stage-host { align-items: center; }
-/* 메뉴·재생 단추가 없는 자리(위 막대 아래 ~ 아래 조작 위)를 미리보기 자리로 쓴다.
-   그래야 위아래 빈 곳이 같아져 화면 한가운데에 앉는다. (9:16·시트 열림은 그대로)
+/* 네 비율 모두 4:5 디스플레이 영역 안에서 가로·세로 가운데에 앉는다 */
+.reels-stage .stage-host { align-items: center; }
+/* 디스플레이(무대) 영역 = 위 막대 아래 ~ 곡 정보(흰 띠) 윗선까지.
+   오른쪽 메뉴·화면 배치·재생 단추는 이 영역 **위에 떠 있고**(position:fixed/absolute)
+   영역을 줄이지 않는다. 그래서 4:5 는 화면 폭을 꽉 채운다.
    가로로 눕히면 그 자리가 너무 좁아 미리보기가 오히려 작아지므로 세로 화면에서만 쓴다. */
 @media (orientation: portrait) {
-  body:not(.sheet-open) .reels-stage[data-aspect="16:9"],
-  body:not(.sheet-open) .reels-stage[data-aspect="4:5"],
-  body:not(.sheet-open) .reels-stage[data-aspect="1:1"] {
-    padding-top: var(--stage-top);
-    padding-bottom: var(--stage-bot);
+  body:not(.sheet-open) .reels-stage {
+    padding: var(--stage-top) 0 var(--stage-bot);
   }
 }
+/* 4:5 가 화면 폭을 꽉 채우면 모서리를 없애 사진이 화면에 붙어 보이게 */
+body:not(.sheet-open) .frame-box.is-full { border-radius: 0; }
 /* 시트가 열렸을 때는 9:16 도 그 구간 안에서 세로 가운데로 (위에 붙지 않게) */
 body.sheet-open .reels-stage .stage-host { align-items: center; }
 .stage-wrap {
@@ -217,8 +213,8 @@ body.sheet-open .reels-stage .stage-host { align-items: center; }
   box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
 }
 body.sheet-open .frame-box { border-radius: 10px; }
-/* 9:16 은 화면 끝까지 채우므로 위 모서리를 각지게 */
-body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radius: 0 0 12px 12px; }
+/* 9:16 은 4:5 영역 안에 앉으므로 네 모서리를 둥글게 */
+body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radius: 12px; }
 .frame-box canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
 .gesture-layer {
   position: absolute;
@@ -939,7 +935,9 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   flex-direction: column;
   gap: 4px;
 }
-.subbar-row { display: flex; align-items: center; gap: 7px; }
+/* ⏱ 사진 길이(왼쪽) · 4초/8초/10초 칩(오른쪽 끝) — 한 줄에 양끝으로 벌린다 */
+.subbar-row { display: flex; align-items: center; gap: 7px; justify-content: space-between; }
+.subbar-row .sb-chips { margin-left: auto; justify-content: flex-end; }
 .sb-label {
   flex: 0 0 96px;
   font-size: 16.5px;
@@ -1973,3 +1971,157 @@ body.style-sheet.has-lyrics { --sheet-h: clamp(580px, 82dvh, 730px); }
 .ly-anim-section[hidden] { display: none !important; }
 /* 꾸미기·저장 — 이제 저장 단추만 남아 시트를 낮춘다 */
 body.design-sheet { --sheet-h: clamp(176px, 23dvh, 240px); }
+
+/* ============================================================
+   메뉴(바텀 시트)·팝업 — 흰 바탕으로 통일 (2026-12-09)
+   위 막대·아래 흰 띠와 같은 흰색. 안쪽 글자·단추도 밝은 바탕용으로 바꾼다.
+   ============================================================ */
+.reels-sheet, .modal-card, .rt-pz-pop {
+  --ink: #111827;
+  --dim: #6B7280;
+  --line: #E5E7EB;
+  --card: #F9FAFB;
+  --card-2: #F3F4F6;
+  --sheet-bg: #FFFFFF;
+}
+body.sheet-open .reels-sheet, .reels-sheet {
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+  box-shadow: 0 -12px 34px rgba(15, 23, 42, .18);
+}
+.reels-sheet .sheet-grip { background: #D1D5DB; }
+.reels-sheet .sheet-grip-wrap:active .sheet-grip { background: #9CA3AF; }
+.reels-sheet .btn-back {
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  color: #111827;
+}
+.reels-sheet .head-slot { color: #6B7280; }
+.reels-sheet .sb-label { color: #4B5563; }
+.reels-sheet .view-foot {
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+}
+.reels-sheet .chip {
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  color: #374151;
+}
+.reels-sheet .chip.is-on {
+  background: linear-gradient(180deg, var(--vb-lt), var(--vb));
+  border-color: var(--vb-hi);
+  color: #FFFFFF;
+}
+.reels-sheet .thumb { background: #F3F4F6; border: 1px solid #E5E7EB; }
+.reels-sheet .big-btn { background: #F9FAFB; border: 1px solid #E5E7EB; }
+.reels-sheet .big-btn:active { background: #F3F4F6; }
+.reels-sheet .big-btn .bb-title { color: #111827; }
+.reels-sheet .big-btn .bb-sub { color: #6B7280; }
+.reels-sheet .big-btn.ai {
+  background: linear-gradient(180deg, #F5F3FF, #EDE9FE);
+  border-color: rgba(124, 92, 229, .40);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 6px rgba(17, 24, 39, .06);
+}
+.reels-sheet .pl-box, .reels-sheet .btn-import {
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+}
+.reels-sheet .track-row { border-bottom: 1px dashed #E5E7EB; }
+.reels-sheet .lyric-row { border-bottom: 1px dashed #E5E7EB; }
+.reels-sheet .m-tab {
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  color: #374151;
+}
+.reels-sheet .m-tab.is-on { color: #FFFFFF; }
+.reels-sheet .effect-card, .reels-sheet .font-chip, .reels-sheet .eq-chip {
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  color: #374151;
+}
+.reels-sheet .fc-name { color: #111827; }
+.reels-sheet .color-chip {
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  color: #374151;
+}
+.reels-sheet .color-chip.is-on {
+  border-color: var(--vb);
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+.reels-sheet .color-chip i { border: 1px solid #D1D5DB; }
+.reels-sheet .color-chip.is-on i { box-shadow: 0 0 0 2px rgba(37, 99, 235, .45); }
+.reels-sheet .ly-color-tabs { background: #F3F4F6; border: 1px solid #E5E7EB; }
+.reels-sheet .ly-tab { color: #6B7280; }
+.reels-sheet .ly-tab.is-on { color: #FFFFFF; }
+.reels-sheet .panel-eq .eq-size-row { border-top: 1px solid #E5E7EB; }
+.reels-sheet .pm-range { background: #E5E7EB; }
+.reels-sheet .pm-range::-webkit-slider-thumb { border: 2px solid #FFFFFF; }
+.reels-sheet .prompt-area,
+.reels-sheet .lyric-row textarea,
+.reels-sheet .lyric-row .ly-en,
+.modal-card .prompt-area,
+.modal-card .lyric-row textarea,
+.modal-card .lyric-row .ly-en {
+  background: #FFFFFF;
+  border: 1px solid #D1D5DB;
+  color: #111827;
+}
+.reels-sheet .ai-prompt-card, .modal-card .ai-prompt-card {
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+}
+.reels-sheet .view-body::-webkit-scrollbar-thumb,
+.modal-card::-webkit-scrollbar-thumb,
+.reels-sheet .prompt-area::-webkit-scrollbar-thumb { background: #D1D5DB; }
+.reels-sheet .gallery-empty p, .reels-sheet .music-tip, .reels-sheet .opt-label { color: #6B7280; }
+.reels-sheet .btn-ghost, .modal-card .btn-ghost {
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  color: #111827;
+}
+/* 팬줌 팝업 */
+.rt-pz-pop {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .18);
+}
+.rt-pz-pop .pz-opt { color: #374151; }
+.rt-pz-pop .pz-opt:active { background: #F3F4F6; }
+.rt-pz-pop .pz-opt[aria-checked="true"] { color: #1D4ED8; }
+/* 글자·가사 편집 등 가운데 팝업 */
+.modal-card {
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+  color: #111827;
+}
+.modal-card .modal-head h2, .modal-card h2 { color: #111827; }
+.modal-card .modal-note { color: #6B7280; }
+/* 고른 상태 — 흰 바탕 위에서도 또렷하게 (파란 테두리 + 옅은 파랑 바탕 + 진한 글자) */
+.reels-sheet .m-tab.is-on {
+  background: linear-gradient(180deg, var(--vb-lt), var(--vb));
+  border-color: var(--vb-hi);
+  color: #FFFFFF;
+}
+.reels-sheet .effect-card.is-on,
+.reels-sheet .font-chip.is-on,
+.reels-sheet .eq-chip.is-on {
+  background: #EFF6FF;
+  border-color: var(--vb);
+  color: #1D4ED8;
+}
+.reels-sheet .effect-card.is-on .ef-name,
+.reels-sheet .font-chip.is-on .fc-name { color: #1D4ED8; }
+.reels-sheet .eq-chip.is-on b { color: #B45309; }
+/* 가사파일 업로드(파랑)·직접쓰기(노랑) 단추는 원래 색을 지킨다 */
+.reels-sheet .big-btn.up {
+  background: linear-gradient(180deg, var(--vb-lt), var(--vb-deep));
+  border-color: var(--vb-hi);
+}
+.reels-sheet .big-btn.up .bb-title { color: #FFFFFF; }
+.reels-sheet .big-btn.write {
+  background: linear-gradient(180deg, var(--sun-bright), var(--sun-deep));
+  border-color: rgba(253, 224, 71, .55);
+}
+.reels-sheet .big-btn.write .bb-title { color: #2A1B02; }

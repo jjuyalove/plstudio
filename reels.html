@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261209d';
+  window.PLREELS_BUILD = '20261209e';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261209d" />
+<link rel="stylesheet" href="reels.css?v=20261209e" />
 </head>
 <body>
 
@@ -253,11 +253,14 @@
         <path d="M18.2 14.8l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/>
       </g>
     </symbol>
+    <!-- 글자 추가 — T(흰색→파랑) + 노란 더하기(+) 로 '추가'임을 한눈에 -->
     <symbol id="ico-text" viewBox="0 0 24 24">
-      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4.4 5.2h10.4"/>
-        <path d="M9.6 5.2v13.6"/>
-        <path d="M17.4 13.2v5.4M14.7 15.9h5.4"/>
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.4 5.2h10.4"/>
+        <path d="M8.6 5.2v13.4"/>
+      </g>
+      <g fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18.2 12.2v6.4M15 15.4h6.4"/>
       </g>
     </symbol>
     <symbol id="ico-eq" viewBox="0 0 24 24">
@@ -265,16 +268,15 @@
         <path d="M3.6 10.2v3.6M8.2 6.4v11.2M12.8 4.2v15.6M17.4 7.4v9.2M22 10.8v2.4"/>
       </g>
     </symbol>
-    <!-- 글꼴·색상 — T 와 색 동그라미 세 개(파레트) -->
+    <!-- 글꼴·색상 — 큰 A 옆에 작은 A (글꼴 크기·서식) -->
     <symbol id="ico-style" viewBox="0 0 24 24">
-      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3.4 5.2h10.2"/>
-        <path d="M8.5 5.2v13.9"/>
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.2 19.2 8.4 5.2l5.2 14"/>
+        <path d="M5.3 14.4h6.2"/>
       </g>
-      <g fill="currentColor">
-        <circle cx="16.5" cy="12" r="1.45"/>
-        <circle cx="20.2" cy="13.9" r="1.45"/>
-        <circle cx="17" cy="16.2" r="1.45"/>
+      <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.62">
+        <path d="M16.6 19.2 19.6 11.4l3 7.8"/>
+        <path d="M17.9 16.4h3.4"/>
       </g>
     </symbol>
     <symbol id="ico-drop" viewBox="0 0 24 24">
@@ -445,7 +447,6 @@
       <div id="view-gallery" class="panel panel-gallery">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="gallery">◀ 뒤로</button>
-          <h2>사진</h2>
           <span class="head-slot" id="galleryCount">0 / 24</span>
         </div>
         <div class="subbar">
@@ -478,24 +479,23 @@
       <div id="view-music" class="panel panel-music">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="music">◀ 뒤로</button>
-          <h2>음악</h2>
           <span class="head-slot"></span>
         </div>
 
         <div class="music-tabs" id="musicTabs" role="tablist" aria-label="음악 고르기">
-          <button type="button" class="m-tab is-on" data-mtab="basic" role="tab" aria-selected="true">기본 음원</button>
-          <button type="button" class="m-tab" data-mtab="mine" role="tab" aria-selected="false">내 음원 가져오기</button>
+          <button type="button" class="m-tab is-on" data-mtab="mine" role="tab" aria-selected="true">내 음원 가져오기</button>
+          <button type="button" class="m-tab" data-mtab="basic" role="tab" aria-selected="false">기본음악(연습용)</button>
         </div>
 
         <div class="view-body">
           <!-- 기본 음원 — 앱에 들어 있는 3곡 -->
-          <div class="music-pane" id="paneBasic">
+          <div class="music-pane" id="paneBasic" hidden>
             <div class="track-list" id="trackList"></div>
             <p class="music-tip">곡을 톡 누르면 바로 들려요</p>
           </div>
 
           <!-- 내 음원 가져오기 — 파일을 더하고, 더한 곡을 관리 -->
-          <div class="music-pane" id="paneMine" hidden>
+          <div class="music-pane" id="paneMine">
             <div class="btn-import" id="btnImport">
               <input type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" multiple class="native-file-overlay" aria-label="내 음악 가져오기" />
               <div class="imp-l">
@@ -529,7 +529,6 @@
       <div id="view-lyrics" class="panel panel-lyrics">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="lyrics">◀ 뒤로</button>
-          <h2>가사</h2>
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
@@ -592,7 +591,6 @@
       <div id="view-effect" class="panel panel-effect">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="effect">◀ 뒤로</button>
-          <h2>효과</h2>
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
@@ -632,7 +630,6 @@
       <div id="view-eq" class="panel panel-eq">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="eq">◀ 뒤로</button>
-          <h2>이퀄라이저</h2>
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
@@ -671,7 +668,6 @@
       <div id="view-style" class="panel panel-style">
         <div class="view-head">
           <button type="button" class="btn-back" id="btnStyleBack">◀ 뒤로</button>
-          <h2>글꼴 · 색상</h2>
           <span class="head-slot" id="styleTitle"></span>
         </div>
         <div class="view-body">
@@ -726,7 +722,6 @@
       <div id="view-preview" class="panel panel-design">
         <div class="view-head">
           <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
-          <h2>꾸미기 · 저장</h2>
           <span class="head-slot" id="previewTitle"></span>
         </div>
         <div class="view-body">
@@ -873,11 +868,11 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261209d"></script>
-<script src="js/lyrics.js?v=20261209d"></script>
-<script src="js/audio.js?v=20261209d"></script>
-<script src="js/pl-render.js?v=20261209d"></script>
-<script src="js/reels-app.js?v=20261209d"></script>
+<script src="js/core.js?v=20261209e"></script>
+<script src="js/lyrics.js?v=20261209e"></script>
+<script src="js/audio.js?v=20261209e"></script>
+<script src="js/pl-render.js?v=20261209e"></script>
+<script src="js/reels-app.js?v=20261209e"></script>
 <script>
   /* 홈 화면 설치(PWA)용 서비스 워커 등록 — 실패해도 앱은 그대로 동작한다 */
   if ('serviceWorker' in navigator) {

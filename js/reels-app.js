@@ -40,7 +40,10 @@
       text: '첨부된 음원파일을 분석해서 SRT 코드로 파일을 만들어줘\n음원의 자막이 한글이면 영어로 번역해서 한글 아래에 표시하고\n음원의 자막이 외국어이면 한글로 번역해서 외국어 아래에 표시한다.\n가사와 가사 사이에 반주만 짧게 흐르는 숨(1~2초)이 있으면 앞 가사 자막이 사라지지 않고 그 숨 구간 끝까지 화면에 계속 보이게 해줘. 자막의 끝 시간은 다음 가사가 시작하기 직전까지 늘려서, 앞 가사가 다음 가사로 자연스럽게 이어지게 해줘. 반주만 3초 넘게 이어지는 긴 간주에서만 앞 가사를 내보내고, 노래가 다시 시작할 때 다음 가사를 띄워줘. 자막 한 줄이 화면에 머무는 시간은 1초보다 짧아지지 않게 해줘.'
     }
   ];
-  const PROMPT_KEY = 'plshop.prompt.v2';
+  /* v3 — 프롬프트 기본 문구가 바뀌었다(짧은 숨 구간 자막 유지).
+     예전에 손으로 고쳐 저장해 둔 v2 값이 새 기본 문구를 가리지 않게 키를 올리고, v2 는 지운다. */
+  const PROMPT_KEY = 'plshop.prompt.v3';
+  const PROMPT_KEY_OLD = 'plshop.prompt.v2';
   /* 릴스 화면은 자기 설정을 따로 기억한다 (뮤직공방 설정을 덮어쓰지 않게) */
   /* v2 — 예전에 폰에 남아 있던 v1 설정(지난번 곡 제목·16:9·이퀄 등)은 읽지도 쓰지도 않고 지운다 */
   const PREFS_KEY = 'plreels.prefs.v2';
@@ -141,6 +144,8 @@
 
   function init() {
     try {
+      /* 예전 프롬프트(v2)는 새 기본 문구를 가리므로 지운다 — 남겨 두면 옛 문구가 다시 뜬다 */
+      try { localStorage.removeItem(PROMPT_KEY_OLD); } catch (e) { /* ignore */ }
       applyDefaults();
       S.engine = new S.AudioEngine();
       S.engine.onEnded = onTrackEnded;
@@ -1169,8 +1174,8 @@
     });
   }
 
-  /* 음악 메뉴의 두 갈래 — 기본 음원 / 내 음원 가져오기 */
-  let musicTab = 'basic';
+  /* 음악 메뉴의 두 갈래 — 내 음원 가져오기(앞·기본) / 기본음악(연습용) */
+  let musicTab = 'mine';
   function setMusicTab(name) {
     musicTab = name === 'mine' ? 'mine' : 'basic';
     $$('#musicTabs [data-mtab]').forEach((b) => {
@@ -2382,13 +2387,11 @@
       }
       const ctlBottom = Math.max(120, Math.round(vh - capTop) + 12);
       rootStyle.setProperty('--ctl-bottom', ctlBottom + 'px');
-      let bot = 0;
-      const fit = $('#btnFit');
-      if (fit) bot = Math.max(bot, ctlBottom + 44 + fit.getBoundingClientRect().height);
-      const ctl = $('.reels-ctl');
-      if (ctl) bot = Math.max(bot, ctlBottom + ctl.getBoundingClientRect().height);
-      if (cap && capTop < vh) bot = Math.max(bot, vh - capTop);
-      if (bot > 0) rootStyle.setProperty('--stage-bot', Math.round(bot) + 'px');
+      /* 디스플레이(무대) 영역 = 위 막대 아래 ~ 곡 정보(흰 띠) 윗선까지.
+         화면 배치·재생·오른쪽 메뉴 단추는 이 영역 **위에 떠 있고** 영역을 줄이지 않는다.
+         (예전에는 아래 단추 자리만큼 빼서 4:5·16:9·1:1 이 안으로 오므라들었다) */
+      const bot = Math.max(0, Math.round(vh - capTop));
+      rootStyle.setProperty('--stage-bot', bot + 'px');
     } catch (e) { /* ignore */ }
   }
 
@@ -2405,10 +2408,27 @@
     const rect = host.getBoundingClientRect();
     const availW = Math.max(80, host.clientWidth || rect.width);
     const availH = Math.max(80, host.clientHeight || rect.height);
+    const sheetOpen = document.body.classList.contains('sheet-open');
 
-    let w = availW;
-    let h = w / ratio;
-    if (h > availH) { h = availH; w = h * ratio; }
+    let w, h;
+    if (!sheetOpen) {
+      /* 편집화면이 앉는 자리(디스플레이 영역)는 그 자체가 4:5 다.
+         화면 폭을 다 쓰고 높이는 폭의 5/4 — 화면이 짧으면 높이에 맞춰 줄인다.
+         그 4:5 영역 안에 고른 비율을 가로·세로 가운데로 꽉 맞춘다.
+         (4:5 는 영역을 꽉 채우고, 16:9·1:1 은 가로를 꽉, 9:16 은 세로를 꽉) */
+      let dispW = availW;
+      let dispH = dispW * 5 / 4;
+      if (dispH > availH) { dispH = availH; dispW = dispH * 4 / 5; }
+      w = dispW;
+      h = w / ratio;
+      if (h > dispH) { h = dispH; w = h * ratio; }
+      box.classList.toggle('is-full', w >= availW - 1);
+    } else {
+      w = availW;
+      h = w / ratio;
+      if (h > availH) { h = availH; w = h * ratio; }
+      box.classList.remove('is-full');
+    }
     box.style.width = Math.max(48, Math.floor(w)) + 'px';
     box.style.height = Math.max(48, Math.floor(h)) + 'px';
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -4365,13 +4385,33 @@
     resetCenterSmooth();
     const cv = R().getCanvas();
 
-    /* 혹시 캔버스가 아직 목표 크기가 아니면(예전 파일과 섞였을 때) 그때만 줄여 복사한다 */
-    let fit = null;
-    if (!(cv.width === OW && cv.height === OH)) {
-      fit = document.createElement('canvas');
-      fit.width = OW; fit.height = OH;
+    /* 저장 전용 캔버스 — 화면에 보이는 캔버스를 그대로 인코더에 넘기지 않고 여기에 한 번 옮겨 그린다.
+       (기기·GPU 에 따라 보이는 캔버스를 그대로 넘기면 첫 프레임들이 빈(검정) 그림으로
+        잡히는 일이 있었다. 여기서 옮겨 그린 그림은 언제나 방금 그린 그대로다) */
+    const outCv = document.createElement('canvas');
+    outCv.width = OW; outCv.height = OH;
+    const outCtx = outCv.getContext('2d', { alpha: false });
+    /* 방금 그린 그림이 비어 있지 않은지 가볍게 확인한다 (첫 프레임이 검게 새는 것 방지) */
+    const outLooksBlank = () => {
+      try {
+        const pts = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.35], [0.5, 0.75]];
+        let best = 0;
+        for (const [fx, fy] of pts) {
+          const d = outCtx.getImageData(Math.round(OW * fx), Math.round(OH * fy), 1, 1).data;
+          best = Math.max(best, d[0] + d[1] + d[2]);
+        }
+        return best <= 12;
+      } catch (e) { return false; }
+    };
+    const paintOut = (t) => { R().draw(t); outCtx.drawImage(cv, 0, 0, OW, OH); };
+
+    /* 첫 그림을 먼저 그려 두고, 비어 있으면 한 박자 기다렸다 다시 그린다
+       (사진·글꼴이 화면에 올라오기 전에 그려지는 경우) */
+    paintOut(0);
+    if (outLooksBlank()) {
+      await new Promise((r) => { try { requestAnimationFrame(() => r()); } catch (e) { setTimeout(r, 16); } });
+      paintOut(0);
     }
-    const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
     const totalFrames = Math.max(1, Math.round(duration * FPS));
     let doneFrames = 0;
     const CH = 4096;
@@ -4426,10 +4466,8 @@
 
           const gtime = i / FPS;
           localT = Math.max(0, gtime - segStart);
-          R().draw(gtime);
-          let src = cv;
-          if (fitCtx) { fitCtx.drawImage(cv, 0, 0, OW, OH); src = fit; }
-          const frame = new VideoFrame(src, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          paintOut(gtime);
+          const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
           try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
           finally { frame.close(); }
 
