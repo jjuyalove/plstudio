@@ -1856,17 +1856,20 @@
     syncLyricColor();
     const box = $('#lyricStatus');
     const edit = $('#btnLyricEdit');
+    const colorBox = $('#lyColorSection');
     if (st.cues.length) {
       box.hidden = false;
       box.classList.add('is-on');
       box.innerHTML = `<b>✓ ${escapeHtml(st.cueName || '가사')} (${st.cues.length}줄)</b>`
         + '<span class="ls-hint">미리보기에서 글자 색을 바로 바꿔 볼 수 있어요</span>';
+      if (colorBox) colorBox.hidden = false;
       $('#btnSrtUpload').classList.add('is-done');
       edit.hidden = false;
     } else {
       box.hidden = true;
       box.classList.remove('is-on');
       box.textContent = '';
+      if (colorBox) colorBox.hidden = true;
       $('#btnSrtUpload').classList.remove('is-done');
       edit.hidden = true;
     }

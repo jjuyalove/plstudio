@@ -1113,7 +1113,19 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
 .big-btn .bb-text { display: flex; flex-direction: column; gap: 1px; }
 .big-btn .bb-title { font-size: 19px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
 .big-btn.is-done { border-color: var(--vb-lt); background: rgba(59, 110, 156, .22); }
-.big-btn.ai { border-color: #2C3444; }
+/* AI가사파일만들기 — 2열 단추 바로 아래, AI 스튜디오 픽토그램과 함께 */
+.big-btn.ai {
+  margin-top: 9px;
+  border-color: rgba(147, 112, 255, .45);
+  background: linear-gradient(180deg, rgba(84, 66, 168, .32), rgba(23, 27, 38, .96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 3px 12px rgba(0, 0, 0, .30);
+}
+.big-btn.ai:active { background: linear-gradient(180deg, rgba(96, 77, 190, .46), rgba(30, 35, 48, .98)); }
+.big-btn.ai .ai-ico { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.big-btn.ai .ai-studio { display: block; }
+/* 가사 색은 가사가 올라온 뒤에만 보여 준다 */
+.ly-color-section[hidden] { display: none !important; }
+.ly-color-section { margin-top: 4px; }
 
 /* 가사 메뉴 맨 위 — 가사파일 업로드 / 가사 직접쓰기 (2열, 색을 넣어 한눈에) */
 .ly-actions {

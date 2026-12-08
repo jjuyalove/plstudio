@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261208i" />
+<link rel="stylesheet" href="reels.css?v=20261208j" />
 </head>
 <body>
 
@@ -530,36 +530,51 @@
               <span class="bb-text"><span class="bb-title">가사 직접쓰기</span></span>
             </button>
           </div>
-          <!-- 올린 가사가 있으면 바로 알린다 (파일 이름 + 줄 수) -->
-          <div class="lyric-status" id="lyricStatus" hidden></div>
-          <!-- 그 아래 가사 색 — 기본 흰색과 노란주황(따뜻한 주황빛 노란색) -->
-          <div class="opt-label">가사 색상</div>
-          <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
-          <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
-            <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
-            <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
-          </div>
-          <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
-            <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
-            <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-            <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-            <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-            <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-            <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
-          </div>
-          <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
-            <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
-            <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
-            <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-            <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-            <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-            <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-            <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+          <!-- 2열 단추 바로 아래 — AI 스튜디오로 가사 파일(SRT)을 만드는 안내 -->
+          <div class="big-btn ai" id="btnAiPrompt">
+            <span class="bb-ico ai-ico" aria-hidden="true">
+              <svg class="ai-studio" viewBox="0 0 24 24" width="26" height="26" focusable="false">
+                <defs>
+                  <linearGradient id="aiStudioGrad" x1="2.5" y1="21.5" x2="21.5" y2="2.5" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#4285F4" />
+                    <stop offset=".52" stop-color="#A855F7" />
+                    <stop offset="1" stop-color="#F472B6" />
+                  </linearGradient>
+                </defs>
+                <path d="M11.4 1.7c.42 4.75 3.95 8.28 8.7 8.7-4.75.42-8.28 3.95-8.7 8.7-.42-4.75-3.95-8.28-8.7-8.7 4.75-.42 8.28-3.95 8.7-8.7Z" fill="url(#aiStudioGrad)" />
+                <path d="M19.9 14.7c.16 1.32 1.2 2.36 2.52 2.52-1.32.16-2.36 1.2-2.52 2.52-.16-1.32-1.2-2.36-2.52-2.52 1.32-.16 2.36-1.2 2.52-2.52Z" fill="url(#aiStudioGrad)" opacity=".92" />
+              </svg>
+            </span>
+            <span class="bb-text"><span class="bb-title">AI가사파일만들기</span></span>
           </div>
 
-          <div class="big-btn ai" id="btnAiPrompt">
-            <span class="bb-ico">🤖</span>
-            <span class="bb-text"><span class="bb-title">[ AI 가사 파일 만들기 ]</span></span>
+          <!-- 올린 가사가 있으면 바로 알린다 (파일 이름 + 줄 수) -->
+          <div class="lyric-status" id="lyricStatus" hidden></div>
+          <!-- 가사가 있을 때만 — 그 아래 가사 색 (기본 흰색과 노란주황) -->
+          <div class="ly-color-section" id="lyColorSection" hidden>
+            <div class="opt-label">가사 색상</div>
+            <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
+            <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
+              <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
+              <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
+            </div>
+            <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
+              <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
+              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+            </div>
+            <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
+              <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
+              <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
+              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+            </div>
           </div>
 
           <button type="button" class="big-btn edit" id="btnLyricEdit" hidden>
@@ -826,10 +841,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261208h"></script>
-<script src="js/lyrics.js?v=20261208h"></script>
-<script src="js/audio.js?v=20261208h"></script>
-<script src="js/pl-render.js?v=20261208h"></script>
-<script src="js/reels-app.js?v=20261208i"></script>
+<script src="js/core.js?v=20261208j"></script>
+<script src="js/lyrics.js?v=20261208j"></script>
+<script src="js/audio.js?v=20261208j"></script>
+<script src="js/pl-render.js?v=20261208j"></script>
+<script src="js/reels-app.js?v=20261208j"></script>
 </body>
 </html>
