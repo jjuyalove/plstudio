@@ -767,10 +767,14 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   backdrop-filter: blur(8px);
   transition: transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease, width .24s ease, height .24s ease;
 }
-.rm-ico svg { width: 35px; height: 35px; color: #F2F5F9; }
+.rm-ico svg { width: 35px; height: 35px; color: #F2F5F9; transition: color .16s ease; }
 .rm-btn:active .rm-ico { transform: scale(.9); background: rgba(37, 99, 235, .26); }
 /* 고른 것이 있으면 파란 테두리 — 글자를 빼고 테두리로만 알린다 */
 .rm-btn.is-filled .rm-ico { border: 2px solid var(--blue); }
+/* 고른(또는 열린) 메뉴는 테두리와 함께 속 그림(픽토그램)도 밝은 파란색으로 바꾼다
+   가운데 노란 단추(.is-main)는 어두운 갈색 그림을 그대로 둔다 */
+.rm-btn.is-filled:not(.is-main) .rm-ico svg,
+.rm-btn.is-open:not(.is-main) .rm-ico svg { color: #60A5FA; }
 /* 지금 열려 있는 메뉴는 더 굵은 테두리 + 번짐 */
 .rm-btn.is-open .rm-ico {
   border: 2px solid var(--blue);
@@ -782,7 +786,9 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   border-color: rgba(180, 83, 9, .55);
   box-shadow: 0 3px 14px rgba(245, 158, 11, .40);
 }
-.rm-btn.is-main .rm-ico svg { color: #3A2303; }
+.rm-btn.is-main .rm-ico svg,
+.rm-btn.is-main.is-filled .rm-ico svg,
+.rm-btn.is-main.is-open .rm-ico svg { color: #3A2303; }
 .rm-btn.is-main.is-open .rm-ico { box-shadow: 0 0 0 3px rgba(245, 158, 11, .28); }
 
 /* 시트가 열리면 메뉴는 위쪽 미리보기 옆으로 작게 물러난다 —
