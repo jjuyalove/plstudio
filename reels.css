@@ -1768,6 +1768,8 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   .rt-brand svg { width: 54px; height: 54px; }
   .rtb-title { font-size: 20px; }
   .rt-chip { padding: 5px 9px; font-size: 15px; }
+  /* 4:5 칩이 더해져 비율 막대가 길어졌다 — 투명도 슬라이더만 조금 줄여 '100%'가 잘리지 않게 */
+  #rtOpacity .rt-op-range { min-width: 44px; }
   .rt-pz { width: 44px; }
   .rm-btn { width: 46px; }
   .rm-ico { width: 44px; height: 41px; }
