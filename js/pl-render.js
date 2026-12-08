@@ -11,6 +11,7 @@
 
   let cv = null, ctx = null, W = 1920, H = 1080;
   let fullRes = false, displayScale = 1;
+  let exportSize = null;   // 저장용 — 720×1280 같은 목표 크기로 처음부터 바로 그린다 (미리보기는 그대로)
   let lastT = 0;   // 마지막으로 그린 시간 — 캔버스 크기가 바뀌어 다시 그릴 때 같은 순간을 그린다
 
   const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
@@ -37,9 +38,15 @@
 
   function applySize() {
     if (!cv) return;
-    const s = curScale();
-    const pw = Math.max(160, Math.round(W * s));
-    const ph = Math.max(90, Math.round(H * s));
+    let pw, ph;
+    if (exportSize) {
+      /* 저장할 때는 목표 크기(OW×OH)로 바로 — 큰 캔버스에 그려 줄이는 복사가 없다 */
+      pw = exportSize.w; ph = exportSize.h;
+    } else {
+      const s = curScale();
+      pw = Math.max(160, Math.round(W * s));
+      ph = Math.max(90, Math.round(H * s));
+    }
     if (cv.width !== pw || cv.height !== ph) {
       cv.width = pw; cv.height = ph;
       if (R.draw) R.draw(lastT);
@@ -65,6 +72,18 @@
 
   R.setFullRes = function (on) {
     fullRes = !!on;
+    applySize();
+    /* 미리보기로 돌아오면 블러 바탕 캐시를 놓아준다 (메모리 누수 방지) */
+    if (!fullRes && !exportSize) clearBlurCache();
+  };
+
+  /* 저장 전용: 캔버스를 목표 크기로 직접 그린다. 인자 없이 부르면 미리보기 크기로 돌아간다.
+     senior.html·index.html 은 이 함수를 부르지 않아 지금과 똑같이 동작한다. */
+  R.setExportSize = function (w, h) {
+    const nw = w ? Math.max(2, Math.round(w)) : 0;
+    const nh = h ? Math.max(2, Math.round(h)) : 0;
+    exportSize = (nw && nh) ? { w: nw, h: nh } : null;
+    if (!exportSize) clearBlurCache();
     applySize();
   };
 
@@ -163,6 +182,45 @@
     ctx.restore();
   }
 
+  /* 블러 바탕은 사진 한 장마다 한 번만 만들어 두고, 매 프레임은 그대로 붙이기만 한다.
+     캐시는 화면 좌표(W×H) 크기로 만든다 — 예전에 매 프레임 만들던 그림과 같은 결과가 나오고,
+     저장용 720×1280 으로 그릴 때는 그 한 장을 줄여 붙이기만 하면 된다. */
+  const blurCache = { map: new Map(), max: 2 };
+  function clearBlurCache() { blurCache.map.clear(); }
+
+  function blurBackdropCanvas(rec) {
+    const img = rec.img;
+    const key = `${rec.id || img.src || 'img'}|${img.naturalWidth}x${img.naturalHeight}|${W}x${H}`;
+    const hit = blurCache.map.get(key);
+    if (hit) {
+      /* 최근에 쓴 것을 뒤로 — 두 장이 바뀌는 구간에도 다시 만들지 않는다 */
+      blurCache.map.delete(key);
+      blurCache.map.set(key, hit);
+      return hit;
+    }
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, Math.round(W));
+    c.height = Math.max(2, Math.round(H));
+    const g = c.getContext('2d', { alpha: false });
+    if (!g) return null;
+    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+    const pad = Math.min(W, H) * 0.08;
+    try {
+      if ('filter' in g) g.filter = `blur(${Math.max(10, Math.min(W, H) * 0.035)}px)`;
+      g.drawImage(img, (W - iw) / 2 - pad, (H - ih) / 2 - pad, iw + pad * 2, ih + pad * 2);
+      g.filter = 'none';
+    } catch (e) { /* ignore */ }
+    g.fillStyle = 'rgba(8,12,20,0.35)';
+    g.fillRect(0, 0, W, H);
+    blurCache.map.set(key, c);
+    while (blurCache.map.size > blurCache.max) {
+      const oldest = blurCache.map.keys().next().value;
+      blurCache.map.delete(oldest);
+    }
+    return c;
+  }
+
   /* 끼우기·가운데일 때 사진 뒤를 채우는 바탕 (흰색 · 검정 · 블러) */
   function drawBackdrop(rec) {
     const kind = (S.state.bg && S.state.bg.bgKind) || 'black';
@@ -172,19 +230,8 @@
       return;
     }
     if (kind === 'blur' && rec && rec.img && rec.img.naturalWidth) {
-      const img = rec.img;
-      const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-      const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-      const pad = Math.min(W, H) * 0.08;
-      ctx.save();
-      try {
-        if ('filter' in ctx) ctx.filter = `blur(${Math.max(10, Math.min(W, H) * 0.035)}px)`;
-        ctx.drawImage(img, (W - iw) / 2 - pad, (H - ih) / 2 - pad, iw + pad * 2, ih + pad * 2);
-        ctx.filter = 'none';
-      } catch (e) { /* ignore */ }
-      ctx.restore();
-      ctx.fillStyle = 'rgba(8,12,20,0.35)';
-      ctx.fillRect(0, 0, W, H);
+      const c = blurBackdropCanvas(rec);
+      if (c) { try { ctx.drawImage(c, 0, 0, W, H); } catch (e) { /* ignore */ } }
       return;
     }
     ctx.fillStyle = '#111418';
@@ -952,7 +999,7 @@
 
       R.rects = rects;
       R.selFrame = null;
-      if (R.showSel && R.selId && rects[R.selId] && !fullRes) R.selFrame = drawSelection(rects[R.selId]);
+      if (R.showSel && R.selId && rects[R.selId] && !fullRes && !exportSize) R.selFrame = drawSelection(rects[R.selId]);
     } catch (e) {
       console.error('[pl-render] draw', e);
     } finally {

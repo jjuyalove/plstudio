@@ -4157,11 +4157,15 @@
 
   async function pickVideoCodec(W, H, bitrate) {
     const codecs = ['avc1.4d002a', 'avc1.640028', 'avc1.42E01E', 'avc1.42001f', 'avc1.4d0032'];
-    for (const codec of codecs) {
-      try {
-        const sup = await VideoEncoder.isConfigSupported({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
-        if (sup && sup.supported) return codec;
-      } catch (e) { /* next */ }
+    /* 폰의 하드웨어 인코더를 먼저 쓴다 — 없을 때만 기본(no-preference)으로 물러난다 */
+    const accels = ['prefer-hardware', 'no-preference'];
+    for (const hardwareAcceleration of accels) {
+      for (const codec of codecs) {
+        try {
+          const sup = await VideoEncoder.isConfigSupported({ codec, width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
+          if (sup && sup.supported) return { codec, hardwareAcceleration };
+        } catch (e) { /* next */ }
+      }
     }
     return null;
   }
@@ -4255,6 +4259,8 @@
     const OW = Math.max(2, Math.round((W * outScale) / 2) * 2);
     const OH = Math.max(2, Math.round((H * outScale) / 2) * 2);
     const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
+    /* 이퀄라이저를 골라 두었을 때만 소리 분석(FFT)을 돌린다 */
+    const eqOn = !!(eqChosen && st.eq && st.eq.style && st.eq.style !== 'off');
 
     setProgress({ pct: 3, note: '음악을 담을 준비 중…' });
     await ensureTrackDurations();
@@ -4269,8 +4275,9 @@
       if (OC) decCtx = new OC(2, SR, SR);
     } catch (e) { decCtx = null; }
 
-    const codec = await pickVideoCodec(OW, OH, bitrate);
-    if (!codec) throw new Error('영상 인코더를 쓸 수 없어요');
+    const vpick = await pickVideoCodec(OW, OH, bitrate);
+    if (!vpick) throw new Error('영상 인코더를 쓸 수 없어요');
+    const codec = vpick.codec, hardwareAcceleration = vpick.hardwareAcceleration;
     if (!exporting || exporting.cancelled) return null;
 
     let acodec = null;
@@ -4291,7 +4298,7 @@
       output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { encErr = encErr || e; } },
       error: (e) => { encErr = e; }
     });
-    videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' } });
+    videoEncoder.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
 
     let aErr = null;
     let audioEncoder = null;
@@ -4303,17 +4310,20 @@
       audioEncoder.configure({ codec: acodec.enc, sampleRate: SR, numberOfChannels: 2, bitrate: acodec.bitrate });
     }
 
+    R().showSel = false;
+    R().setFullRes(true);
+    /* 저장용 캔버스를 처음부터 OW×OH로 그린다 — 큰 캔버스를 줄여 복사하던 단계가 없어진다 */
+    if (R().setExportSize) R().setExportSize(OW, OH);
+    resetCenterSmooth();
+    const cv = R().getCanvas();
+
+    /* 혹시 캔버스가 아직 목표 크기가 아니면(예전 파일과 섞였을 때) 그때만 줄여 복사한다 */
     let fit = null;
-    if (OW !== W || OH !== H) {
+    if (!(cv.width === OW && cv.height === OH)) {
       fit = document.createElement('canvas');
       fit.width = OW; fit.height = OH;
     }
     const fitCtx = fit ? fit.getContext('2d', { alpha: false }) : null;
-
-    R().showSel = false;
-    R().setFullRes(true);
-    resetCenterSmooth();
-    const cv = R().getCanvas();
     const totalFrames = Math.max(1, Math.round(duration * FPS));
     let doneFrames = 0;
     const CH = 4096;
@@ -4351,10 +4361,10 @@
         }
         if (!exporting || exporting.cancelled) { buf = null; break; }
 
-        /* 이 곡의 소리로 이퀄라이저를 움직인다 */
-        const spec = buf ? buildSpectrum(buf, buf.sampleRate) : null;
+        /* 이 곡의 소리로 이퀄라이저를 움직인다 — 이퀄라이저를 꺼 두었으면 분석(FFT)은 건너뛴다 */
+        const spec = (buf && eqOn) ? buildSpectrum(buf, buf.sampleRate) : null;
         let localT = 0;
-        S.engine.levelOverride = () => (spec ? spec.at(localT) : null);
+        S.engine.levelOverride = spec ? (() => spec.at(localT)) : null;
 
         const firstFrame = Math.round(segStart * FPS);
         const lastFrame = ti + 1 < st.tracks.length ? Math.min(totalFrames, Math.round(segEnd * FPS)) : totalFrames;
@@ -4376,7 +4386,7 @@
           finally { frame.close(); }
 
           doneFrames++;
-          if (i % 4 === 0 || i === totalFrames - 1) {
+          if (i % 15 === 0 || i === totalFrames - 1) {
             setProgress({ pct: 6 + (doneFrames / totalFrames) * 76, note: `영상 만드는 중 ${doneFrames}/${totalFrames}` });
             await nextTask();
           }
@@ -4418,6 +4428,7 @@
       try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
       S.engine.levelOverride = null;
       R().setFullRes(false);
+      if (R().setExportSize) R().setExportSize(null, null);
       R().showSel = !panZoom;
     }
 
