@@ -2125,3 +2125,9 @@ body.sheet-open .reels-sheet, .reels-sheet {
   border-color: rgba(253, 224, 71, .55);
 }
 .reels-sheet .big-btn.write .bb-title { color: #2A1B02; }
+/* 가운데 팝업 — 흰 바탕 위에서 읽히게 (프롬프트 이름·닫기 단추) */
+.modal-card .apc-name, .modal-card .apc-head .apc-name { color: #111827; }
+.modal-card .apc-no { background: var(--vb); color: #FFFFFF; }
+.modal-card .apc-copy { background: var(--vb); border-color: var(--vb-lt); color: #FFFFFF; }
+.modal-card .btn-back { background: #F3F4F6; border: 1px solid #E5E7EB; color: #111827; }
+.modal-card .modal-head h3 { color: #111827; }
