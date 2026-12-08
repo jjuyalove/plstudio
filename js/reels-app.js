@@ -4398,10 +4398,11 @@
         잡히는 일이 있었다. 여기서 옮겨 그린 그림은 언제나 방금 그린 그대로다) */
     const outCv = document.createElement('canvas');
     outCv.width = OW; outCv.height = OH;
-    /* 소프트웨어로 그리는 캔버스 — GPU 에 맡기면 인코더가 그림을 집어 갈 때
-       아직 화면에 올라오지 않은(빈) 상태를 집는 일이 있다 */
-    const outCtx = outCv.getContext('2d', { alpha: false, willReadFrequently: true });
-    const appCtx = cv.getContext('2d');
+    /* 그리는 대상을 저장 전용 캔버스로 바꿔 끼운다 —
+       화면 캔버스를 거치지 않고 바로 여기에 그려서 인코더에 넘긴다
+       (화면 캔버스를 거칠 때 기기에 따라 앞부분이 빈 그림으로 잡히는 일이 있었다) */
+    try { R().init(outCv); } catch (e) { /* init 이 없으면 화면 캔버스에 그대로 그린다 */ }
+    const outCtx = outCv.getContext('2d');
     /* 방금 그린 그림이 비어 있지 않은지 가볍게 확인한다 (첫 프레임이 검게 새는 것 방지) */
     const outLooksBlank = () => {
       try {
@@ -4414,13 +4415,8 @@
         return best <= 12;
       } catch (e) { return false; }
     };
-    /* 화면 캔버스에 그린 그림이 실제로 올라왔는지 한 점을 읽어 확인(강제 반영)한 뒤 저장 캔버스로 옮긴다.
-       이렇게 하지 않으면 기기에 따라 인코더가 '아직 비어 있는' 캔버스를 집어 가 앞부분이 검게 나왔다 */
-    const paintOut = (t) => {
-      R().draw(t);
-      try { appCtx.getImageData(0, 0, 1, 1); } catch (e) { /* ignore */ }
-      outCtx.drawImage(cv, 0, 0, OW, OH);
-    };
+    /* 저장 캔버스에 한 프레임 그린다 (이 캔버스가 곧 인코더에 들어간다) */
+    const paintOut = (t) => { R().draw(t); };
 
     /* 첫 그림을 먼저 그려 두고, 비어 있으면 한 박자 기다렸다 다시 그린다
        (사진·글꼴이 화면에 올라오기 전에 그려지는 경우) */
@@ -4549,6 +4545,8 @@
       S.engine.levelOverride = null;
       R().setFullRes(false);
       if (R().setExportSize) R().setExportSize(null, null);
+      /* 그리는 대상을 화면 캔버스로 되돌린다 */
+      try { R().init(cv); } catch (e) { /* ignore */ }
       R().showSel = !!selId && isStageView(current);
     }
 
