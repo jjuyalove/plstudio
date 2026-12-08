@@ -184,20 +184,48 @@
 
   /* 블러 바탕은 사진 한 장마다 한 번만 만들어 두고, 매 프레임은 그대로 붙이기만 한다.
      캐시는 화면 좌표(W×H) 크기로 만든다 — 예전에 매 프레임 만들던 그림과 같은 결과가 나오고,
-     저장용 720×1280 으로 그릴 때는 그 한 장을 줄여 붙이기만 하면 된다. */
-  const blurCache = { map: new Map(), max: 2 };
-  function clearBlurCache() { blurCache.map.clear(); }
+     저장용 720×1280 으로 그릴 때는 그 한 장을 줄여 붙이기만 하면 된다.
+     만든 그림은 고정 이미지(ImageBitmap)로 구워 둔다 — 저장 중에 캔버스가 비어 버려도 그림이 남는다. */
+  const blurCache = { map: new Map(), max: 2, retryAt: 0 };
+  function clearBlurCache() { blurCache.map.clear(); blurCache.retryAt = 0; }
 
-  function blurBackdropCanvas(rec) {
+  function blurKey(rec) {
     const img = rec.img;
-    const key = `${rec.id || img.src || 'img'}|${img.naturalWidth}x${img.naturalHeight}|${W}x${H}`;
-    const hit = blurCache.map.get(key);
-    if (hit) {
-      /* 최근에 쓴 것을 뒤로 — 두 장이 바뀌는 구간에도 다시 만들지 않는다 */
-      blurCache.map.delete(key);
-      blurCache.map.set(key, hit);
-      return hit;
-    }
+    return `${rec.id || img.src || 'img'}|${img.naturalWidth}x${img.naturalHeight}|${W}x${H}`;
+  }
+
+  /* 만든 그림이 비어 있지 않은지 가볍게 확인한다 — 비어 있으면 캐시하지 않고 그 자리에서 그린다 */
+  function blurLooksBlank(c) {
+    try {
+      const g = c.getContext('2d');
+      if (!g) return false;
+      const pts = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.35], [0.5, 0.75]];
+      let best = 0;
+      for (const [fx, fy] of pts) {
+        const d = g.getImageData(Math.round(c.width * fx), Math.round(c.height * fy), 1, 1).data;
+        best = Math.max(best, d[0] + d[1] + d[2]);
+      }
+      return best <= 12;      /* 네 곳 모두 거의 검정이면 빈 그림 */
+    } catch (e) { return false; }
+  }
+
+  /* 예전 방식 — 그 자리에서 블러를 먹인다 (캐시를 못 믿을 때만) */
+  function drawBlurInline(img) {
+    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+    const pad = Math.min(W, H) * 0.08;
+    ctx.save();
+    try {
+      if ('filter' in ctx) ctx.filter = `blur(${Math.max(10, Math.min(W, H) * 0.035)}px)`;
+      ctx.drawImage(img, (W - iw) / 2 - pad, (H - ih) / 2 - pad, iw + pad * 2, ih + pad * 2);
+      ctx.filter = 'none';
+    } catch (e) { /* ignore */ }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(8,12,20,0.35)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function buildBlurCanvas(img) {
     const c = document.createElement('canvas');
     c.width = Math.max(2, Math.round(W));
     c.height = Math.max(2, Math.round(H));
@@ -213,12 +241,38 @@
     } catch (e) { /* ignore */ }
     g.fillStyle = 'rgba(8,12,20,0.35)';
     g.fillRect(0, 0, W, H);
-    blurCache.map.set(key, c);
+    return c;
+  }
+
+  function blurBackdrop(rec) {
+    const key = blurKey(rec);
+    const hit = blurCache.map.get(key);
+    if (hit && (hit.bmp || hit.cv)) {
+      /* 최근에 쓴 것을 뒤로 — 두 장이 바뀌는 구간에도 다시 만들지 않는다 */
+      blurCache.map.delete(key);
+      blurCache.map.set(key, hit);
+      return hit;
+    }
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+    if (now && now < blurCache.retryAt) return null;   /* 방금 비었으면 잠깐 쉰다 */
+    const c = buildBlurCanvas(rec.img);
+    if (!c) return null;
+    if (blurLooksBlank(c)) {
+      blurCache.retryAt = now + 500;
+      return null;
+    }
+    const e = { cv: c, bmp: null };
+    blurCache.map.set(key, e);
     while (blurCache.map.size > blurCache.max) {
       const oldest = blurCache.map.keys().next().value;
       blurCache.map.delete(oldest);
     }
-    return c;
+    if (typeof createImageBitmap === 'function') {
+      try {
+        createImageBitmap(c).then((b) => { e.bmp = b; e.cv = null; }).catch(() => { /* 캔버스 그대로 쓴다 */ });
+      } catch (err) { /* ignore */ }
+    }
+    return e;
   }
 
   /* 끼우기·가운데일 때 사진 뒤를 채우는 바탕 (흰색 · 검정 · 블러) */
@@ -230,8 +284,12 @@
       return;
     }
     if (kind === 'blur' && rec && rec.img && rec.img.naturalWidth) {
-      const c = blurBackdropCanvas(rec);
-      if (c) { try { ctx.drawImage(c, 0, 0, W, H); } catch (e) { /* ignore */ } }
+      const e = blurBackdrop(rec);
+      const src = e ? (e.bmp || e.cv) : null;
+      if (src) {
+        try { ctx.drawImage(src, 0, 0, W, H); return; } catch (err) { /* 직접 그리기로 */ }
+      }
+      drawBlurInline(rec.img);
       return;
     }
     ctx.fillStyle = '#111418';
