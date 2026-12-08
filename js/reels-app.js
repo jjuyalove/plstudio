@@ -2567,7 +2567,7 @@
     return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - Math.max(maxH, 2) - q.h * 0.03, y1: cy + Math.max(maxH, 2) + q.h * 0.03 };
   }
 
-  /* ② 플레이어 — 곡제목·가수·하트·진행바·아이콘·캡슐 파형 (첨부 1번 전체) */
+  /* ② 플레이어 — 하트·진행바·아이콘·캡슐 파형 (첨부 1번 전체에서 곡제목·가수 글자만 벤 것) */
   function paintPlayer(g, t) {
     const q = R().eqRect();
     const b = eqBands(t);
@@ -2577,26 +2577,9 @@
     const top = q.cy - u * 1.14;
     const total = S.tl.total || 0;
     const prog = total > 0 ? S.clamp(t / total, 0, 1) : 0;
-    const tr = activeTrack();
-    const firstLine = (s) => String(s == null ? '' : s).split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
-    const titleTxt = firstLine(st.els.title.text) || (tr ? tr.name : '') || 'Song title';
-    const subTxt = firstLine(st.els.sub.text);
-    const ts = Math.max(14, u * 0.28);
-    const font = (w, px) => `${w} ${Math.max(9, px)}px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', sans-serif`;
 
     g.save();
     g.shadowColor = 'rgba(0,0,0,.55)';
-    g.shadowBlur = Math.max(3, ts * 0.30);
-    g.textBaseline = 'top';
-    g.textAlign = 'left';
-    g.fillStyle = eqSolid();
-    g.font = font(900, ts);
-    g.fillText(titleTxt, x0, top);
-    if (subTxt) {
-      g.font = font(700, u * 0.16);
-      g.fillStyle = eqA(.86);
-      g.fillText(subTxt, x0, top + ts * 1.12);
-    }
     g.shadowBlur = Math.max(2, u * 0.035);
     /* 하트 */
     g.fillStyle = eqSolid();
