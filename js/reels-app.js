@@ -21,7 +21,7 @@
   const DEFAULT_TRACKS = [
     { key: 'star', name: '별 헤는 밤', src: 'music/1star_plimaker.mp3', alts: ['1star_plimaker.mp3'], emoji: '🌙' },
     { key: 'story', name: '오래된 별 이야기', src: 'music/2story_plimaker.mp3', alts: ['music/2stroy_plimaker.mp3', '2story_plimaker.mp3'], emoji: '✨' },
-    { key: 'flower', name: '은행잎이 내리던 날', src: 'music/3flower_plimaker.mp3', alts: ['3flower_plimaker.mp3'], emoji: '🍂',
+    { key: 'flower', name: '은행잎이 내리던 날', src: 'music/3flower_plimaker.mp3?v=20261208h', alts: ['music/3flower_plimaker.mp3', '3flower_plimaker.mp3'], emoji: '🍂',
       icon: '<svg class="ginkgo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.8 C9.2 16.2 4.6 14.4 1.7 12.6 C5.2 8.4 8.2 6.6 10.6 6.6 C11.2 7.0 11.7 7.5 12 7.9 C12.3 7.5 12.8 7.0 13.4 6.6 C15.8 6.6 18.8 8.4 22.3 12.6 C19.4 14.4 14.8 16.2 12 17.8 Z" fill="url(#ginkgo-grad)"/><path d="M12 17.8V21.6" stroke="#CA8A04" stroke-width="1.7" stroke-linecap="round"/></svg>' }
   ];
 
