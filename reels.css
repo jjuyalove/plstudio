@@ -184,14 +184,16 @@ body.sheet-open .reels-stage { padding: var(--stage-top) 8px var(--sheet-vis); }
 }
 /* 9:16 은 릴스처럼 위에서부터 채운다 */
 .reels-stage[data-aspect="9:16"] .stage-host { align-items: flex-start; }
-/* 16:9·1:1 은 남은 자리 가운데에 앉는다 */
+/* 16:9·4:5·1:1 은 남은 자리 가운데에 앉는다 */
 .reels-stage[data-aspect="16:9"] .stage-host,
+.reels-stage[data-aspect="4:5"] .stage-host,
 .reels-stage[data-aspect="1:1"] .stage-host { align-items: center; }
 /* 메뉴·재생 단추가 없는 자리(위 막대 아래 ~ 아래 조작 위)를 미리보기 자리로 쓴다.
    그래야 위아래 빈 곳이 같아져 화면 한가운데에 앉는다. (9:16·시트 열림은 그대로)
    가로로 눕히면 그 자리가 너무 좁아 미리보기가 오히려 작아지므로 세로 화면에서만 쓴다. */
 @media (orientation: portrait) {
   body:not(.sheet-open) .reels-stage[data-aspect="16:9"],
+  body:not(.sheet-open) .reels-stage[data-aspect="4:5"],
   body:not(.sheet-open) .reels-stage[data-aspect="1:1"] {
     padding-top: var(--stage-top);
     padding-bottom: var(--stage-bot);

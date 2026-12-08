@@ -14,7 +14,7 @@
   let exportSize = null;   // 저장용 — 720×1280 같은 목표 크기로 처음부터 바로 그린다 (미리보기는 그대로)
   let lastT = 0;   // 마지막으로 그린 시간 — 캔버스 크기가 바뀌어 다시 그릴 때 같은 순간을 그린다
 
-  const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
+  const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080] };
 
   /* 글꼴 — 프레임공방과 같은 4종. 동글동글은 기본 글자가 작아 조금 크게 보정한다. */
   const FONT = {
@@ -708,7 +708,7 @@
   function eqRect() {
     const st = S.state;
     const el = st.els && st.els.eq ? st.els.eq : { x: 0.5, y: 0.62, scale: 1 };
-    const wide = st.aspect === '9:16' ? 0.80 : st.aspect === '1:1' ? 0.66 : 0.50;
+    const wide = st.aspect === '9:16' ? 0.80 : st.aspect === '4:5' ? 0.74 : st.aspect === '1:1' ? 0.66 : 0.50;
     const w = W * wide * (el.scale || 1);
     const h = w * (st.aspect === '16:9' ? 0.15 : 0.14);
     return { cx: el.x * W, cy: el.y * H, w, h };

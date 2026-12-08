@@ -16,7 +16,8 @@
 
   const FPS = 30;
   const PHOTO_MAX = 24;
-  const ASPECTS = { '16:9': { w: 1920, h: 1080 }, '9:16': { w: 1080, h: 1920 }, '1:1': { w: 1080, h: 1080 } };
+  /* 4:5 — 인스타그램 세로 급 피드 비율. 그리는 판은 1080×1350, 저장(MP4)은 9:16과 같은 짧은 변 720 → 720×900 */
+  const ASPECTS = { '16:9': { w: 1920, h: 1080 }, '9:16': { w: 1080, h: 1920 }, '4:5': { w: 1080, h: 1350, outW: 720 }, '1:1': { w: 1080, h: 1080 } };
 
   const DEFAULT_TRACKS = [
     { key: 'star', name: '별 헤는 밤', src: 'music/1star_plimaker.mp3', alts: ['1star_plimaker.mp3'], emoji: '🌙' },
@@ -47,10 +48,10 @@
   /* 설정도 임시 저장과 같은 10분만 산다 — 그 뒤에 열면 언제나 처음 화면에서 시작한다 */
   const PREFS_TTL_MS = 10 * 60 * 1000;
 
-  /* 화면 배치 — 미리보기 플레이 단추 위 단추를 누를 때마다 이 순서로 돈다 */
-  const FITS = ['cover', 'contain', 'center'];
-  const FIT_LABEL = { cover: '채우기', contain: '끼우기', center: '가운데' };
-  /* 뒷 배경 — 끼우기·가운데에서 미리보기를 왼쪽으로 밀면 이 순서로 바뀐다 */
+  /* 화면 배치 — 미리보기 플레이 단추 위 단추를 누를 때마다 이 순서로 돈다 (채우기 ↔ 끼우기) */
+  const FITS = ['cover', 'contain'];
+  const FIT_LABEL = { cover: '채우기', contain: '끼우기' };
+  /* 뒷 배경 — 끼우기에서 미리보기를 왼쪽으로 밀면 이 순서로 바뀐다 */
   const BGS = ['white', 'black', 'blur'];
   const BG_LABEL = { white: '흰색', black: '검정', blur: '블러' };
 
@@ -684,7 +685,7 @@
     /* 편집화면 위의 버튼 */
     $('#btnPlay').addEventListener('click', togglePlay);
     $('#btnSound').addEventListener('click', toggleSound);
-    /* 플레이 단추 위 — 누를 때마다 채우기 → 끼우기 → 가운데 */
+    /* 플레이 단추 위 — 누를 때마다 채우기 → 끼우기 */
     $('#btnFit').addEventListener('click', cycleFit);
   }
 
@@ -715,7 +716,7 @@
     else toast(`${FIT_LABEL[next]} · 왼쪽으로 밀면 뒷 배경`);
   }
 
-  /* 끼우기·가운데에서만 — 미리보기를 왼쪽으로 밀면 뒷 배경이 흰색 → 검정 → 블러 순서로 */
+  /* 끼우기에서만 — 미리보기를 왼쪽으로 밀면 뒷 배경이 흰색 → 검정 → 블러 순서로 */
   function cycleBg() {
     const cur = BGS.indexOf(st.bg.bgKind) >= 0 ? st.bg.bgKind : 'black';
     const next = BGS[(BGS.indexOf(cur) + 1) % BGS.length];
@@ -2355,7 +2356,7 @@
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
   }
 
-  /** 16:9 · 1:1 미리보기가 **위 막대와 아래 조작(가운데 단추·재생 줄·크레딧) 사이**의
+  /** 16:9 · 4:5 · 1:1 미리보기가 **위 막대와 아래 조작(가운데 단추·재생 줄·크레딧) 사이**의
       빈 자리 한가운데에 오도록 그 자리 높이를 재서 CSS 에 넘긴다.
       (기기마다 글꼴 크기·안전 영역이 달라도 실제 높이로 맞춘다)
       시트를 닫는 중에는 재생 줄이 아직 내려오는 중이라, 지금 위치 대신
@@ -2392,7 +2393,7 @@
   }
 
   /* 편집화면 크기 — 릴스 무대 자리 안에서 비율 그대로 최대한 크게 앉는다.
-     9:16은 위에서부터 채우고, 16:9·1:1은 가운데에 앉는다 (인스타 릴스와 같은 느낌). */
+     9:16은 위에서부터 채우고, 16:9·4:5·1:1은 가운데에 앉는다 (인스타 릴스와 같은 느낌). */
   function fitStage() {
     const wrap = $('#stageWrap');
     const box = $('#frameBox');
@@ -2860,8 +2861,10 @@
     const N = 48;
     const bars = pcGetBars(N, t);
     const square = st.aspect === '1:1';
-    const areaW = W * (st.aspect === '9:16' ? 0.74 : square ? 0.52 : 0.42);
-    const maxH = (st.aspect === '9:16' ? H * 0.085 : square ? H * 0.1 : H * 0.135);
+    /* 세로로 긴 화면(9:16·4:5)은 가로를 넓게 쓴다 */
+    const portrait = st.aspect === '9:16' || st.aspect === '4:5';
+    const areaW = W * (portrait ? 0.74 : square ? 0.52 : 0.42);
+    const maxH = (portrait ? H * 0.085 : square ? H * 0.1 : H * 0.135);
     const slot = areaW / N;
     const bw = Math.max(2, slot * 0.52);
     const color = eqSolid();
@@ -4015,7 +4018,6 @@
     const { W, H } = R().size();
     const fit = st.bg.fit || 'cover';
     const base = fit === 'contain' ? Math.min(W / rec.w, H / rec.h)
-      : fit === 'center' ? Math.min(1, Math.min(W / rec.w, H / rec.h))
       : Math.max(W / rec.w, H / rec.h);
     const sc = base * Math.max(0.4, s || 1);
     const iw = rec.w * sc, ih = rec.h * sc;
@@ -4318,7 +4320,7 @@
   async function runFastExport() {
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
     const W = A.w, H = A.h;
-    const outScale = Math.min(1, 1280 / Math.max(W, H));
+    const outScale = A.outW ? A.outW / W : Math.min(1, 1280 / Math.max(W, H));
     const OW = Math.max(2, Math.round((W * outScale) / 2) * 2);
     const OH = Math.max(2, Math.round((H * outScale) / 2) * 2);
     const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
@@ -4801,7 +4803,7 @@
     }
     /* 3) 배경 설정 */
     if (d.bg) {
-      if (d.bg.fit) st.bg.fit = d.bg.fit;
+      if (d.bg.fit && FITS.indexOf(d.bg.fit) >= 0) st.bg.fit = d.bg.fit;
       if (d.bg.bgKind) st.bg.bgKind = d.bg.bgKind;
       if (typeof d.bg.opacity === 'number') st.bg.opacity = S.clamp(d.bg.opacity, 0.2, 1);
       if (d.bg.view && typeof d.bg.view === 'object') st.bg.view = d.bg.view;
@@ -4934,7 +4936,7 @@
       if (typeof d.fxSpeed === 'number') st.fx.speed = S.clamp(d.fxSpeed, 0.3, 2.5);
       if (typeof d.fxSize === 'number') st.fx.size = S.clamp(d.fxSize, 0.4, 2.2);
       if (d.anim) st.anim = d.anim === 'updown' ? 'roll' : d.anim;
-      if (d.fit) st.bg.fit = d.fit;
+      if (d.fit && FITS.indexOf(d.fit) >= 0) st.bg.fit = d.fit;
       if (d.bgKind) st.bg.bgKind = d.bgKind;
       if (typeof d.opacity === 'number') st.bg.opacity = S.clamp(d.opacity, 0.2, 1);
       if (d.muted) {
