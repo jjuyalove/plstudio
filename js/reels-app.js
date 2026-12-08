@@ -40,7 +40,11 @@
   ];
   const PROMPT_KEY = 'plshop.prompt.v2';
   /* 릴스 화면은 자기 설정을 따로 기억한다 (뮤직공방 설정을 덮어쓰지 않게) */
-  const PREFS_KEY = 'plreels.prefs.v1';
+  /* v2 — 예전에 폰에 남아 있던 v1 설정(지난번 곡 제목·16:9·이퀄 등)은 읽지도 쓰지도 않고 지운다 */
+  const PREFS_KEY = 'plreels.prefs.v2';
+  const PREFS_KEY_OLD = 'plreels.prefs.v1';
+  /* 설정도 임시 저장과 같은 10분만 산다 — 그 뒤에 열면 언제나 처음 화면에서 시작한다 */
+  const PREFS_TTL_MS = 10 * 60 * 1000;
 
   /* 화면 배치 — 미리보기 플레이 단추 위 단추를 누를 때마다 이 순서로 돈다 */
   const FITS = ['cover', 'contain', 'center'];
@@ -4834,6 +4838,7 @@
   function savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({
+        savedAt: Date.now(),
         aspect: st.aspect, font: st.font, eq: st.eq.style, eqChosen: !!eqChosen,
         eqAmp: st.eq.amp, eqColor: st.eq.color, panMode: st.bg.panMode,
         fx: st.fx.kind, fxAmount: st.fx.amount, fxKinds: fxKindsNow(), fxSpeed: st.fx.speed, fxSize: st.fx.size,
@@ -4845,9 +4850,18 @@
   }
   function restorePrefs() {
     try {
+      /* 지난 버전(v1)이 남아 있으면 지운다 — 10분이 지난 옛 설정이 되살아나지 않게 */
+      try { localStorage.removeItem(PREFS_KEY_OLD); } catch (e) { /* ignore */ }
       const raw = localStorage.getItem(PREFS_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
+      /* 남긴 때가 없거나 10분이 지났으면 되살리지 않고 처음 화면에서 시작한다
+         (임시 저장도 10분이므로 둘이 같은 시계를 쓴다) */
+      const savedAt = Number(d && d.savedAt);
+      if (!savedAt || !isFinite(savedAt) || Date.now() - savedAt > PREFS_TTL_MS || Date.now() < savedAt - 60000) {
+        try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* ignore */ }
+        return;
+      }
       if (ASPECTS[d.aspect]) st.aspect = d.aspect;
       if (d.font && R().FONT[d.font]) st.font = d.font;
       if (d.eqChosen && d.eq) { st.eq.style = normEq(d.eq); eqChosen = true; }

@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261207e';
+  window.PLREELS_BUILD = '20261208c';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261208b" />
+<link rel="stylesheet" href="reels.css?v=20261208c" />
 </head>
 <body>
 
@@ -54,6 +54,13 @@
     </radialGradient>
     <radialGradient id="grad-pom-green" cx="42%" cy="38%" r="62%">
       <stop offset="0%" stop-color="#BEF264"/><stop offset="72%" stop-color="#84CC16"/><stop offset="100%" stop-color="#65A30D"/>
+    </radialGradient>
+    <!-- 플리 공방 브랜드 캐릭터 전용 그라디언트 (노란 먼지 몸통 · 헤드폰 패드) -->
+    <radialGradient id="grad-char-yellow" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FEF3A2"/><stop offset="38%" stop-color="#FDE047"/><stop offset="76%" stop-color="#FACD15"/><stop offset="100%" stop-color="#F0A117"/>
+    </radialGradient>
+    <radialGradient id="grad-char-pad" cx="40%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#9CC0E6"/><stop offset="100%" stop-color="#6C93BE"/>
     </radialGradient>
 
     <symbol id="char-clapper" viewBox="0 0 120 120">
@@ -161,38 +168,46 @@
       <path d="M52.5 67 Q56 64.5 59.5 67 Q56 70 52.5 67 Z" fill="#EF6C66"/>
     </symbol>
 
-    <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지 캐릭터가 동그란 몸으로 헤드폰을 쓰고 음악을 듣는 모습
-         (동그라미 몸통 + 두 눈 + 미소 + 음표) 검정 배경에서도 또렷하게 -->
+    <!-- 플리 공방 브랜드 — 복슬복슬한 노란 먼지가 헤드폰을 쓰고 음악을 듣는 캐릭터
+         · 몸통은 물결(스캘럽) 실루엣으로 복슬복슬하게, 눈은 크고 반짝이게, 볼은 발그레하게 -->
     <symbol id="char-brand" viewBox="0 0 120 120">
-      <ellipse cx="60" cy="102" rx="27" ry="4.6" fill="#000000" opacity=".38"/>
-      <!-- 몸통: 동그란 먼지 (복실복실한 가장자리) -->
-      <circle cx="60" cy="63" r="33" fill="url(#grad-pom-yellow)" filter="url(#pom-fuzz)" opacity=".98"/>
-      <!-- 먼지 결 느낌 — 몸통 위에 옅은 반점 -->
-      <g fill="#FDE68A" opacity=".6">
-        <circle cx="38" cy="52" r="2.4"/><circle cx="43" cy="82" r="2.8"/><circle cx="60" cy="90" r="2.1"/>
-        <circle cx="80" cy="84" r="2.5"/><circle cx="76" cy="42" r="2.2"/><circle cx="66" cy="34" r="1.7"/>
+      <ellipse cx="60" cy="97" rx="20.5" ry="3.3" fill="#000000" opacity=".28"/>
+      <!-- 음표 — 오른쪽 위(두 음 이어서) · 왼쪽 위(한 음) -->
+      <g stroke="#93C5FD" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M95 31 V18 L108 14.6 V27.6" stroke-width="3"/>
+        <path d="M102 17.8 Q107 20 108 26.4" stroke-width="2.5"/>
+        <path d="M15 41 V31 L24 29 V39" stroke-width="2.3" opacity=".9"/>
+        <path d="M20.5 30.6 Q23.4 31.8 24 35" stroke-width="1.9" opacity=".9"/>
       </g>
-      <!-- 헤드폰 — 동그란 머리에 씌운 모양 -->
-      <path d="M27 60 C27 27 93 27 93 60" stroke="#2C3E55" stroke-width="5.6" stroke-linecap="round" fill="none"/>
-      <ellipse cx="26" cy="64" rx="8.4" ry="12.4" transform="rotate(-9 26 64)" fill="#2C3E55"/>
-      <ellipse cx="29" cy="64" rx="4" ry="8.4" transform="rotate(-9 29 64)" fill="#EAF2FF"/>
-      <ellipse cx="94" cy="64" rx="8.4" ry="12.4" transform="rotate(9 94 64)" fill="#2C3E55"/>
-      <ellipse cx="91" cy="64" rx="4" ry="8.4" transform="rotate(9 91 64)" fill="#EAF2FF"/>
-      <!-- 두 볼 · 두 눈 · 미소 -->
-      <ellipse cx="45" cy="72" rx="4.4" ry="2.6" fill="#FB7185" opacity=".5"/>
-      <ellipse cx="75" cy="72" rx="4.4" ry="2.6" fill="#FB7185" opacity=".5"/>
-      <circle cx="50" cy="63" r="4.2" fill="#3F342F"/>
-      <circle cx="70" cy="63" r="4.2" fill="#3F342F"/>
-      <circle cx="51.4" cy="61.6" r="1.3" fill="#FFFFFF" opacity=".9"/>
-      <circle cx="71.4" cy="61.6" r="1.3" fill="#FFFFFF" opacity=".9"/>
-      <path d="M53.4 73 Q60 80 66.6 73" stroke="#3F342F" stroke-width="3" stroke-linecap="round" fill="none"/>
-      <!-- 음표 — 콧노래 흘러나오는 느낌 -->
-      <path d="M99 25 V13 L111 10 V22" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <circle cx="96" cy="25" r="3.4" fill="#93C5FD"/>
-      <circle cx="108" cy="22" r="3.4" fill="#93C5FD"/>
-      <path d="M14 33 V25 L20 24 V32" stroke="#93C5FD" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".9"/>
-      <circle cx="12" cy="33" r="2.6" fill="#93C5FD" opacity=".9"/>
-      <circle cx="18" cy="32" r="2.6" fill="#93C5FD" opacity=".9"/>
+      <ellipse cx="91.8" cy="31" rx="3.4" ry="2.9" transform="rotate(-18 91.8 31)" fill="#93C5FD"/>
+      <ellipse cx="105" cy="27.7" rx="3.4" ry="2.9" transform="rotate(-18 105 27.7)" fill="#93C5FD"/>
+      <ellipse cx="11.6" cy="41" rx="2.6" ry="2.2" transform="rotate(-18 11.6 41)" fill="#93C5FD" opacity=".9"/>
+      <ellipse cx="20.6" cy="39.2" rx="2.6" ry="2.2" transform="rotate(-18 20.6 39.2)" fill="#93C5FD" opacity=".9"/>
+      <!-- 몸통 — 복슬복슬한 물결 실루엣 -->
+      <path d="M60.0 32.0 C65.0 28.2 68.7 28.9 71.9 34.4 C77.9 32.7 81.1 34.9 81.9 41.1 C88.1 41.9 90.3 45.1 88.6 51.1 C94.1 54.3 94.8 58.0 91.0 63.0 C94.8 68.0 94.1 71.7 88.6 74.9 C90.3 80.9 88.1 84.1 81.9 84.9 C81.1 91.1 77.9 93.3 71.9 91.6 C68.7 97.1 65.0 97.8 60.0 94.0 C55.0 97.8 51.3 97.1 48.1 91.6 C42.1 93.3 38.9 91.1 38.1 84.9 C31.9 84.1 29.7 80.9 31.4 74.9 C25.9 71.7 25.2 68.0 29.0 63.0 C25.2 58.0 25.9 54.3 31.4 51.1 C29.7 45.1 31.9 41.9 38.1 41.1 C38.9 34.9 42.1 32.7 48.1 34.4 C51.3 28.9 55.0 28.2 60.0 32.0 Z" fill="url(#grad-char-yellow)"/>
+      <!-- 이마의 은은한 광택 -->
+      <ellipse cx="45" cy="43" rx="14" ry="6.6" transform="rotate(-26 45 43)" fill="#FFFFFF" opacity=".22"/>
+      <!-- 헤드폰 — 머리 위로 넘어가는 밴드 -->
+      <path d="M29 62 C29 18 91 18 91 62" stroke="#2B3E58" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <!-- 폭신한 이어패드 -->
+      <rect x="20.6" y="55" width="15" height="24" rx="7.2" transform="rotate(-7 28.1 67)" fill="#2B3E58"/>
+      <rect x="23.6" y="58.8" width="9" height="16.4" rx="4.5" transform="rotate(-7 28.1 67)" fill="url(#grad-char-pad)"/>
+      <rect x="84.4" y="55" width="15" height="24" rx="7.2" transform="rotate(7 91.9 67)" fill="#2B3E58"/>
+      <rect x="87.4" y="58.8" width="9" height="16.4" rx="4.5" transform="rotate(7 91.9 67)" fill="url(#grad-char-pad)"/>
+      <ellipse cx="26" cy="61.6" rx="1.6" ry="3" transform="rotate(-7 26 61.6)" fill="#FFFFFF" opacity=".55"/>
+      <ellipse cx="89.8" cy="61.6" rx="1.6" ry="3" transform="rotate(7 89.8 61.6)" fill="#FFFFFF" opacity=".55"/>
+      <!-- 큰 반짝 눈 -->
+      <ellipse cx="49" cy="62" rx="6.3" ry="7.1" fill="#3A2E28"/>
+      <ellipse cx="71" cy="62" rx="6.3" ry="7.1" fill="#3A2E28"/>
+      <circle cx="51.2" cy="59.2" r="2.6" fill="#FFFFFF"/>
+      <circle cx="73.2" cy="59.2" r="2.6" fill="#FFFFFF"/>
+      <circle cx="47.2" cy="65.6" r="1.2" fill="#FFFFFF" opacity=".9"/>
+      <circle cx="69.2" cy="65.6" r="1.2" fill="#FFFFFF" opacity=".9"/>
+      <!-- 발그레 볼 -->
+      <ellipse cx="38.2" cy="72.2" rx="6" ry="3.9" fill="#FB7185" opacity=".45"/>
+      <ellipse cx="81.8" cy="72.2" rx="6" ry="3.9" fill="#FB7185" opacity=".45"/>
+      <!-- 앙증맞은 미소 -->
+      <path d="M54 73.4 Q60 79.8 66 73.4" stroke="#3A2E28" stroke-width="2.9" stroke-linecap="round" fill="none"/>
     </symbol>
 
     <!-- 오른쪽 메뉴용 깔끔한 픽토그램 (24칸, 같은 굵기 선) -->
@@ -799,10 +814,10 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261208b"></script>
-<script src="js/lyrics.js?v=20261208b"></script>
-<script src="js/audio.js?v=20261208b"></script>
-<script src="js/pl-render.js?v=20261208b"></script>
-<script src="js/reels-app.js?v=20261208b"></script>
+<script src="js/core.js?v=20261208c"></script>
+<script src="js/lyrics.js?v=20261208c"></script>
+<script src="js/audio.js?v=20261208c"></script>
+<script src="js/pl-render.js?v=20261208c"></script>
+<script src="js/reels-app.js?v=20261208c"></script>
 </body>
 </html>
