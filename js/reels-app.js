@@ -4429,6 +4429,21 @@
       await new Promise((r) => { try { requestAnimationFrame(() => r()); } catch (e) { setTimeout(r, 16); } });
       paintOut(0);
     }
+    /* 예열 — 페이지를 새로 연 뒤 **첫 저장에서만** 앞부분이 검게 나오는 기기가 있었다.
+       (같은 페이지에서 두 번째 저장부터는 정상) 그래서 같은 설정으로 몇 프레임 미리 돌려 보고 버린다. */
+    try {
+      const warm = new VideoEncoder({ output: () => {}, error: () => {} });
+      warm.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
+      for (let k = 0; k < 4; k++) {
+        if (!exporting || exporting.cancelled) break;
+        paintOut(k / FPS);
+        const wf = new VideoFrame(outCv, { timestamp: k * Math.round(1000000 / FPS), duration: Math.round(1000000 / FPS) });
+        try { warm.encode(wf, { keyFrame: k === 0 }); } finally { wf.close(); }
+      }
+      await warm.flush();
+      try { warm.close(); } catch (e) { /* ignore */ }
+    } catch (e) { /* 예열이 안 되면 그냥 진행한다 */ }
+    paintOut(0);
     const totalFrames = Math.max(1, Math.round(duration * FPS));
     let doneFrames = 0;
     const CH = 4096;
