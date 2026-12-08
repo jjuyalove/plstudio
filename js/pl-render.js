@@ -301,6 +301,23 @@
     const bg = st.bg || {};
     const list = photoList();
     if (!list) {
+      /* 사진을 아직 고르지 않았을 때 — 화면에서는 영상 칸(9:16·16:9·1:1)이 어두운 앱 바탕과
+         또렷이 갈리도록 회색으로 칠한다. 어두운 남색 바탕은 화면 배경과 거의 같은 색이라
+         칸의 경계가 보이지 않았다. 저장 영상은 예전 그대로 어두운 남색 바탕을 쓴다
+         (회색은 '여기 사진이 들어간다'를 보여 주는 화면용 표시이지 작품의 배경이 아니다). */
+      const gray = bg.emptyColor && !exportSize ? bg.emptyColor : null;
+      if (gray) {
+        if (typeof gray === 'string') {
+          ctx.fillStyle = gray;
+        } else {
+          const gg = ctx.createLinearGradient(0, 0, 0, H);
+          gg.addColorStop(0, gray.top || '#7C7C7C');
+          gg.addColorStop(1, gray.bottom || gray.top || '#7C7C7C');
+          ctx.fillStyle = gg;
+        }
+        ctx.fillRect(0, 0, W, H);
+        return;
+      }
       const g = ctx.createLinearGradient(0, 0, W, H);
       g.addColorStop(0, '#1B2440');
       g.addColorStop(0.55, '#2B2145');

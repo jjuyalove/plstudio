@@ -115,7 +115,9 @@
     st.activeId = null;
     st.crossfade = 0;
     st.imageFallback = null;
-    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false, panMode: 'off' };
+    /* emptyColor — 사진을 아직 고르지 않았을 때 캔버스를 채우는 회색 (영상 칸이 화면과 구분되게).
+       pl-render 는 이 값이 있을 때만 회색을 쓰므로 senior.html·index.html 은 그대로다. */
+    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false, panMode: 'off', emptyColor: { top: '#7C7C7C', bottom: '#6A6A6A' } };
     st.fx = { kinds: [], kind: 'none', amount: 0.6, speed: 1, size: 1 };
     st.eq = { style: null, amp: 1, color: 'white' };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
