@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261208n';
+  window.PLREELS_BUILD = '20261208p';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261208n" />
+<link rel="stylesheet" href="reels.css?v=20261208p" />
 </head>
 <body>
 
@@ -265,6 +265,18 @@
         <path d="M3.6 10.2v3.6M8.2 6.4v11.2M12.8 4.2v15.6M17.4 7.4v9.2M22 10.8v2.4"/>
       </g>
     </symbol>
+    <!-- 글꼴·색상 — T 와 색 동그라미 세 개(파레트) -->
+    <symbol id="ico-style" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.4 5.2h10.2"/>
+        <path d="M8.5 5.2v13.9"/>
+      </g>
+      <g fill="currentColor">
+        <circle cx="16.5" cy="12" r="1.45"/>
+        <circle cx="20.2" cy="13.9" r="1.45"/>
+        <circle cx="17" cy="16.2" r="1.45"/>
+      </g>
+    </symbol>
     <symbol id="ico-drop" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 3.2c3 3.3 5.4 6.2 5.4 9.4a5.4 5.4 0 0 1-10.8 0c0-3.2 2.4-6.1 5.4-9.4z"/>
@@ -331,7 +343,7 @@
     <!-- 위: 브랜드 · 비율 · 새로 시작 (브랜드는 오른쪽 비율 막대+투명도의 전체 높이에 맞춰 세로 가운데) -->
     <header class="reels-top">
       <div class="rt-brand">
-        <img class="charbrand" src="char-blue.png?v=20261208n" alt="" width="54" height="54" aria-hidden="true" decoding="async" />
+        <img class="charbrand" src="char-blue.png?v=20261208p" alt="" width="54" height="54" aria-hidden="true" decoding="async" />
         <span class="rtb-text">
           <span class="rtb-kicker">Playlist maker</span>
           <b class="rtb-title">플리 공방</b>
@@ -389,7 +401,7 @@
 
     <div class="reels-caption">
       <div class="rc-user">
-        <img class="charbrand" src="char-blue.png?v=20261208n" alt="" width="54" height="54" aria-hidden="true" decoding="async" />
+        <img class="charbrand" src="char-blue.png?v=20261208p" alt="" width="54" height="54" aria-hidden="true" decoding="async" />
         <b>playlist maker</b>
         <span>· 플리공방</span>
       </div>
@@ -417,6 +429,9 @@
       </button>
       <button type="button" class="rm-btn" id="btnAddText" aria-label="글자 추가">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-text"/></svg></span>
+      </button>
+      <button type="button" class="rm-btn" id="card-style" aria-label="글꼴·색상">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-style"/></svg></span>
       </button>
       <button type="button" class="rm-btn is-main" id="btnOpenPreview" aria-label="꾸미기·저장">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-make"/></svg></span>
@@ -555,33 +570,17 @@
 
           <!-- 올린 가사가 있으면 바로 알린다 (파일 이름 + 줄 수) -->
           <div class="lyric-status" id="lyricStatus" hidden></div>
-          <!-- 가사가 있을 때만 — 그 아래 가사 색 (기본 흰색과 노란주황) -->
-          <div class="ly-color-section" id="lyColorSection" hidden>
-            <div class="opt-label">가사 색상</div>
-            <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
-            <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
-              <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
-              <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
-            </div>
-            <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
-              <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
-              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
-            </div>
-            <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
-              <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
-              <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
-              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+          <!-- 가사가 있을 때만 — 가사 애니메이션 (꾸미기·저장에서 이리로 옴) -->
+          <div class="ly-anim-section" id="animSection" hidden>
+            <div class="opt-label">가사 애니메이션</div>
+            <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
+              <button type="button" class="eq-chip" data-anim="story" title="글자가 리듬감 있게 크게 작게">스토리</button>
+              <button type="button" class="eq-chip" data-anim="roll" title="윗줄·지금·아랫줄이 함께 돌아가요">롤</button>
+              <button type="button" class="eq-chip" data-anim="karaoke" title="부르는 대로 채워져요">노래방</button>
+              <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
+              <button type="button" class="eq-chip" data-anim="none">없음</button>
             </div>
           </div>
-
           <button type="button" class="big-btn edit" id="btnLyricEdit" hidden>
             <span class="bb-ico">✏️</span>
             <span class="bb-text"><span class="bb-title">가사 수정</span></span>
@@ -673,15 +672,41 @@
         </div>
       </div>
 
-      <!-- 6. 꾸미기 · 저장 -->
-      <div id="view-preview" class="panel panel-design">
+      <!-- 6. 글꼴 · 색상 (가사 색 · 글꼴) -->
+      <div id="view-style" class="panel panel-style">
         <div class="view-head">
-          <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
-          <h2>꾸미기 · 저장</h2>
-          <span class="head-slot" id="previewTitle"></span>
+          <button type="button" class="btn-back" id="btnStyleBack">◀ 뒤로</button>
+          <h2>글꼴 · 색상</h2>
+          <span class="head-slot" id="styleTitle"></span>
         </div>
         <div class="view-body">
-          <div class="opt-label first">글꼴</div>
+          <!-- 가사가 있을 때만 — 그 아래 가사 색 (기본 흰색과 노란주황) -->
+          <div class="ly-color-section" id="lyColorSection" hidden>
+            <div class="opt-label">가사 색상</div>
+            <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
+            <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
+              <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
+              <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
+            </div>
+            <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
+              <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
+              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+            </div>
+            <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
+              <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
+              <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
+              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+            </div>
+          </div>
+          <div class="opt-label">글꼴</div>
           <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
             <button type="button" class="font-chip" data-font="pretendard"><span class="fc-sample font-pretendard">가나다</span><span class="fc-name font-pretendard">프리텐다드</span></button>
             <button type="button" class="font-chip" data-font="paperlogy"><span class="fc-sample font-paperlogy">가나다</span><span class="fc-name font-paperlogy">페이퍼로지</span></button>
@@ -696,15 +721,20 @@
             <button type="button" class="font-chip" data-font="kyobohand"><span class="fc-sample font-kyobohand">가나다</span><span class="fc-name font-kyobohand">교보손글씨2019</span></button>
             <button type="button" class="font-chip" data-font="eulyoo"><span class="fc-sample font-eulyoo">가나다</span><span class="fc-name font-eulyoo">을유1945</span></button>
           </div>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnStyleOk">확인</button>
+        </div>
+      </div>
 
-          <div class="opt-label">가사 애니메이션</div>
-          <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
-            <button type="button" class="eq-chip" data-anim="story" title="글자가 리듬감 있게 크게 작게">스토리</button>
-            <button type="button" class="eq-chip" data-anim="roll" title="윗줄·지금·아랫줄이 함께 돌아가요">롤</button>
-            <button type="button" class="eq-chip" data-anim="karaoke" title="부르는 대로 채워져요">노래방</button>
-            <button type="button" class="eq-chip is-on" data-anim="fade">페이드</button>
-            <button type="button" class="eq-chip" data-anim="none">없음</button>
-          </div>
+      <!-- 7. 꾸미기 · 저장 -->
+      <div id="view-preview" class="panel panel-design">
+        <div class="view-head">
+          <button type="button" class="btn-back" id="btnPreviewBack">◀ 뒤로</button>
+          <h2>꾸미기 · 저장</h2>
+          <span class="head-slot" id="previewTitle"></span>
+        </div>
+        <div class="view-body">
         </div>
         <div class="view-foot">
           <button type="button" class="btn-save" id="btnSave">
@@ -846,11 +876,11 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261208n"></script>
-<script src="js/lyrics.js?v=20261208n"></script>
-<script src="js/audio.js?v=20261208n"></script>
-<script src="js/pl-render.js?v=20261208n"></script>
-<script src="js/reels-app.js?v=20261208n"></script>
+<script src="js/core.js?v=20261208p"></script>
+<script src="js/lyrics.js?v=20261208p"></script>
+<script src="js/audio.js?v=20261208p"></script>
+<script src="js/pl-render.js?v=20261208p"></script>
+<script src="js/reels-app.js?v=20261208p"></script>
 <script>
   /* 홈 화면 설치(PWA)용 서비스 워커 등록 — 실패해도 앱은 그대로 동작한다 */
   if ('serviceWorker' in navigator) {

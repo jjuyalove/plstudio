@@ -264,9 +264,9 @@
   /* ============================================================
      화면 전환
      ============================================================ */
-  const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', preview: '꾸미기 · 저장' };
+  const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
   /* 오른쪽 메뉴 단추 — 열린 화면의 단추에만 굵은 테두리를 두른다 */
-  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', eq: 'card-eq', preview: 'btnOpenPreview' };
+  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', eq: 'card-eq', style: 'card-style', preview: 'btnOpenPreview' };
   function markOpenMenu(name) {
     Object.keys(MENU_BTN).forEach((k) => {
       const b = $('#' + MENU_BTN[k]);
@@ -278,7 +278,7 @@
   /* 메뉴(시트)에 들어가면 재생 중이던 음악을 바로 멈춘다 —
      어떤 메뉴든 음악·사진·이퀄·자막·효과가 **함께** 정지 상태가 되고,
      다시 보려면 사용자가 ▶ 를 누른다. (음악만 멈추고 화면이 계속 흐르던 불일치를 없앤다) */
-  const MENU_VIEWS = { gallery: 1, music: 1, lyrics: 1, effect: 1, eq: 1, preview: 1 };
+  const MENU_VIEWS = { gallery: 1, music: 1, lyrics: 1, effect: 1, eq: 1, style: 1, preview: 1 };
 
   /** 편집화면은 늘 같은 자리에 있다 (옮겨 담지 않는다) */
   function placeStage(name) {
@@ -298,7 +298,7 @@
   let sheetExpanded = 0;    // 손잡이를 당겨 올려 더 키운 높이(px) — 0이면 CSS 기본 높이
   const SHEET_CLOSE_RATIO = 0.45; // 시트 높이의 이만큼 넘게 내리면 손을 뗄 때 닫힌다
   const SHEET_FLING = 0.55;       // 이보다 빠르게(px/ms) 아래로 튕기면 조금만 내려도 닫힌다
-  const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', preview: '꾸미기 · 저장' };
+  const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
 
   function sheetH() {
     const sheet = $('#reelsSheet');
@@ -542,6 +542,7 @@
     document.body.classList.toggle('lyrics-sheet', name === 'lyrics');
     document.body.classList.toggle('effect-sheet', name === 'effect');
     document.body.classList.toggle('music-sheet', name === 'music');
+    document.body.classList.toggle('style-sheet', name === 'style');
 
     if (name === 'home' || name === 'saving' || name === 'complete') closeSheet();
     else openSheet(name);
@@ -553,6 +554,14 @@
     if (name === 'gallery') beginGalleryEdit();
     else endGalleryEdit();
 
+    if (name === 'style') {
+      /* 글꼴·색상 머리말에도 지금 곡 이름을 (다른 시트와 같게) */
+      const tr = activeTrack();
+      const stl = $('#styleTitle');
+      if (stl) stl.textContent = tr ? tr.name : '';
+      syncLyrics();
+      syncFonts();
+    }
     if (name === 'preview') {
       const tr = activeTrack();
       const pt = $('#previewTitle');
@@ -623,6 +632,8 @@
     $('#card-effect').addEventListener('click', () => { syncEffect(); showView('effect'); });
     /* 이퀄라이저는 따로 뺀 메뉴 — 누르면 자기 시트가 올라온다 */
     $('#card-eq').addEventListener('click', () => { syncEq(); showView('eq'); });
+    /* 글꼴·색상 — 가사 색과 글꼴을 한 시트에서 */
+    $('#card-style').addEventListener('click', () => { syncLyrics(); syncFonts(); showView('style'); });
     $('#btnOpenPreview').addEventListener('click', openPreview);
     $('#btnReset').addEventListener('click', () => openModal('resetModal'));
     $('#btnResetCancel').addEventListener('click', () => closeModal('resetModal'));
@@ -824,6 +835,14 @@
 
     const ex = (st.extras || []).length;
     setMenu('btnAddText', ex > 0, ex ? `글자 — ${ex}개` : '글자 추가');
+
+    /* 글꼴·색상 — 기본(단디체·흰색)에서 바꿔 두었으면 테두리로 알린다 */
+    const FONT_NAME = { pretendard: '프리텐다드', paperlogy: '페이퍼로지', neujoh: '느좋체', memoment: '메모먼트 꾹꾹체', gamdasal: '감다살체', maruburi: '마루부리', heejoy: '히조이', bookk: '부크크명조', chosungs: '조선궁서체', dandi: '단디체', kyobohand: '교보손글씨2019', eulyoo: '을유1945' };
+    const lyEl = st.els.lyrics || {};
+    const colorCustom = String(lyEl.color || '#FFFFFF').toUpperCase() !== '#FFFFFF' || !!lyEl.color2;
+    const styleCustom = st.font !== 'dandi' || colorCustom;
+    setMenu('card-style', styleCustom,
+      '글꼴·색상' + (styleCustom ? ` — ${st.font !== 'dandi' ? (FONT_NAME[st.font] || '글꼴') : '색 바꿈'}` : ''));
 
     /* 릴스 아래쪽 곡 정보 */
     const capT = $('#capTitle');
@@ -1854,15 +1873,18 @@
 
   function syncLyrics() {
     syncLyricColor();
+    document.body.classList.toggle('has-lyrics', st.cues.length > 0);
     const box = $('#lyricStatus');
     const edit = $('#btnLyricEdit');
     const colorBox = $('#lyColorSection');
+    const animBox = $('#animSection');
     if (st.cues.length) {
       box.hidden = false;
       box.classList.add('is-on');
       box.innerHTML = `<b>✓ ${escapeHtml(st.cueName || '가사')} (${st.cues.length}줄)</b>`
         + '<span class="ls-hint">미리보기에서 글자 색을 바로 바꿔 볼 수 있어요</span>';
       if (colorBox) colorBox.hidden = false;
+      if (animBox) animBox.hidden = false;
       $('#btnSrtUpload').classList.add('is-done');
       edit.hidden = false;
     } else {
@@ -1870,6 +1892,7 @@
       box.classList.remove('is-on');
       box.textContent = '';
       if (colorBox) colorBox.hidden = true;
+      if (animBox) animBox.hidden = true;
       $('#btnSrtUpload').classList.remove('is-done');
       edit.hidden = true;
     }
@@ -2079,6 +2102,9 @@
 
   function bindPreview() {
     $('#btnPreviewBack').addEventListener('click', () => { showView('home', false); });
+    /* 글꼴·색상 시트 — 뒤로 / 확인 (다른 시트와 같은 방식) */
+    $('#btnStyleBack').addEventListener('click', () => { showView('home', false); });
+    $('#btnStyleOk').addEventListener('click', () => { syncHome(); showView('home'); });
     $('#btnAddText').addEventListener('click', addExtra);
 
     /* 투명도 슬라이더는 위 오른쪽(홈)으로 옮겼다 — 아래 꾸미기 화면에는 두지 않는다 */

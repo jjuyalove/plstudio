@@ -894,7 +894,9 @@ body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
 /* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
 body.eq-sheet { --sheet-h: clamp(400px, 58dvh, 580px); }
 body.design-sheet { --sheet-h: clamp(340px, 50dvh, 480px); }
-body.lyrics-sheet { --sheet-h: clamp(330px, 55dvh, 540px); }
+body.lyrics-sheet { --sheet-h: clamp(330px, 50dvh, 500px); }
+/* 가사가 있으면 업로드 상태 + 가사 애니메이션까지 한눈에 보이게 조금 더 높인다 */
+body.lyrics-sheet.has-lyrics { --sheet-h: clamp(500px, 71dvh, 640px); }
 body.effect-sheet { --sheet-h: clamp(470px, 68dvh, 700px); }
 body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
 
@@ -1929,3 +1931,41 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
    (닫힌 시트는 화면 밖에 있으니 그림자가 필요 없다. 열려 있을 때만 남긴다) */
 .reels-sheet { box-shadow: none; }
 body.sheet-open .reels-sheet { box-shadow: 0 -12px 34px rgba(0, 0, 0, .60); }
+
+/* ============================================================
+   2026-12-08 (2) · 긴 곡 제목이 머리·저장 단추를 밀어내지 않게
+   — 사용자: "제목이 기니까 영역이 침범되네"
+   라벨은 한 줄로 굳히고, 제목만 말줄임(…)으로 줄인다. 크기·자리는 그대로.
+   ============================================================ */
+.view-head h2 { flex: 0 0 auto; white-space: nowrap; }   /* 꾸미기 · 저장 / 가사 … */
+.btn-back { flex: 0 0 auto; white-space: nowrap; }        /* ◀ 뒤로 */
+.head-slot {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 아래 저장 단추 — 3:24 · 제목 이 한 줄을 넘지 않는다 (단추 높이는 58px 그대로) */
+.btn-save { overflow: hidden; padding: 0 14px; }
+.btn-save .sv-text { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.btn-save .sv-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ============================================================
+   2026-12-08 (3) · 메뉴 정리 — 글꼴·색상 시트를 새로 두고
+   가사 애니메이션은 가사 메뉴로, 꾸미기·저장은 저장만 남긴다
+   ============================================================ */
+/* 글꼴·색상 — 가사 색 + 글꼴 (12개 격자 4줄 + 색) 이 다 보이도록 */
+body.style-sheet { --sheet-h: clamp(430px, 59dvh, 520px); }
+/* 가사 색까지 함께 보이는 때는 그만큼 더 높인다 */
+body.style-sheet.has-lyrics { --sheet-h: clamp(580px, 82dvh, 730px); }
+.panel-style .view-body > .opt-label:first-child { margin-top: 0; }
+.ly-anim-section { margin-top: 4px; }
+.ly-anim-section[hidden] { display: none !important; }
+/* 꾸미기·저장 — 이제 저장 단추만 남아 시트를 낮춘다 */
+body.design-sheet { --sheet-h: clamp(176px, 23dvh, 240px); }
