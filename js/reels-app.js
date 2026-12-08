@@ -4390,7 +4390,10 @@
         잡히는 일이 있었다. 여기서 옮겨 그린 그림은 언제나 방금 그린 그대로다) */
     const outCv = document.createElement('canvas');
     outCv.width = OW; outCv.height = OH;
-    const outCtx = outCv.getContext('2d', { alpha: false });
+    /* 소프트웨어로 그리는 캔버스 — GPU 에 맡기면 인코더가 그림을 집어 갈 때
+       아직 화면에 올라오지 않은(빈) 상태를 집는 일이 있다 */
+    const outCtx = outCv.getContext('2d', { alpha: false, willReadFrequently: true });
+    const appCtx = cv.getContext('2d');
     /* 방금 그린 그림이 비어 있지 않은지 가볍게 확인한다 (첫 프레임이 검게 새는 것 방지) */
     const outLooksBlank = () => {
       try {
@@ -4403,7 +4406,13 @@
         return best <= 12;
       } catch (e) { return false; }
     };
-    const paintOut = (t) => { R().draw(t); outCtx.drawImage(cv, 0, 0, OW, OH); };
+    /* 화면 캔버스에 그린 그림이 실제로 올라왔는지 한 점을 읽어 확인(강제 반영)한 뒤 저장 캔버스로 옮긴다.
+       이렇게 하지 않으면 기기에 따라 인코더가 '아직 비어 있는' 캔버스를 집어 가 앞부분이 검게 나왔다 */
+    const paintOut = (t) => {
+      R().draw(t);
+      try { appCtx.getImageData(0, 0, 1, 1); } catch (e) { /* ignore */ }
+      outCtx.drawImage(cv, 0, 0, OW, OH);
+    };
 
     /* 첫 그림을 먼저 그려 두고, 비어 있으면 한 박자 기다렸다 다시 그린다
        (사진·글꼴이 화면에 올라오기 전에 그려지는 경우) */
@@ -4467,18 +4476,9 @@
           const gtime = i / FPS;
           localT = Math.max(0, gtime - segStart);
           paintOut(gtime);
-          /* 영상 앞머리(약 1.2초)는 확실한 스냅숏(ImageBitmap)으로 넘긴다.
-             기기·GPU 에 따라 인코더가 켜지는 동안 캔버스를 그대로 넘기면
-             그 프레임이 빈(검정) 그림으로 잡히는 일이 있어, 앞부분만 안전하게 간다. */
-          let bmp = null;
-          if (i < FPS + 6) {
-            try { bmp = await createImageBitmap(outCv); } catch (e) { bmp = null; }
-          }
-          const frame = bmp
-            ? new VideoFrame(bmp, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) })
-            : new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
           try { videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
-          finally { frame.close(); if (bmp) { try { bmp.close(); } catch (e) { /* ignore */ } } }
+          finally { frame.close(); }
 
           doneFrames++;
           if (i % 15 === 0 || i === totalFrames - 1) {
