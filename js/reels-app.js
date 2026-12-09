@@ -156,6 +156,7 @@
       installEqPainter();
 
       bindHome();
+      updateSheetBaseHeight();
       bindSheet();
       bindGallery();
       bindMusic();
@@ -314,6 +315,21 @@
     return sheet ? (sheet.getBoundingClientRect().height || 0) : 0;
   }
 
+  /** 시트 기본 높이 = 첫 화면 아래 프로필 테일(.reels-caption) 높이 + 머리(손잡이·뒤로·확인)
+      + 첫 메뉴 줄이 보일 만큼. 2026-12-09 사용자 요청:
+      "기본높이를 프로필 테일 높이로 하고 길면 올릴수있게하고 끝까지 내리면 닫히게 해"
+      — 테일 높이(390 폭에서 약 150px)만큼만 잡으면 손잡이·뒤로·확인만 차서 내용이
+        안 보인다. 그래서 테일 높이만큼의 **내용 자리**가 남도록 테일 + 150px 로 잡는다
+        (390×844 에서 300px → 화면의 약 1/3, 미리보기는 위 2/3 그대로). */
+  function updateSheetBaseHeight() {
+    const cap = document.querySelector('.reels-caption');
+    const capH = cap ? (cap.getBoundingClientRect().height || 0) : 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const base = Math.round(Math.min(Math.max(capH + 150, 300), Math.max(300, vh - 240)));
+    document.documentElement.style.setProperty('--sheet-base-h', base + 'px');
+    return base;
+  }
+
   /** 시트를 내린 만큼 미리보기 자리·재생 단추 자리도 같이 따라 움직인다.
       손가락을 뗀 자리에서 그대로 멈추고(자유 정지), 끝까지 내리면 closeSheet()로 사라진다. */
   function applySheetOffset(px) {
@@ -339,6 +355,8 @@
     sheet.setAttribute('aria-hidden', 'false');
     const wasOpen = document.body.classList.contains('sheet-open');
     if (!wasOpen) document.body.classList.add('sheet-open');
+    /* 열 때마다 프로필 테일 높이를 다시 재서 기본 높이를 맞춘다 (화면이 돌아가도) */
+    updateSheetBaseHeight();
     /* 다른 메뉴로 들어오면 다시 펼친 자리(기본 높이)로 */
     setSheetHeight(0);
     applySheetOffset(0);
@@ -531,6 +549,7 @@
     /* 화면이 돌아가거나 커졌을 때 내려가 있던 시트가 화면 밖으로 나가지 않게 */
     window.addEventListener('resize', () => {
       if (!sheetName) return;
+      updateSheetBaseHeight();
       if (sheet.style.height) setSheetHeight(Math.min(sheetH(), sheetMaxHeight()), sheetH() - sheetExpanded);
       applySheetOffset(Math.min(sheetOffset, sheetH()));
       fitStage();

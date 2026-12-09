@@ -31,7 +31,11 @@
 [hidden] { display: none !important; }
 
 :root {
-  --sheet-h: min(62dvh, 620px);
+  /* 메뉴(바텀 시트) 기본 높이 — 2026-12-09: 첫 화면 아래 프로필 테일(.reels-caption) 높이를
+     JS 가 재서 --sheet-base-h 로 넣는다. 내용이 길면 손잡이를 위로 당겨 키우고,
+     끝까지 내리면 닫힌다. (아래 --sheet-base-h 는 JS 가 붙기 전 임시값) */
+  --sheet-base-h: min(46dvh, 420px);
+  --sheet-h: var(--sheet-base-h);
   /* 시트를 내린 만큼 미리보기 자리가 따라 줄어든다 (JS 가 --sheet-vis 를 갱신한다) */
   --sheet-vis: var(--sheet-h);
   --ctl-bottom: 120px;
@@ -839,9 +843,8 @@ body.sheet-open .reels-menu .rm-btn { pointer-events: none; }
 body.sheet-open .reels-sheet { transform: translateY(0); }
 /* 내려간 자리는 JS 가 translateY(px)로 직접 잡는다 (손을 뗀 곳에서 그대로 멈춤) */
 .reels-sheet.is-dragging { transition: none; }
-/* 사진 화면: 고른 사진이 없을 때는 시트를 낮추어 빈 상자가 크게 남지 않게 한다 */
-body.gallery-sheet { --sheet-h: min(60dvh, 600px); }
-body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
+/* 2026-12-09: 메뉴마다 따로 잡던 기본 높이를 없앴다 — 모두 프로필 테일 높이에서 시작하고
+   내용이 길면 손잡이를 당겨 올린다 (--sheet-h 는 :root 의 --sheet-base-h 하나로 통일). */
 .sheet-grip-wrap {
   position: relative;
   flex: 0 0 auto;
@@ -889,14 +892,7 @@ body.gallery-sheet.has-no-photos { --sheet-h: clamp(276px, 38dvh, 336px); }
 }
 .panel.is-open { display: flex; }
 
-/* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
-body.eq-sheet { --sheet-h: clamp(400px, 58dvh, 580px); }
-body.design-sheet { --sheet-h: clamp(340px, 50dvh, 480px); }
-body.lyrics-sheet { --sheet-h: clamp(330px, 50dvh, 500px); }
-/* 가사가 있으면 업로드 상태 + 가사 애니메이션까지 한눈에 보이게 조금 더 높인다 */
-body.lyrics-sheet.has-lyrics { --sheet-h: clamp(500px, 78dvh, 680px); }
-body.effect-sheet { --sheet-h: clamp(470px, 68dvh, 700px); }
-body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
+/* (2026-12-09) 메뉴별 기본 높이 지정은 없앴다 — 모든 메뉴가 프로필 테일 높이에서 열린다. */
 
 .view-head {
   flex: 0 0 auto;
@@ -969,6 +965,9 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  /* 시트 몸통은 손가락으로 위아래 스크롤한다 — 시트 자체(touch-action: none)가
+     손잡이 끌기를 잡고 있어도 내용은 끝까지 굴러가게 이 안에서만 세로 팬을 허용한다 */
+  touch-action: pan-y;
   padding: 4px 14px 8px;
   overscroll-behavior: contain;
 }
@@ -1795,8 +1794,6 @@ body.music-sheet { --sheet-h: clamp(380px, 54dvh, 500px); }
 
 /* 가로로 눕혔을 때 (미리보기가 낮아도 시트는 그대로) */
 @media (orientation: landscape) and (max-height: 520px) {
-  :root { --sheet-h: min(70dvh, 380px); }
-  body.effect-sheet { --sheet-h: min(88dvh, 400px); }
   .reels-menu { gap: 5px; }
   .rm-btn { width: 44px; }
   .rm-ico { width: 36px; height: 32px; }
@@ -1962,18 +1959,12 @@ body.sheet-open .reels-sheet { box-shadow: 0 -12px 34px rgba(0, 0, 0, .60); }
    2026-12-08 (3) · 메뉴 정리 — 글꼴·색상 시트를 새로 두고
    가사 애니메이션은 가사 메뉴로, 꾸미기·저장은 저장만 남긴다
    ============================================================ */
-/* 글꼴·색상 — 가사 색 + 글꼴 (12개 격자 4줄 + 색) 이 다 보이도록 */
-body.style-sheet { --sheet-h: clamp(430px, 59dvh, 520px); }
-/* 가사 색까지 함께 보이는 때는 그만큼 더 높인다 */
-body.style-sheet.has-lyrics { --sheet-h: clamp(580px, 82dvh, 730px); }
 .panel-style .view-body > .opt-label:first-child { margin-top: 0; }
 .ly-anim-section { margin-top: 4px; }
 .ly-anim-section[hidden] { display: none !important; }
 /* 가사 글자 크기 — 한국어·영어 두 줄 (가사가 있을 때만) */
 .ly-size-section { margin-top: 6px; }
 .ly-size-section[hidden] { display: none !important; }
-/* 꾸미기·저장 — 저장 화질 고르는 줄이 생겨 조금 높인다 */
-body.design-sheet { --sheet-h: clamp(250px, 31dvh, 330px); }
 .saveq-grid { grid-template-columns: 1fr 1fr; }
 .saveq-grid .eq-chip b {
   font-weight: 700; font-size: .82em; margin-left: 4px;
