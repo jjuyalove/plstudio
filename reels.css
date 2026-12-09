@@ -268,11 +268,14 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
 /* 선택했을 때 큰주제·소제목 같은 이름표는 띄우지 않는다 (점선 상자와 파란 점으로만 표시) */
 .sel-tag { display: none !important; }
 
-/* 그 자리에서 고치는 글자 칸 (엔터로 줄바꿈) */
+/* 그 자리에서 고치는 글자 칸 (엔터로 줄바꿈)
+   높이는 코드가 정해 준다 — 최소 넉넉히(4줄) 열려 한 줄로 쪼그라들지 않고,
+   글이 그보다 길면 칸 안에서 위아래로 스크롤한다. */
 .inline-text {
   position: absolute;
   z-index: 8;
   display: block;
+  box-sizing: border-box;
   background: rgba(16, 19, 27, .92);
   border: 2px solid var(--sel-blue);
   border-radius: 8px;
@@ -281,11 +284,22 @@ body:not(.sheet-open) .reels-stage[data-aspect="9:16"] .frame-box { border-radiu
   padding: 4px 6px;
   margin: 0;
   resize: none;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .5) transparent;
   line-height: 1.28;
   outline: none;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .55);
 }
+.inline-text::-webkit-scrollbar { width: 6px; }
+.inline-text::-webkit-scrollbar-track { background: transparent; }
+.inline-text::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .45); border-radius: 3px; }
+/* 고치는 동안에는 미리보기 칸이 손가락 세로 움직임을 막지 않게 (칸 안 스크롤) */
+body.is-inline-editing .frame-box { touch-action: pan-y; }
 .inline-done {
   position: absolute;
   z-index: 9;

@@ -210,10 +210,14 @@
         try { savePrefs(); } catch (e) { /* ignore */ }
         saveDraftNow();
       };
-      window.addEventListener('pagehide', flushDraft);
+      window.addEventListener('pagehide', () => { flushDraft(); onPageHidden(); });
+      window.addEventListener('pageshow', () => onPageVisible());
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') flushDraft();
+        if (document.visibilityState === 'hidden') { flushDraft(); onPageHidden(); }
+        else onPageVisible();
       });
+      /* 안드로이드가 탭을 얼리기 직전에도 소리를 남기지 않는다 */
+      document.addEventListener('freeze', onPageHidden);
 
       window.addEventListener('resize', () => { measureStageInsets(); fitStage(); draw(); });
       /* 크게보기에서 검은 여백을 눌러 닫힐 때, 그 손가락이 아래 단추로 이어지지 않게 */
@@ -1574,6 +1578,7 @@
     playing = true;
     /* 곡을 갈아 끼운다 — 소리(local)는 그 곡 안에서의 위치 */
     try { S.engine.startAt(tr.url, local); } catch (e) { console.warn('[plshop] play', e); playing = false; }
+    claimAudio();
     trackStartAt = performance.now();
     if (isStageView()) startLoop();
     /* 미리보기 제목도 지금 듣는 곡 이름을 따라간다 */
@@ -2587,6 +2592,49 @@
     b.setAttribute('aria-label', playing ? '멈춤' : '재생');
   }
 
+  /* ============================================================
+     다른 앱에 다녀오기 — 소리와 화면이 어긋나지 않게 맞춘다
+     · 나갈 때: 재생 중이던 소리를 확실히 멈춘다.
+       (그냥 두면 다른 앱을 쓰는 동안 음악이 혼자 흐르고,
+        돌아왔을 때 화면은 ▶ 인데 소리만 나는 상태가 된다)
+     · 돌아올 때: 남아 있는 소리가 있으면 끄고, 화면과 같은 상태로 맞춘다.
+     · 겹침 방지: 새로 틀기 전에는 언제나 엔진이 앞 소리를 먼저 멈춘다.
+     ============================================================ */
+  function onPageHidden() {
+    if (playing) pauseAudio();
+    /* 화면은 멈춰 있는데 <audio> 가 아직 살아 있는 경우까지 확실히 끈다 */
+    try { if (S.engine) S.engine.silence(); } catch (e) { /* ignore */ }
+    syncPlayBtn();
+  }
+
+  function onPageVisible() {
+    const eng = S.engine;
+    if (!eng) return;
+    /* 돌아왔는데 소리만 남아 있으면 즉시 끈다 (화면은 ▶ 인데 음악이 흐르던 상태) */
+    if (!playing && eng.isElementPlaying && eng.isElementPlaying()) {
+      try { eng.silence(); } catch (e) { /* ignore */ }
+    }
+    /* 화면은 재생 중인데 오디오가 죽어 있으면(브라우저가 멈춰 버린 경우) 화면도 멈춤으로 맞춘다 */
+    if (playing) {
+      const alive = eng.isElementPlaying ? eng.isElementPlaying() : false;
+      if (!alive && !eng._pending) {
+        const starts = S.tl.starts || [];
+        const tr = st.tracks[playIdx];
+        const local = Math.max(0, eng.currentTime() || 0);
+        st.time = (starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local);
+        try { eng.silence(); } catch (e) { /* ignore */ }
+        playing = false;
+        stopLoop();
+      } else if (eng.ctx && eng.ctx.state === 'suspended') {
+        /* 브라우저가 오디오를 잠깐 멈춰 둔 경우 — 손대지 않고 다시 재생을 누를 수 있게 둔다 */
+        try { eng.resume(); } catch (e) { /* ignore */ }
+      }
+    }
+    syncPlayBtn();
+    updateTimer();
+    draw();
+  }
+
   function updateTimer() {
     const total = S.tl.total || 0;
     const t = $('#timer');
@@ -2603,6 +2651,23 @@
      ============================================================ */
   let seekDragging = false;
   let lastSeekCommit = NaN;
+
+  /* 같은 앱을 탭·창 두 곳에 열어 두었을 때 두 곳에서 동시에 소리가 나지 않게 —
+     한쪽이 재생을 시작하면 다른 쪽은 조용히 멈춘다 (음원이 겹쳐 들리는 것 방지) */
+  let audioClaim = null;
+  try { if (window.BroadcastChannel) audioClaim = new BroadcastChannel('plreels-audio'); } catch (e) { audioClaim = null; }
+  function claimAudio() {
+    if (!audioClaim) return;
+    try { audioClaim.postMessage({ type: 'play', at: Date.now() }); } catch (e) { /* ignore */ }
+  }
+  if (audioClaim && audioClaim.addEventListener) {
+    audioClaim.addEventListener('message', (ev) => {
+      const d = ev && ev.data;
+      if (!d || d.type !== 'play') return;
+      if (playing) pauseAudio();
+      else { try { S.engine.silence(); } catch (e) { /* ignore */ } }
+    });
+  }
 
   function seekTotal() { return Math.max(0, S.tl.total || 0); }
 
@@ -4191,6 +4256,14 @@
       done.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
       done.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); commitInlineEdit(true); });
     }
+    /* 키보드가 올라오거나 내려가면 고치기 칸·완료 단추를 다시 자리 잡는다 */
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      const reflow = () => { if (inlineEdit) placeInlineEditor(); };
+      try {
+        window.visualViewport.addEventListener('resize', reflow);
+        window.visualViewport.addEventListener('scroll', reflow);
+      } catch (e) { /* ignore */ }
+    }
   }
 
   /* ---------- 글자 두 번 톡 → 그 자리에서 고치기 (인라인 입력) ---------- */
@@ -4242,7 +4315,7 @@
     const x1 = (rect.x1 / W) * fw;
     const y0 = (rect.y0 / H) * fh;
     const y1 = (rect.y1 / H) * fh;
-    const wPx = Math.min(fw - 10, Math.max(120, (x1 - x0) + 18));
+    const wPx = Math.min(fw - 10, Math.max(150, (x1 - x0) + 24));
     const fsPx = Math.round(Math.max(13, Math.min(28, fh * 0.055 + 12, (y1 - y0) / Math.max(1, value.split('\n').length) * 0.62)));
 
     /* 캔버스에 보이는 글꼴 그대로 고치도록 */
@@ -4253,18 +4326,15 @@
     inp.style.fontSize = fsPx + 'px';
     inp.style.width = Math.round(wPx) + 'px';
     inp.style.left = Math.round(Math.max(4, Math.min(fw - wPx - 4, (x0 + x1) / 2 - wPx / 2))) + 'px';
-    inp.style.top = Math.round(Math.max(26, Math.min(fh - 40, y0))) + 'px';
-    inp.style.height = 'auto';
-    const hPx = Math.min(fh - Math.round(Math.max(26, Math.min(fh - 40, y0))) - 6, Math.max(fsPx * 1.6, inp.scrollHeight));
-    inp.style.height = Math.round(hPx) + 'px';
+    inlineFsPx = fsPx;
+    inlineTop = Math.round(Math.max(26, Math.min(fh - 60, y0)));
+    inp.style.top = inlineTop + 'px';
+    /* 먼저 보이게 해야 글 높이(scrollHeight)를 잴 수 있다 —
+       숨어 있을 때 재면 늘 0 이라 칸이 한 줄로 쪼그라들었다 */
     inp.hidden = false;
-
-    if (done) {
-      done.hidden = false;
-      const topPx = Math.round(Math.max(26, Math.min(fh - 40, y0))) + Math.round(hPx) + 5;
-      done.style.top = Math.round(Math.min(fh - 30, topPx)) + 'px';
-      done.style.left = Math.round(Math.max(6, Math.min(fw - 62, (x0 + x1) / 2 + wPx / 2 - 52))) + 'px';
-    }
+    inp.style.height = 'auto';
+    if (done) done.hidden = false;
+    placeInlineEditor();
     /* 고치는 동안에는 오른쪽 메뉴를 잠시 숨겨 글자·완료 단추를 가리지 않게 */
     document.body.classList.add('is-inline-editing');
 
@@ -4278,22 +4348,77 @@
         inp.focus();
         const n = inp.value.length;
         inp.setSelectionRange(n, n);
+        /* 글이 길어 칸 안을 스크롤해야 할 때는 첫 줄부터 보이게 (위 줄이 가려 있지 않게) */
+        inp.scrollTop = 0;
       } catch (e) { /* ignore */ }
     }, 40);
+  }
+
+  /* 입력칸 크기·자리 — 글자 수나 글씨 크기에 눌리지 않게 최소 네 줄은 보이게 열고,
+     글이 길면 칸 안에서 위아래로 스크롤한다. 완료 단추는 칸 밖으로 밀리지 않게 둔다. */
+  const INLINE_MIN_LINES = 4;
+  let inlineFsPx = 15;
+  let inlineTop = 26;
+
+  function inlineLineH(fsPx) { return Math.max(15, Math.round(fsPx * 1.28)); }
+
+  function placeInlineEditor() {
+    const inp = $('#inlineText');
+    const done = $('#inlineDone');
+    const fb = $('#frameBox');
+    if (!inp || !fb || inp.hidden) return;
+    const fh = Math.max(1, fb.clientHeight);
+    const fw = Math.max(1, fb.clientWidth);
+    const lineH = inlineLineH(inlineFsPx);
+    const btnH = 28;
+    const gap = 6;
+
+    /* 화면에 보이는 아래 끝 — 안드로이드 키보드가 올라오면 이 값이 줄어든다 */
+    let bottom = fh;
+    const vv = window.visualViewport;
+    if (vv && vv.height) {
+      try {
+        const fbTop = fb.getBoundingClientRect().top;
+        const vis = vv.height + (vv.offsetTop || 0) - fbTop;
+        if (vis >= lineH * 3) bottom = Math.min(fh, vis);
+      } catch (e) { /* ignore */ }
+    }
+
+    /* 완료 단추까지 들어갈 만큼만 아래를 쓴다 */
+    const limit = bottom - btnH - gap - 4;
+    const maxH = Math.max(lineH * 2 + 12, Math.min(fh * 0.62, limit - 2));
+
+    /* 지금 글의 전체 높이 (넘치면 최대 높이에서 칸 안 스크롤) */
+    let contentH = 0;
+    try { contentH = inp.scrollHeight || 0; } catch (e) { contentH = 0; }
+    const wantH = Math.max(lineH * INLINE_MIN_LINES + 12, contentH + 4);
+    const h0 = Math.round(Math.min(maxH, wantH));
+
+    /* 자리 — 원래 글자 자리에 두되, 칸+완료 단추가 화면 안에 들어오게 위로 올린다 */
+    let top = Math.round(Math.max(2, Math.min(Math.max(2, fh - h0 - 2), inlineTop)));
+    if (limit - (top + h0) < 0) top = Math.round(Math.max(2, limit - h0));
+    let h = h0;
+    if (limit - (top + h) < 0) h = Math.round(Math.max(lineH * 2 + 12, limit - top));
+
+    inp.style.top = top + 'px';
+    inp.style.height = h + 'px';
+
+    if (done && !done.hidden) {
+      let dTop = top + h + gap;
+      if (dTop + btnH > bottom - 2) dTop = top - btnH - gap;   // 아래가 좁으면 박스 위로
+      dTop = Math.max(2, Math.min(fh - btnH - 2, dTop));
+      done.style.top = Math.round(dTop) + 'px';
+      const inLeft = parseFloat(inp.style.left || '0') || 0;
+      const inW = parseFloat(inp.style.width || '0') || 0;
+      done.style.left = Math.round(Math.max(6, Math.min(fw - 62, inLeft + inW - 54))) + 'px';
+    }
   }
 
   /* 입력칸을 글자 길이에 맞춰 늘린다 (여러 줄) */
   function growInline() {
     const inp = $('#inlineText');
     if (!inp || inp.hidden) return;
-    const fb = $('#frameBox');
-    const fh = fb ? fb.clientHeight : 400;
-    const top = parseFloat(inp.style.top || '0') || 0;
-    inp.style.height = 'auto';
-    const h = Math.min(Math.max(30, fh - top - 40), Math.max(30, inp.scrollHeight));
-    inp.style.height = Math.round(h) + 'px';
-    const done = $('#inlineDone');
-    if (done) done.style.top = Math.round(Math.min(fh - 30, top + h + 5)) + 'px';
+    placeInlineEditor();
   }
 
   /* 글자 고치기를 적용하지 않고 닫는다 ('새로 시작'에서 쓴다) */

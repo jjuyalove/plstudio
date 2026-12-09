@@ -14,6 +14,7 @@
     this.recorderOut = null;
     this.streamDest = null;
     this.sources = [];
+    this._els = new Set();       // 이 엔진이 만든 <audio> 전부 — 겹쳐 나는 소리를 한 번에 끄려고 모아 둔다
     this.playing = false;
     this.offset = 0;
     this.startedAt = 0;
@@ -121,6 +122,7 @@
       a.setAttribute('playsinline', '');
       a.crossOrigin = 'anonymous';
       this._el = a;
+      this._els.add(a);
       try {
         this._srcNode = ctx.createMediaElementSource(a);
         this._srcNode.connect(this.master);
@@ -179,6 +181,8 @@
   AudioEngine.prototype.startAt = function (url, offset) {
     this.ensure();
     const a = this.ensureEl();
+    /* 새로 틀기 전에 앞 소리를 확실히 멈춘다 — 같은 <audio>·남은 버퍼 노드가 겹쳐 나지 않게 */
+    this.silence();
     const token = (this._playToken = (this._playToken || 0) + 1);
     const want = Math.max(0, offset || 0);
     const seek = () => {
@@ -247,6 +251,29 @@
 
   AudioEngine.prototype.hasSource = function () { return !!this._el; };
 
+  /** 지금 소리 나는 것을 즉시 멈춘다 — 위치(this.offset)는 그대로 둔다.
+      새 재생을 시작하기 전에 반드시 거쳐서, 앞 소리와 새 소리가 겹치지 않게 한다.
+      (백그라운드에서 살아 돌아온 <audio>·예약된 일시정지·남은 버퍼 노드까지 함께 정리) */
+  AudioEngine.prototype.silence = function () {
+    this._pauseToken = (this._pauseToken || 0) + 1;   // 예약해 둔 일시정지가 뒤늦게 끼어들지 않게
+    this.stopNodes();
+    const el = this._el;
+    if (el) { try { el.pause(); } catch (e) { /* ignore */ } }
+    if (this._els) {
+      this._els.forEach((a) => {
+        if (!a || a === el) return;
+        try { if (!a.paused) a.pause(); } catch (e) { /* ignore */ }
+      });
+    }
+  };
+
+  /** 화면에 보이는 소리(<audio>)가 아직 살아 있는지 — 화면 상태와 어긋났는지 볼 때 쓴다 */
+  AudioEngine.prototype.isElementPlaying = function () {
+    const el = this._el;
+    if (!el || !el.src) return false;
+    try { return !el.paused && !el.ended; } catch (e) { return false; }
+  };
+
   AudioEngine.prototype.stopNodes = function () {
     this.sources.forEach((node) => {
       try { node.src.stop(); } catch (e) { /* already stopped */ }
@@ -258,6 +285,8 @@
 
   AudioEngine.prototype.play = function (from) {
     this.ensure();
+    /* 앞서 예약된 일시정지·남은 버퍼 노드를 먼저 정리한다 (소리 겹침 방지) */
+    this.stopNodes();
     const tl = S.tl;
     this.offset = S.clamp(from == null ? this.offset : from, 0, tl.total || 0);
     if (!st_hasSource(this) || !S.state.tracks.length) { this.playing = false; return; }
@@ -346,8 +375,10 @@
     this._pending = false;
     this._pauseToken = (this._pauseToken || 0) + 1;
     this._playToken = (this._playToken || 0) + 1;
+    /* 엔진이 만든 <audio> 는 하나도 소리 나지 않게 전부 멈춘다 */
+    this.silence();
     if (this._el) {
-      try { this._el.pause(); this._el.currentTime = 0; } catch (e) { /* ignore */ }
+      try { this._el.currentTime = 0; } catch (e) { /* ignore */ }
     }
     if (this.master) {
       try {
