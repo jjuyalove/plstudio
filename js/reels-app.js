@@ -3745,11 +3745,14 @@
 
   /* ============================================================
      가사 — 5가지 애니메이션을 릴스가 직접 그린다
-     1) scrollup 위로 스크롤 — 새 가사가 아래에서 올라오고, 이전 가사는 위로
-                 밀려 올라가며 작아진다 (페이드 없음 — 투명도는 그대로)
-     2) slideup  위로 슬라이드 — 짧게 올라오며 짧은 페이드(약 0.2초)
-     3) karaoke  노래방 자막 — 부르는 대로 채워진다
-     4) fade     페이드 — 제자리에서 나타났다 사라진다
+     1) scrollup 위로 스크롤 — 새 가사가 아래에서 곡선 감속으로 올라오며 밝아지고,
+                 이전 가사는 위로 밀려 올라가며 살짝 작아지고 서서히 투명해진다
+     2) slideup  위로 슬라이드 — 아래에서 짧게 올라오며 나타나고, 나갈 때는 살짝
+                 더 위로 떠오르며 곡선으로 흐려진다
+     3) karaoke  노래방 자막 — 픽셀 단위로 물 흐르듯 채워지고, 끝나면 흰 글씨와
+                 노란 글씨가 같은 투명도로 함께 흐려진다
+     4) fade     페이드 — S자 곡선으로 제자리에서 나타났다 사라지고, 가사 사이가
+                 좁으면 앞 가사와 교차하며 깜빡이지 않는다
      5) none     애니메이션 없이 바로 표시
      줄은 **SRT에 쓴 순서 그대로** 그린다. 한국어 줄·영어 줄에 각각 따로 고른
      글자 크기(lyricPtKo·lyricPtEn)를 쓴다. 색은 첫째 줄이 기본 색, 둘째 줄부터 색2.
@@ -3760,6 +3763,10 @@
   const ANIM_LEGACY = { story: 'slideup', roll: 'slideup', updown: 'slideup', slide: 'slideup', scroll: 'scrollup' };
   const TR_SCROLL = 0.45;   // 위로 스크롤 — 이전 가사가 함께 보이는 시간
   const eOut = (v) => { v = S.clamp(v, 0, 1); return 1 - (1 - v) * (1 - v) * (1 - v); };
+  /* S자 곡선 — 시작과 끝이 부드러운 smoothstep (t²(3-2t)) */
+  const ss = (v) => { v = S.clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const CROSS_W = 0.22;     // 페이드 교차 — 새 가사가 들어오는 동안 앞 가사가 흐려지는 시간
+  const CROSS_GAP = 0.25;   // 두 가사 사이가 이보다 좁을 때만 교차시킨다
   const LYRIC_PT_MIN = 11;
   const LYRIC_PT_MAX = 28;
   const LYRIC_PT_DEF = 15;
@@ -3879,14 +3886,34 @@
 
 
   /* ---------- 5종 그리기 ---------- */
+  /* 가사 한 마디의 인/아웃 시간 — 길이에 비례하되 짧은 가사에서 너무 급하지 않게 */
+  function fadeDurs(cue) {
+    const dur = Math.max(0.12, cue.end - cue.start);
+    const d = Math.max(0.12, Math.min(0.32, dur * 0.35));
+    return { inD: d, outD: d };
+  }
+  /* 페이드 알파 — S자 곡선. 다음 가사와 사이가 좁으면 꺼지는 끝을 새 가사가
+     들어온 뒤(CROSS_W)까지 늦춰 두 가사가 겹쳐 부드럽게 교차하게 한다. */
+  function fadeAlpha(cue, next, t) {
+    const { inD, outD } = fadeDurs(cue);
+    const gap = next ? next.start - cue.end : 99;
+    const cut = (next && gap >= -0.05 && gap <= CROSS_GAP) ? next.start + CROSS_W : cue.end;
+    return Math.min(ss((t - cue.start) / inD), ss((cut - t) / outD));
+  }
+  /* 그 시간에 마지막으로 시작한 가사 줄 번호 (가사 사이 빈 자리에서 앞 가사를 찾는다) */
+  function lastStartedIdx(t) {
+    const cues = st.cues || [];
+    let j = -1;
+    for (let i = 0; i < cues.length; i++) { if (cues[i].start <= t) j = i; else break; }
+    return j;
+  }
+
   function paintLyricsOwn(g, t) {
     const anim = lyricAnim();
     const el = st.els && st.els.lyrics;
     const cues = st.cues || [];
     if (!el || !cues.length) return null;
     const idx = cueIndexAtT(t);
-    if (idx < 0) return null;            // 간주·전주 — 가사가 없는 자리
-    const cue = cues[idx];
     const { W, H } = R().size();
     const maxW = W * 0.9;
     const cx = (el.x == null ? 0.5 : el.x) * W;
@@ -3897,6 +3924,24 @@
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
+    /* 간주·전주 — 가사가 없는 자리. 페이드만, 앞 가사가 새 가사와 교차 중이면 이어 그린다 */
+    if (idx < 0) {
+      if (anim === 'fade') {
+        const j = lastStartedIdx(t);
+        const a = j >= 0 ? cues[j] : null;
+        const b = j >= 0 ? cues[j + 1] : null;
+        if (a && b && b.start - a.end <= CROSS_GAP) {
+          const aPrev = fadeAlpha(a, b, t);
+          if (aPrev > 0.004) {
+            const pRows = lyricRows(g, a, elScale, maxW);
+            if (pRows.length) drawRows(g, pRows, cx, cy, 1, aPrev);
+          }
+        }
+      }
+      g.restore();
+      return null;
+    }
+    const cue = cues[idx];
     const rows = lyricRows(g, cue, elScale, maxW);
     if (!rows.length) { g.restore(); return null; }
     const blockH = rowsHeight(rows);
@@ -3906,39 +3951,56 @@
     let box = null;
 
     if (anim === 'scrollup') {
-      /* 위로 스크롤 — 투명도는 건드리지 않고 위치·크기만.
-         새 가사는 아래에서 올라오고, 이전 가사는 위로 밀리며 0.7배로 작아진다.
-         두 가사가 함께 보이는 것은 cue가 바뀌는 짧은 구간(0.45초)뿐이다. */
-      const sIn = eOut((t - cue.start) / TR_SCROLL);
+      /* 위로 스크롤 — 들어오는 가사는 아래에서 곡선 감속으로 올라오며 0 → 1로
+         밝아지고, 밀려나는 가사는 위로 올라가며 1 → 0.78배로 작아지면서
+         1 → 0으로 서서히 투명해진다 (끝에서 픽 하고 사라지던 자리를 없앴다). */
+      const trD = Math.min(TR_SCROLL, Math.max(0.2, (cue.end - cue.start) * 0.6));
+      const sIn = eOut((t - cue.start) / trD);
+      const aIn = ss((t - cue.start) / trD);
       const gap = Math.max(blockH * 0.12, 10);
       const cyCur = cy + (1 - sIn) * (blockH + gap);
       const prev = cues[idx - 1];
-      if (prev && sIn < 0.995) {
+      if (prev && sIn < 0.999) {
         const pRows = lyricRows(g, prev, elScale, maxW);
         if (pRows.length) {
-          const s = 1 - 0.3 * sIn;               // 1 → 0.7배
+          const s = 1 - 0.22 * sIn;               // 1 → 0.78배
           const pH = rowsHeight(pRows) * s;
           const pCy = cyCur - blockH / 2 - gap * (1 + 0.9 * sIn) - pH / 2;
-          drawRows(g, pRows, cx, pCy, s, 1);
+          drawRows(g, pRows, cx, pCy, s, 1 - aIn);
         }
       }
-      box = drawRows(g, rows, cx, cyCur, 1, 1);
+      box = drawRows(g, rows, cx, cyCur, 1, aIn);
     } else if (anim === 'slideup') {
-      /* 위로 슬라이드 — 짧게 올라오며 짧은 페이드(0.2초) */
-      const inT = eOut((t - cue.start) / 0.2);
-      const outT = S.clamp((cue.end - t) / 0.25, 0, 1);
-      const rise = (1 - eOut((t - cue.start) / 0.35)) * blockH * 0.35;
-      box = drawRows(g, rows, cx, cy + rise, 1, Math.min(inT, outT));
+      /* 위로 슬라이드 — 아래에서 짧게 올라오며 나타나고, 나갈 때는 살짝 더 위로
+         떠오르며(-blockH*0.18) 곡선으로 흐려진다. 짧은 가사는 시간도 짧게. */
+      const dur = Math.max(0.12, cue.end - cue.start);
+      const inD = Math.min(0.3, Math.max(0.12, dur * 0.4));
+      const outD = Math.min(0.32, Math.max(0.12, dur * 0.45));
+      const rise = (1 - eOut((t - cue.start) / inD)) * blockH * 0.35;
+      const outE = ss((cue.end - t) / outD);
+      const drift = (1 - outE) * blockH * 0.18;      // 나갈 때 살짝 위로
+      box = drawRows(g, rows, cx, cy + rise - drift, 1, Math.min(ss((t - cue.start) / inD), outE));
     } else if (anim === 'karaoke') {
-      /* 노래방 — 부르는 대로 지나간 글자를 채운다 */
-      const inT = S.clamp((t - cue.start) / 0.2, 0, 1);
-      const outT = S.clamp((cue.end - t) / 0.25, 0, 1);
-      box = drawRows(g, rows, cx, cy, 1, Math.min(inT, outT));
-      if (box) karaokeFillRows(g, rows, cx, box.top, prog);
+      /* 노래방 — 부르는 대로 픽셀 단위로 색이 차오르고, 끝나면 흰 글씨와
+         노란 글씨가 같은 투명도로 함께 흐려진다(노란 잔상 없음) */
+      const dur = Math.max(0.12, cue.end - cue.start);
+      const inD = Math.min(0.2, Math.max(0.1, dur * 0.35));
+      const outD = Math.min(0.3, Math.max(0.12, dur * 0.4));
+      const aCur = Math.min(ss((t - cue.start) / inD), ss((cue.end - t) / outD));
+      box = drawRows(g, rows, cx, cy, 1, aCur);
+      if (box) karaokeFillRows(g, rows, cx, box.top, prog, aCur);
     } else if (anim === 'fade') {
-      const inT = S.clamp((t - cue.start) / 0.28, 0, 1);
-      const outT = S.clamp((cue.end - t) / 0.32, 0, 1);
-      box = drawRows(g, rows, cx, cy, 1, Math.min(inT, outT));
+      /* 페이드 — S자 곡선으로 나타나고 사라진다. 앞 가사와 사이가 좁으면
+         새 가사가 들어오는 동안 앞 가사도 함께 흐려지며 교차한다. */
+      const prev = cues[idx - 1];
+      if (prev && cue.start - prev.end <= CROSS_GAP) {
+        const aPrev = fadeAlpha(prev, cue, t);
+        if (aPrev > 0.004) {
+          const pRows = lyricRows(g, prev, elScale, maxW);
+          if (pRows.length) drawRows(g, pRows, cx, cy, 1, aPrev);
+        }
+      }
+      box = drawRows(g, rows, cx, cy, 1, fadeAlpha(cue, cues[idx + 1], t));
     } else {
       /* 없음 — 애니메이션 없이 바로 표시 */
       box = drawRows(g, rows, cx, cy, 1, 1);
@@ -3953,36 +4015,41 @@
     };
   }
 
-  /* 노래방 채우기 — 줄마다 제 크기 그대로, 지나간 글자만 노란색으로 덮어 그린다 */
-  function karaokeFillRows(g, rows, cx, top, prog) {
+  /* 노래방 채우기 — 줄 폭을 모두 더한 픽셀에 prog 를 곱해, 지금 픽셀까지
+     연속으로 채운다 (글자 단위 계단식 끊김 없이 물 흐르듯). alpha 는 기본 가사의
+     투명도를 그대로 받아 흰 글씨와 노란 글씨가 함께 흐려진다. */
+  function karaokeFillRows(g, rows, cx, top, prog, alpha) {
     const f = lyricFont();
-    const total = rows.reduce((a, r) => a + r.text.length, 0);
-    let need = Math.round(total * prog);
-    if (need <= 0) return;
+    const wa = S.clamp(alpha == null ? 1 : alpha, 0, 1);
+    if (wa <= 0.004) return;
+    const widths = rows.map((r) => {
+      g.font = `${f.weight} ${Math.max(8, r.size)}px ${f.family}`;
+      return g.measureText(r.text).width;
+    });
+    const totalPx = widths.reduce((a, w) => a + w, 0);
+    let left = totalPx * S.clamp(prog, 0, 1);
+    if (left <= 0.4) return;
     g.save();
     g.fillStyle = karaokeColor();
-    g.globalAlpha = 1;
+    g.globalAlpha = wa;
     let y = top;
-    for (const r of rows) {
-      if (need <= 0) break;
+    rows.forEach((r, i) => {
+      if (left <= 0.4) { y += r.lh; return; }
       const size = Math.max(8, r.size);
-      const take = Math.min(r.text.length, need);
-      if (take > 0) {
-        g.font = `${f.weight} ${size}px ${f.family}`;
-        g.shadowBlur = size * 0.25;
-        const lw = g.measureText(r.text).width;
-        const partW = g.measureText(r.text.slice(0, take)).width;
-        const yy = y + r.lh / 2;
-        g.save();
-        g.beginPath();
-        g.rect(cx - lw / 2, yy - size * 0.95, Math.max(0.5, partW), size * 1.9);
-        g.clip();
-        g.fillText(r.text, cx, yy);
-        g.restore();
-        need -= take;
-      }
+      const rw = widths[i];
+      const take = Math.min(rw, left);
+      g.font = `${f.weight} ${size}px ${f.family}`;
+      g.shadowBlur = size * 0.25;
+      const yy = y + r.lh / 2;
+      g.save();
+      g.beginPath();
+      g.rect(cx - rw / 2, yy - size * 0.95, Math.max(0.5, take), size * 1.9);
+      g.clip();
+      g.fillText(r.text, cx, yy);
+      g.restore();
+      left -= take;
       y += r.lh;
-    }
+    });
     g.restore();
   }
 
