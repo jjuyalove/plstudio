@@ -154,8 +154,6 @@
       S.engine.onEnded = onTrackEnded;
       S.Renderer.init($('#sceneCanvas'));
       installEqPainter();
-      /* 저장 속도 — 사진이 가만히 있는 동안 배경을 한 번만 그려 두고 붙이기만 한다 */
-      try { R().setBgCache(true); } catch (e) { /* 없으면 그냥 예전처럼 */ }
 
       bindHome();
       bindSheet();

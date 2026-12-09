@@ -333,71 +333,14 @@
     ctx.fillRect(0, 0, W, H);
   }
 
-  /* ---------- 정적인 배경 한 장 캐시 ----------
-     사진이 가만히 있는 동안(팬줌·켄번즈·전환 없음)은 바탕·사진·어두운 결을
-     한 번만 그려 두고, 매 프레임은 그 그림 한 장을 붙이기만 한다.
-     결과 픽셀은 그대로고(같은 자리에 같은 크기), 프레임당 그리기 비용만 준다.
-     senior.html·index.html 은 setBgCache 를 부르지 않으므로 지금과 똑같이 동작한다. */
-  let bgCacheOn = false;
-  const bgCache = { key: '', cv: null, bmp: null };
-  R.setBgCache = function (on) { bgCacheOn = !!on; bgCache.key = ''; bgCache.bmp = null; };
-
-  function blitBgCache() {
-    if (!bgCache.bmp || !cv) return false;
-    try {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(bgCache.bmp, 0, 0, cv.width, cv.height);
-      return true;
-    } catch (e) { return false; }
-    finally { try { ctx.restore(); } catch (e) { /* ignore */ } }
-  }
-
-  /* 방금 그린 배경을 그대로 복사해 둔다 — 배경은 draw() 맨 처음에 그려지므로
-     그 시점의 화면은 배경뿐이다. '그린 다음 복사'라서 캐시와 실제 그림이 달라질 수 없다.
-     복사한 그림은 ImageBitmap 으로 구워 둔다 — 저장(iOS·크롬 인코딩) 중에 캔버스를
-     그대로 넘기면 비어 버리는 경우가 있어, 블러 바탕 캐시와 같은 방식으로 굽다. */
-  function snapshotBg(key) {
-    bgCache.bmp = null;
-    try {
-      if (!cv) { bgCache.key = ''; return; }
-      const pw = cv.width, ph = cv.height;
-      if (!bgCache.cv) bgCache.cv = document.createElement('canvas');
-      const c = bgCache.cv;
-      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-      const g = c.getContext('2d');
-      if (!g) { bgCache.key = ''; return; }
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(cv, 0, 0);
-      bgCache.key = key;
-      if (typeof createImageBitmap === 'function') {
-        createImageBitmap(c).then((b) => {
-          if (bgCache.key === key) { bgCache.bmp = b; }
-          else { try { b.close(); } catch (e) { /* ignore */ } }
-        }).catch(() => { /* 캐시 없이 그린다 */ });
-      }
-    } catch (e) { bgCache.key = ''; }
-  }
+  /* 배경 캐시는 실제 저장(iOS·크롬 인코딩)에서 배경이 검게 나오는 문제가 있어 쓰지 않는다.
+     (헤드리스에서는 35% 빨랐지만, 실기기 저장 결과가 틀리면 안 되므로 뺐다.) */
 
   function drawBackground(t) {
     const st = S.state;
     const bg = st.bg || {};
     const list = photoList();
     if (!list) {
-      /* 사진이 없을 때의 바탕도 시간에 따라 변하지 않는다 — 한 번 그려 두고 붙이기만 한다 */
-      const emptyKey = ['empty', W, H, cv && cv.width, cv && cv.height, !exportSize,
-        typeof (bg.emptyColor) === 'string' ? bg.emptyColor : JSON.stringify(bg.emptyColor || null)].join('|');
-      if (bgCacheOn) {
-        if (bgCache.key === emptyKey) {
-          if (blitBgCache()) return;
-          paintEmptyBg(bg);
-          return;
-        }
-        paintEmptyBg(bg);
-        snapshotBg(emptyKey);
-        return;
-      }
       paintEmptyBg(bg);
       return;
     }
@@ -410,21 +353,6 @@
     const fade = n < 2 ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
     const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
 
-    const fadeOn = fade > 0 && local > dur - fade;
-    /* 사진이 가만히 있는 동안은 한 장으로 복사해 두고 붙이기만 한다 */
-    if (bgCacheOn && !bg.kenBurns && (!bg.panMode || bg.panMode === 'off') && !fadeOn) {
-      const v = (bg.view && bg.view[list[i].id]) || null;
-      const key = [W, H, cv && cv.width, cv && cv.height, i, n, list[i].id || '', bg.fit, bg.bgKind,
-        alpha, v ? `${v.s || 1},${v.x || 0},${v.y || 0}` : '-'].join('|');
-      if (bgCache.key === key) {
-        if (blitBgCache()) return;
-        paintBgLayer(list, i, n, dur, local, fade, alpha, bg);   /* 아직 굽는 중 */
-        return;
-      }
-      paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
-      snapshotBg(key);
-      return;
-    }
     paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
   }
 
