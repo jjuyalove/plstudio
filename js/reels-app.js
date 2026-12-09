@@ -3767,7 +3767,7 @@
   const eOut = (v) => { v = S.clamp(v, 0, 1); return 1 - (1 - v) * (1 - v) * (1 - v); };
   /* S자 곡선 — 시작과 끝이 부드러운 smoothstep (t²(3-2t)) */
   const ss = (v) => { v = S.clamp(v, 0, 1); return v * v * (3 - 2 * v); };
-  const CROSS_W = 0.22;     // 페이드 교차 — 새 가사가 들어오는 동안 앞 가사가 흐려지는 시간
+  const CROSS_W = 0.15;     // 페이드 교차 — 새 가사가 들어온 뒤 앞 가사가 0이 되는 시점
   const CROSS_GAP = 0.25;   // 두 가사 사이가 이보다 좁을 때만 교차시킨다
   const LYRIC_PT_MIN = 11;
   const LYRIC_PT_MAX = 28;
