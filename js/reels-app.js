@@ -712,6 +712,7 @@
     /* 편집화면 위의 버튼 */
     $('#btnPlay').addEventListener('click', togglePlay);
     $('#btnSound').addEventListener('click', toggleSound);
+    bindSeek();
     /* 플레이 단추 위 — 누를 때마다 채우기 → 끼우기 */
     $('#btnFit').addEventListener('click', cycleFit);
   }
@@ -1629,6 +1630,7 @@
     st.time = 0;
     visualTime = 0;
     dragFreezeT = null;
+    seekDragging = false;
     resetCenterSmooth();
     stopLoop();
     syncPlayBtn();
@@ -2318,6 +2320,9 @@
 
   /** 재생 중 시간 따라가기 — 곡이 끝나면 다음 곡으로 넘어간다 */
   function advancePlayback() {
+    /* 시간바를 손가락으로 끄는 동안에는 화면 시간을 손가락에 맡긴다
+       (소리는 그대로 흐르고, 손을 떼면 그 자리로 옮긴다) */
+    if (seekDragging) { visualTime = st.time; return; }
     const tr = st.tracks[playIdx];
     if (!tr) { playing = false; return; }
     const starts = S.tl.starts || [];
@@ -2385,6 +2390,7 @@
     playing = false;
     visualTime = st.time;
     dragFreezeT = null;
+    seekDragging = false;
     resetCenterSmooth();
     stopLoop();
     syncPlayBtn();
@@ -2403,6 +2409,126 @@
     const total = S.tl.total || 0;
     const t = $('#timer');
     if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
+    syncSeek();
+  }
+
+  /* ============================================================
+     재생 시간바(시크바) — 시간 옆에서 톡 하거나 끌면 그 자리로 옮겨 간다.
+     · 끄는 동안   화면(타이머·가사)만 손가락을 따라온다 (소리는 아직)
+     · 손을 떼면   재생 중이면 그 위치에서 이어서, 멈춰 있으면 그 위치로 대기
+                   (재생을 누르면 그 자리부터 시작)
+     · 여러 곡일 때  시간은 플레이리스트 전체 기준 — #timer 와 같은 값(st.time)
+     ============================================================ */
+  let seekDragging = false;
+  let lastSeekCommit = NaN;
+
+  function seekTotal() { return Math.max(0, S.tl.total || 0); }
+
+  /** 시간바·손잡이·채움 막대를 지금 시간에 맞춘다 (재생 중에는 30fps 로 함께 움직인다) */
+  function syncSeek() {
+    const s = $('#seekBar');
+    if (!s) return;
+    const total = seekTotal();
+    const off = !(total > 0.25);
+    if (s.disabled !== off) s.disabled = off;
+    const max = Math.max(1, Math.round(total * 10) / 10);
+    if (Math.abs((Number(s.max) || 0) - max) > 0.01) s.max = String(max);
+    const tt = S.clamp(Number(st.time) || 0, 0, max);
+    /* 끄는 중에는 손가락이 잡고 있는 값을 건드리지 않는다 */
+    if (!seekDragging && Math.abs((Number(s.value) || 0) - tt) > 0.01) s.value = String(tt);
+    const p = off ? 0 : S.clamp(tt / total, 0, 1) * 100;
+    s.style.setProperty('--seek-p', p.toFixed(2) + '%');
+    s.setAttribute('aria-valuetext', `${clock(tt)} / ${clock(total)}`);
+  }
+
+  /** 끄는 동안 — 타이머·가사·미리보기만 그 시간으로 (소리는 건드리지 않는다) */
+  function previewSeek(t) {
+    const total = seekTotal();
+    if (!(total > 0.25)) return;
+    const tt = S.clamp(t, 0, total);
+    st.time = tt;
+    visualTime = tt;
+    dragFreezeT = tt;
+    updateTimer();
+    draw();
+  }
+
+  /** 손을 뗐을 때 — 실제 재생 위치를 그 자리로 옮긴다 */
+  function commitSeek(t) {
+    const total = seekTotal();
+    if (!st.tracks.length || !(total > 0.25)) return;
+    const tt = S.clamp(t, 0, total);
+    dragFreezeT = null;
+    st.time = tt;
+    visualTime = tt;
+    /* pointerup 과 change 가 잇달아 와도 같은 자리로 두 번 옮기지 않는다 */
+    const again = Math.abs(tt - lastSeekCommit) < 0.02;
+    lastSeekCommit = tt;
+    if (!again) {
+      const i = trackIndexAt(tt);
+      if (playing && i >= 0 && i !== playIdx) {
+        /* 끌어서 옮긴 자리가 다른 곡이면 그 곡을 그 지점부터 튼다 */
+        startPlayback(tt);
+        return;
+      }
+      if (playing) {
+        /* 같은 곡 안 — 그 곡 안 위치로 옮기고 계속 재생 */
+        const tr = st.tracks[playIdx];
+        const local = Math.max(0, tt - ((S.tl.starts && S.tl.starts[playIdx]) || 0));
+        if (tr && S.engine.isPlaying()) {
+          try { S.engine.seek(local); } catch (e) { /* ignore */ }
+        } else if (tr && tr.url) {
+          /* 소리가 멈춰 있었다면 그 자리부터 다시 튼다 */
+          try { S.engine.startAt(tr.url, local); } catch (e) { /* ignore */ }
+        }
+      } else if (i >= 0) {
+        /* 멈춰 있으면 그 자리로 대기 — 재생을 누르면 여기서 시작한다 */
+        playIdx = i;
+      }
+    }
+    updateTimer();
+    draw();
+  }
+
+  function bindSeek() {
+    const s = $('#seekBar');
+    if (!s) return;
+    const val = () => Number(s.value) || 0;
+    /* 시간바를 만지는 손이 미리보기(재생↔멈춤)·시트·다른 단추로 번지지 않게 */
+    ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick'].forEach((ev) => {
+      s.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    });
+    s.addEventListener('pointerdown', () => { seekDragging = true; lastSeekCommit = NaN; });
+    s.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const t = val();
+      previewSeek(t);
+      /* 끄는 중이 아니면(키보드·휠) 바로 옮긴다 */
+      if (!seekDragging) commitSeek(t);
+    });
+    s.addEventListener('change', (e) => {
+      e.stopPropagation();
+      seekDragging = false;
+      commitSeek(val());
+    });
+    /* change 가 오지 않는 경우를 대비한 마무리 (이미 옮겼으면 겹치지 않는다) */
+    const finish = () => {
+      if (!seekDragging) return;
+      setTimeout(() => {
+        if (!seekDragging) return;
+        seekDragging = false;
+        commitSeek(val());
+      }, 90);
+    };
+    s.addEventListener('pointerup', finish);
+    s.addEventListener('pointercancel', finish);
+    s.addEventListener('touchend', finish);
+    s.addEventListener('blur', () => { seekDragging = false; });
+    /* 방향키·Home/End 는 시간바만 움직이게 (화면·시트 단축키로 새지 않게) */
+    s.addEventListener('keydown', (e) => {
+      if (/^(Arrow|Home$|End$|PageUp$|PageDown$)/.test(e.key)) e.stopPropagation();
+    });
+    updateTimer();
   }
 
   /** 16:9 · 4:5 · 1:1 미리보기가 **위 막대와 아래 조작(가운데 단추·재생 줄·크레딧) 사이**의

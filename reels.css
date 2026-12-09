@@ -586,6 +586,9 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 시간바가 들어오면서 알약이 길어졌다 — 오른쪽 세로 메뉴(50px + 오른쪽 5px)와
+     겹치지 않게 그 자리만큼 폭을 덜어 낸다 (320~432px 어디서나 같은 규칙) */
+  width: calc(100% - 78px);
   padding: 5px 9px 5px 6px;
   border-radius: 999px;
   background: rgba(18, 22, 32, .74);
@@ -667,6 +670,80 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   color: rgba(255, 255, 255, .85);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+  flex: 0 0 auto;
+}
+
+/* ---------- 재생 시간바 (시간 옆 시크바) ---------- */
+/* 재생 알약의 어두운 반투명 바탕 위에 파란 채움 막대 + 흰 손잡이.
+   --seek-p 는 지금 위치(%) — JS 가 재생할 때마다 갱신한다. */
+.seek {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 46px;
+  height: 28px;                 /* 손가락이 닿는 높이 (막대는 그 가운데 5px) */
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  touch-action: none;           /* 끄는 동안 화면이 스크롤·확대되지 않게 */
+  cursor: pointer;
+  --seek-p: 0%;
+  --seek-fill: #60A5FA;
+  --seek-rest: rgba(255, 255, 255, .26);
+}
+.seek::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--seek-fill) 0 var(--seek-p), var(--seek-rest) var(--seek-p) 100%);
+}
+.seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4px;             /* (막대 5px - 손잡이 13px) / 2 */
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid var(--seek-fill);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+.seek::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--seek-rest);
+}
+.seek::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--seek-fill);
+}
+.seek::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid var(--seek-fill);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+/* 음원이 없거나 길이를 아직 모를 때 — 비활성(0% 고정) */
+.seek:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.seek:disabled::-webkit-slider-thumb {
+  background: rgba(255, 255, 255, .62);
+  border-color: rgba(255, 255, 255, .45);
+  box-shadow: none;
+}
+.seek:disabled::-moz-range-thumb {
+  background: rgba(255, 255, 255, .62);
+  border-color: rgba(255, 255, 255, .45);
+  box-shadow: none;
+}
+.seek:focus-visible {
+  outline: 2px solid #93C5FD;
+  outline-offset: 1px;
+  border-radius: 999px;
 }
 
 /* ---------- 곡 정보 ---------- */
