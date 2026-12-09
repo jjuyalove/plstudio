@@ -153,6 +153,22 @@
       applyDefaults();
       S.engine = new S.AudioEngine();
       S.engine.onEnded = onTrackEnded;
+      /* 엔진이 소리를 켜기 전에 부르는 훅 — 이 화면의 다른 소리(완성 영상 등)를 모두 멈춘다.
+         앱 안에서 소리는 언제나 하나만 나게 하는 마지막 안전장치. */
+      S.pauseOtherMedia = function (except) {
+        const cv = document.getElementById('completeVideo');
+        if (cv && cv !== except) { try { if (!cv.paused) cv.pause(); } catch (e) { /* ignore */ } }
+        document.querySelectorAll('audio,video').forEach((m) => {
+          if (!m || m === except) return;
+          try { if (!m.paused) { m.pause(); } } catch (e) { /* ignore */ }
+        });
+      };
+      /* 실제로 소리가 안 나는데 화면만 재생 중으로 남지 않게 */
+      S.engine.onBlocked = function () {
+        if (!playing) return;
+        pauseAudio();
+        toast('소리를 켤 수 없어요 — 다시 한 번 눌러 주세요', 'err');
+      };
       S.Renderer.init($('#sceneCanvas'));
       installEqPainter();
 
@@ -577,9 +593,19 @@
   function showView(name, push) {
     if (inlineEdit) commitInlineEdit(true);
     if (pzOpen) togglePzPop(false);   // 메뉴를 열면 팬줌 팝업은 닫는다
+    const prevName = current;
     $$('.panel, .overlay-view').forEach((v) => v.classList.toggle('is-open', v.id === 'view-' + name));
     current = name;
     markOpenMenu(name);
+
+    /* 완성 화면을 떠나면 저장한 영상은 멈춘다 — 소리가 남아 본 재생과 겹치지 않게 */
+    if (name !== 'complete') {
+      const cv = $('#completeVideo');
+      if (cv && !cv.paused) { try { cv.pause(); } catch (e) { /* ignore */ } }
+    }
+    /* 메뉴(시트)에서 나오면 소리를 먼저 멈춘다 — 미리듣기가 남은 채 무대로 돌아와
+       화면(▶)과 소리가 어긋나는 것, ▶ 를 눌렀을 때 겹쳐 들리는 것을 막는다 */
+    if (prevName !== name && prevName !== 'home' && MENU_VIEWS[prevName] && name !== 'saving') pauseAudio();
 
     /* 이퀄라이저·꾸미기·사진 시트는 내용에 맞춰 높이를 잡는다 */
     document.body.classList.toggle('eq-sheet', name === 'eq');
@@ -1531,7 +1557,9 @@
     addTrack(tr);
     applyTrackToLook(tr, first);
     syncMusic(); syncHome();
-    playTrack(tr);
+    /* 담기만 한다 — 고른 곡이 저절로 흘러나오지 않게(사용자 지시: "노래 저장하고 자동재생이 되거든 안 되게 해줘").
+       들으려면 담긴 곡을 한 번 더 톡 누르거나 무대의 ▶ 를 누른다. */
+    toast(`${tr.name} 담았어요 — 들으려면 한 번 더 톡`);
   }
 
   /** 예전에 곡 이름으로 자동 채운 제목인지 알아보던 함수 (지금은 제목을 자동으로 바꾸지 않는다) */
@@ -1685,7 +1713,6 @@
     e.target.value = '';
     if (!files.length) return;
     toast('음악을 불러오는 중…');
-    const wasPlaying = playing;
     let added = 0;
     let firstTr = null;
     for (const file of files) {
@@ -1710,8 +1737,7 @@
       }
     }
     syncMusic();
-    /* 듣고 있던 곡이 없을 때만 새로 담은 첫 곡을 튼다 — 듣던 중이면 그 곡을 계속 */
-    if (added && !wasPlaying && firstTr) playTrack(firstTr);
+    /* 가져온 곡도 **담기만** 한다 — 저장하자마자 자동재생되지 않게 (사용자 지시) */
     if (added) setMusicTab('mine');
     if (added) toast(`${added === 1 ? firstTr.name : added + '곡'} 플레이리스트에 담았어요`);
     if (added) savePrefs();
@@ -2573,6 +2599,9 @@
       const local = Math.max(0, S.engine.currentTime() || 0);
       st.time = (starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local);
       try { S.engine.pause(); } catch (e) { /* ignore */ }
+    } else {
+      /* 화면은 ▶ 인데 소리만 살아 있는 상태(백그라운드에서 돌아온 뒤)까지 확실히 끈다 */
+      try { if (S.engine && S.engine.isElementPlaying && S.engine.isElementPlaying()) S.engine.silence(); } catch (e) { /* ignore */ }
     }
     playing = false;
     visualTime = st.time;
@@ -2810,7 +2839,21 @@
          (예전에는 아래 단추 자리만큼 빼서 4:5·16:9·1:1 이 안으로 오므라들었다) */
       const bot = Math.max(0, Math.round(vh - capTop));
       rootStyle.setProperty('--stage-bot', bot + 'px');
+      fitMenu(topH, capTop);
     } catch (e) { /* ignore */ }
+  }
+
+  /** 오른쪽 메뉴가 무대 영역보다 길면(아주 작은 폰) 넘치지 않게 조금 줄인다.
+      9개 단추가 위 막대·아래 흰 띠를 침범하지 않는게 우선 — 가운데 정렬은 그대로. */
+  function fitMenu(stageTop, stageBottom) {
+    const menu = $('#reelsMenu');
+    if (!menu) return;
+    const avail = Math.max(120, (stageBottom || 0) - (stageTop || 0) - 10);
+    /* scrollHeight 는 scale 과 무관한 원래 높이 */
+    const natural = menu.scrollHeight || menu.offsetHeight || 0;
+    if (!natural) return;
+    const k = Math.min(1, avail / natural);
+    menu.style.setProperty('--rm-k', k < 0.995 ? k.toFixed(3) : '1');
   }
 
   /* 편집화면 크기 — 릴스 무대 자리 안에서 비율 그대로 최대한 크게 앉는다.
@@ -4627,7 +4670,10 @@
       cvBox.style.aspectRatio = A.w + ' / ' + A.h;
     }
     v.src = savedBlobUrl;
-    try { v.play().catch(() => {}); } catch (e) { /* ignore */ }
+    /* 완성 영상은 저절로 틀지 않는다 — 저장하자마자 노래가 흘러나와 앱 소리와
+       겹쳐 들리지 않게(사용자 지시: "노래 저장하고 자동재생이 되거든 안 되게 해줘").
+       보고 싶으면 영상의 ▶ 를 직접 누른다. */
+    try { v.pause(); } catch (e) { /* ignore */ }
     /* 프레임공방처럼 바로 내려받아 준다 */
     try { S.download(out.blob, out.filename || '플리.mp4'); } catch (e) { /* ignore */ }
     showView('complete', false);

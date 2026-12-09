@@ -196,10 +196,19 @@
       } catch (e) { /* ignore */ }
       this.offset = want;
       this._pending = false;
+      /* 브라우저가 오디오를 잠가 둔 경우를 대비해 여기서도 한 번 깨운다 */
+      try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) { /* ignore */ }
       this.fadeIn(0.03);
       this.playing = true;
       const pr = a.play();
-      if (pr && pr.catch) pr.catch((e) => { console.warn('[audio] play', e); });
+      if (pr && pr.catch) pr.catch((e) => {
+        console.warn('[audio] play', e);
+        /* 실제로는 소리가 안 나는데 화면만 ❚❚ 로 남지 않게 알린다 */
+        if (token === this._playToken) {
+          this.playing = false;
+          if (typeof this.onBlocked === 'function') { try { this.onBlocked(e); } catch (er) { /* ignore */ } }
+        }
+      });
     };
 
     if (!url) { this.playing = false; this._pending = false; return; }
@@ -253,9 +262,12 @@
 
   /** 지금 소리 나는 것을 즉시 멈춘다 — 위치(this.offset)는 그대로 둔다.
       새 재생을 시작하기 전에 반드시 거쳐서, 앞 소리와 새 소리가 겹치지 않게 한다.
-      (백그라운드에서 살아 돌아온 <audio>·예약된 일시정지·남은 버퍼 노드까지 함께 정리) */
+      (백그라운드에서 살아 돌아온 <audio>·예약된 일시정지·남은 버퍼 노드까지 함께 정리)
+      곡을 여는 중이던 예전 요청(비동기 콜백)도 여기서 무효로 만든다 —
+      멈춘 뒤에 뒤늦게 도착한 콜백이 혼자 소리를 켜지 못하게(재생 세대 토큰). */
   AudioEngine.prototype.silence = function () {
     this._pauseToken = (this._pauseToken || 0) + 1;   // 예약해 둔 일시정지가 뒤늦게 끼어들지 않게
+    this._playToken = (this._playToken || 0) + 1;     // 대기 중이던 재생 시작도 무효
     this.stopNodes();
     const el = this._el;
     if (el) { try { el.pause(); } catch (e) { /* ignore */ } }
@@ -265,6 +277,8 @@
         try { if (!a.paused) a.pause(); } catch (e) { /* ignore */ }
       });
     }
+    /* 이 화면의 다른 소리(완성 영상 등)도 함께 끈다 — 앱 전체에서 소리는 언제나 하나 */
+    try { if (typeof S.pauseOtherMedia === 'function') S.pauseOtherMedia(el); } catch (e) { /* ignore */ }
   };
 
   /** 화면에 보이는 소리(<audio>)가 아직 살아 있는지 — 화면 상태와 어긋났는지 볼 때 쓴다 */
@@ -286,6 +300,7 @@
   AudioEngine.prototype.play = function (from) {
     this.ensure();
     /* 앞서 예약된 일시정지·남은 버퍼 노드를 먼저 정리한다 (소리 겹침 방지) */
+    this._playToken = (this._playToken || 0) + 1;
     this.stopNodes();
     const tl = S.tl;
     this.offset = S.clamp(from == null ? this.offset : from, 0, tl.total || 0);
@@ -341,19 +356,20 @@
     return S.clamp(this.offset || 0, 0, total || (this._el ? this._el.currentTime || 0 : 0));
   };
 
+  /** 멈춤 — **바로** 멈춘다. (예전에는 26ms 뒤로 미뤘는데, 화면이 백그라운드로 가면
+      타이머가 한참 늦게 돌아 <audio> 가 혼자 계속 흐르고, 돌아왔을 때 화면은 ▶ 인데
+      소리만 나는 상태가 됐다. 그 상태에서 ▶ 를 누르면 겹쳐 들렸다.)
+      멈추는 순간의 '툭' 소리는 master 를 0 으로 내려 막고, 다음 재생의 fadeIn 이 되살린다. */
   AudioEngine.prototype.pause = function () {
-    if (this._el) {
-      if (!this._pending) this.offset = this._el.currentTime || this.offset;
-      this._pending = false;
-      if (this.playing) this.fadeOut(0.02);
-      const el = this._el;
-      const token = (this._pauseToken = (this._pauseToken || 0) + 1);
-      setTimeout(() => {
-        if (this._pauseToken !== token) return;
-        try { el.pause(); } catch (e) { /* ignore */ }
-      }, 26);
-    }
+    const el = this._el;
+    if (el && !this._pending) this.offset = el.currentTime || this.offset;
+    if (el && this.playing) this.fadeOut(0.012);
     this.playing = false;
+    this._pending = false;
+    this.silence();
+    if (this.master && this.ctx) {
+      try { this.master.gain.cancelScheduledValues(this.ctx.currentTime); this.master.gain.setValueAtTime(0.0001, this.ctx.currentTime); } catch (e) { /* ignore */ }
+    }
     return this.offset;
   };
 

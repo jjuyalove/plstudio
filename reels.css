@@ -835,8 +835,14 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
 .reels-menu {
   position: absolute;
   right: 5px;
-  top: 50%;
-  transform: translateY(-46%);
+  /* 오른쪽 메뉴의 세로 자리 — 검정 디스플레이 영역(위 흰 막대 아래 ~ 아래 흰 띠 위)의
+     **정가운데**. 화면 전체(100dvh)의 가운데에 두면 위 막대가 아래 띠보다 높아서
+     메뉴가 아래로 처져 보인다(2026-12-10 지적). 그래서 무대 영역의 중심을 쓴다:
+       무대 중심 = 50% + (--stage-top - --stage-bot) / 2
+     (--stage-top·--stage-bot 은 JS 가 실제 높이를 재서 넣는다) */
+  top: calc(50% + (var(--stage-top, 104px) - var(--stage-bot, 200px)) / 2);
+  transform: translateY(-50%) scale(var(--rm-k, 1));
+  transform-origin: 50% 50%;
   z-index: 14;
   display: flex;
   flex-direction: column;
@@ -2337,7 +2343,7 @@ body.sheet-open .reels-sheet, .reels-sheet {
      화면 높이에 맞춰 간격·아이콘만 조금씩 줄인다. 자리·순서는 그대로.
    ============================================================ */
 @media (max-height: 800px) {
-  .reels-menu { gap: 7px; transform: translateY(-48%); }
+  .reels-menu { gap: 7px; }
   .rm-btn { width: 47px; }
   .rm-ico { width: 44px; height: 40px; }
   .rm-ico svg { width: 31px; height: 31px; }
