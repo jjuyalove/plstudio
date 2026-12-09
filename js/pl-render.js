@@ -975,12 +975,12 @@
       ctx.stroke();
     } else if (style === 'dotpulse') {
       /* ⑦ 점선 펄스 — 작은 점이 줄을 서 있다가 가운데가 캡슐로 솟아오른다 */
-      const N = 36;
+      const N = 30;
       const slot = w / N;
-      const dot = Math.max(2.4, slot * 0.30);
+      const dot = Math.max(2.4, slot * 0.26);
       for (let i = 0; i < N; i++) {
         const p = i / (N - 1);
-        const env = 0.30 + 0.70 * Math.pow(Math.sin(p * Math.PI), 0.85);
+        const env = 0.22 + 0.78 * Math.pow(Math.sin(p * Math.PI), 1.7);
         const v = b[Math.round(Math.abs(p - 0.5) * 2 * 63)] * env;
         const hh = Math.max(dot * 0.5, h * (0.02 + Math.pow(S.clamp(v, 0, 1.3), 1.12)));
         const grow = S.clamp((hh - dot) / (h * 0.85), 0, 1);
@@ -1038,9 +1038,9 @@
       ctx.stroke();
     } else if (style === 'dotmatrix') {
       /* ⑩ 도트 매트릭스 — 점이 격자로 쌓여 가운데에서 위아래로 자란다 */
-      const cols = 26, rows = 7;
+      const cols = 20, rows = 6;
       const slot = w / cols;
-      const r = Math.max(1.4, slot * 0.19);
+      const r = Math.max(1.3, slot * 0.16);
       const rowH = (h * 1.75) / rows;
       for (let i = 0; i < cols; i++) {
         const from = Math.round((i / cols) * 63);
@@ -1075,9 +1075,11 @@
         for (let i = 0; i <= N; i++) {
           const p = i / N;
           const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
-          const wave = 0.55 + 0.45 * Math.sin(p * Math.PI * 3.2 + L.ph + t * L.spd);
-          const hump = Math.pow(Math.sin(p * Math.PI), 0.65);
-          ys[i] = baseY - h * (0.10 + v * 0.78) * L.k * wave * hump + h * L.lift;
+          const wave = 0.52
+            + 0.40 * Math.sin(p * Math.PI * 2.2 + L.ph + t * L.spd)
+            + 0.18 * Math.sin(p * Math.PI * 5.1 + L.ph * 1.7);
+          const hump = Math.pow(Math.sin(p * Math.PI), 0.5);
+          ys[i] = baseY - h * (0.34 + v * 1.5) * L.k * wave * hump + h * L.lift;
         }
         ctx.beginPath();
         ctx.moveTo(x0, ys[0]);

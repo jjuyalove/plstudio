@@ -3499,9 +3499,9 @@
   function paintDotPulse(g, t) {
     const q = R().eqRect();
     const b = eqBands(t);
-    const N = 36;
+    const N = 30;
     const slot = q.w / N;
-    const dot = Math.max(2.4, slot * 0.30);
+    const dot = Math.max(2.4, slot * 0.26);
     const cy = q.cy;
     g.save();
     g.shadowColor = 'rgba(0,0,0,.28)';
@@ -3509,7 +3509,7 @@
     for (let i = 0; i < N; i++) {
       const p = i / (N - 1);
       /* 가운데가 크고 가장자리로 갈수록 잔잔한 점선 */
-      const env = 0.30 + 0.70 * Math.pow(Math.sin(p * Math.PI), 0.85);
+      const env = 0.22 + 0.78 * Math.pow(Math.sin(p * Math.PI), 1.7);
       const v = b[Math.round(Math.abs(p - 0.5) * 2 * 63)] * env;
       const hh = Math.max(dot * 0.5, q.h * (0.02 + Math.pow(S.clamp(v, 0, 1.3), 1.12)));
       const grow = S.clamp((hh - dot) / (q.h * 0.85), 0, 1);   // 점 → 캡슐로 솟은 정도
@@ -3598,9 +3598,9 @@
   function paintDotMatrix(g, t) {
     const q = R().eqRect();
     const b = eqBands(t);
-    const cols = 26, rows = 7;
+    const cols = 20, rows = 6;
     const slot = q.w / cols;
-    const r = Math.max(1.4, slot * 0.19);
+    const r = Math.max(1.3, slot * 0.16);
     const rowH = (q.h * 1.75) / rows;
     const cy = q.cy;
     g.save();
@@ -3649,9 +3649,11 @@
       for (let i = 0; i <= N; i++) {
         const p = i / N;
         const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
-        const wave = 0.55 + 0.45 * Math.sin(p * Math.PI * 3.2 + L.ph + t * L.spd);
-        const hump = Math.pow(Math.sin(p * Math.PI), 0.65);
-        ys[i] = baseY - q.h * (0.10 + v * 0.78) * L.k * wave * hump + q.h * L.lift;
+        const wave = 0.52
+          + 0.40 * Math.sin(p * Math.PI * 2.2 + L.ph + t * L.spd)
+          + 0.18 * Math.sin(p * Math.PI * 5.1 + L.ph * 1.7);
+        const hump = Math.pow(Math.sin(p * Math.PI), 0.5);
+        ys[i] = baseY - q.h * (0.34 + v * 1.5) * L.k * wave * hump + q.h * L.lift;
       }
       g.beginPath();
       g.moveTo(x0, ys[0]);
