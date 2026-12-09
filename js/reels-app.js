@@ -2135,7 +2135,7 @@
       title: { text: 'DAILY\nGOOD VIBES', x: 0.5, y: 0.455, scale: 1.16, color: '#FFFFFF', font: 'anton' },
       sub: { text: 'MADE FOR THE GOOD DAYS !', x: 0.5, y: 0.285, scale: 0.46, color: '#FFFFFF', font: 'playfair', italic: true, tracking: 0.09 },
       extras: [
-        { text: 'Blue rain', x: 0.5, y: 0.165, scale: 0.30, color: '#FFFFFF', font: 'playfair', italic: true, capsule: true },
+        { text: 'Blue rain', x: 0.5, y: 0.165, scale: 0.38, color: '#FFFFFF', font: 'playfair', italic: true, capsule: true },
         { text: 'A little sunshine to brighten up your everyday\nSlow moments that make everything feel a little lighter\nGood vibes for wherever the day takes you', x: 0.5, y: 0.79, scale: 0.34, color: '#FFFFFF', font: 'pretendard' }
       ],
       eq: { style: 'line', color: 'white', x: 0.5, y: 0.678, scale: 0.5 }
@@ -2167,7 +2167,7 @@
       title: { text: 'We\nWish\nYou a Very\nMerry Christmas', x: 0.5, y: 0.45, scale: 0.88, color: '#FFFCF4', font: 'caveat' },
       sub: { text: '', x: 0.5, y: 0.30, scale: 0.5, color: '#FFFFFF', font: 'caveat' },
       extras: [
-        { text: 'Blue rain', x: 0.5, y: 0.115, scale: 0.30, color: '#FFF7E8', font: 'caveat' },
+        { text: 'Blue rain', x: 0.5, y: 0.115, scale: 0.36, color: '#FFF7E8', font: 'caveat' },
         { text: 'Soft jazz, warm coffee, and snow outside the window\nA quiet morning to slow down and breathe\nCozy music for reading, working, and resting', x: 0.5, y: 0.875, scale: 0.32, color: '#FFFFFF', font: 'pretendard' }
       ],
       eq: { style: 'line', color: 'white', x: 0.5, y: 0.808, scale: 0.44 }
