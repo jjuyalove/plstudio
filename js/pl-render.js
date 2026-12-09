@@ -477,50 +477,10 @@
      · 대부분은 작고 촘촘한 미세 눈송이 · 사이사이 중간 크기 · 앞쪽에 가끔 큰 보케 눈송이
      · 가장자리가 은은하게 퍼지는 부드러운 원형 — 딱딱한 동그라미도 빗줄기도 아니다
      · 차분하고 느긋하게 내려오고 좌우로는 미세하게만 흔들린다 (눈비처럼 빠르지 않다)
-     · 위치·크기는 시드로 한 번만 정해 두어 30fps 저장에서 프레임마다 흔들리지 않는다 */
+     · 위치·크기는 시드로 한 번만 정해 두어 30fps 저장에서 프레임마다 흔들리지 않는다
+     · 작은 눈송이도 저장 영상에 그대로 남도록, 그림(스프라이트) 대신 겹친 원으로 그린다
+       (아주 작은 그림을 캔버스에 얹으면 기기에 따라 저장 영상에서 사라지는 일이 있었다) */
   const snowCache = { key: '', list: [] };
-  const flakeSprites = {};
-  function buildFlakeSprite(bokeh) {
-    const s = 64;
-    const c = document.createElement('canvas');
-    c.width = s; c.height = s;
-    const g = c.getContext('2d');
-    const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    if (bokeh) {
-      /* 앞쪽 큰 눈 — 테두리 없이 뭉개진 보케 */
-      grd.addColorStop(0, 'rgba(255,255,255,0.92)');
-      grd.addColorStop(0.30, 'rgba(255,255,255,0.66)');
-      grd.addColorStop(0.60, 'rgba(255,255,255,0.28)');
-      grd.addColorStop(0.85, 'rgba(255,255,255,0.07)');
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-    } else {
-      grd.addColorStop(0, 'rgba(255,255,255,1)');
-      grd.addColorStop(0.35, 'rgba(255,255,255,0.92)');
-      grd.addColorStop(0.62, 'rgba(255,255,255,0.34)');
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-    }
-    g.fillStyle = grd;
-    g.beginPath();
-    g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
-    g.fill();
-    return c;
-  }
-
-  /* 눈송이 그림 — 한 번 구워 두고 쓴다.
-     저장(MP4) 중 아주 오래 쓰인 캔버스가 비어 버리는 경우가 있어(그림이 사라짐),
-     같은 그림을 ImageBitmap 으로 한 번 더 구워 그쪽을 쓴다 — 구운 그림은 비지 않는다. */
-  function getFlakeSprite(bokeh) {
-    const k = bokeh ? 'bokeh' : 'flake';
-    let rec = flakeSprites[k];
-    if (!rec) rec = flakeSprites[k] = { canvas: buildFlakeSprite(bokeh), bmp: null, asked: false };
-    if (!rec.bmp && !rec.asked && typeof createImageBitmap === 'function') {
-      rec.asked = true;
-      try {
-        createImageBitmap(rec.canvas).then((b) => { rec.bmp = b; }).catch(() => { /* 캔버스로 계속 */ });
-      } catch (e) { /* 캔버스로 계속 */ }
-    }
-    return rec.bmp || rec.canvas;
-  }
 
   /* share 비중 · r 반지름(1080 기준) · a 투명도 · v 낙하 px/s · sway 좌우 흔들림 · drift 바람 · freq 흔들림 속도 */
   const SNOW_LAYERS = [
@@ -562,19 +522,34 @@
     return list;
   }
 
+  function snowDisc(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawSnow(t) {
     const list = snowParticles();
     const spanX = W + 80, spanY = H + 80;
     const spd = fxSpeed(), sz = fxSize();
     ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,1)';
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       const y = (((p.y0 + t * p.speed * spd) % spanY) + spanY) % spanY - 40;
       const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 40;
-      const size = Math.max(1.6, p.r * 2 * sz);
-      const sp = getFlakeSprite(p.bokeh);
-      ctx.globalAlpha = S.clamp(p.alpha, 0, 1);
-      ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
+      const r = Math.max(0.7, p.r * sz);
+      const a = S.clamp(p.alpha, 0, 1);
+      if (p.bokeh) {
+        /* 앞쪽 큰 눈 — 테두리 없이 뭉개진 보케 */
+        ctx.globalAlpha = a * 0.16; snowDisc(x, y, r);
+        ctx.globalAlpha = a * 0.26; snowDisc(x, y, r * 0.72);
+        ctx.globalAlpha = a * 0.40; snowDisc(x, y, r * 0.44);
+      } else {
+        ctx.globalAlpha = a * 0.40; snowDisc(x, y, r);
+        ctx.globalAlpha = a * 0.72; snowDisc(x, y, r * 0.6);
+        if (r > 2.4) { ctx.globalAlpha = a * 0.95; snowDisc(x, y, r * 0.3); }
+      }
     }
     ctx.restore();
   }
