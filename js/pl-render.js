@@ -307,34 +307,86 @@
     ctx.fillRect(0, 0, W, H);
   }
 
+  /* 사진을 아직 고르지 않았을 때의 바탕.
+     화면에서는 영상 칸(9:16·16:9·1:1)이 어두운 앱 바탕과 또렷이 갈리도록 회색으로 칠하고,
+     저장 영상은 예전 그대로 어두운 남색 바탕을 쓴다
+     (회색은 '여기 사진이 들어간다'를 보여 주는 화면용 표시이지 작품의 배경이 아니다). */
+  function paintEmptyBg(bg) {
+    const gray = bg.emptyColor && !exportSize ? bg.emptyColor : null;
+    if (gray) {
+      if (typeof gray === 'string') {
+        ctx.fillStyle = gray;
+      } else {
+        const gg = ctx.createLinearGradient(0, 0, 0, H);
+        gg.addColorStop(0, gray.top || '#7C7C7C');
+        gg.addColorStop(1, gray.bottom || gray.top || '#7C7C7C');
+        ctx.fillStyle = gg;
+      }
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#1B2440');
+    g.addColorStop(0.55, '#2B2145');
+    g.addColorStop(1, '#101726');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ---------- 정적인 배경 한 장 캐시 ----------
+     사진이 가만히 있는 동안(팬줌·켄번즈·전환 없음)은 바탕·사진·어두운 결을
+     한 번만 그려 두고, 매 프레임은 그 그림 한 장을 붙이기만 한다.
+     결과 픽셀은 그대로고(같은 자리에 같은 크기), 프레임당 그리기 비용만 준다.
+     senior.html·index.html 은 setBgCache 를 부르지 않으므로 지금과 똑같이 동작한다. */
+  let bgCacheOn = false;
+  const bgCache = { key: '', cv: null };
+  R.setBgCache = function (on) { bgCacheOn = !!on; bgCache.key = ''; };
+
+  function blitBgCache() {
+    if (!bgCache.cv || !cv) return;
+    try {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bgCache.cv, 0, 0, cv.width, cv.height);
+    } catch (e) { /* 실패하면 그냥 다음 프레임에 다시 그린다 */ }
+    finally { try { ctx.restore(); } catch (e) { /* ignore */ } }
+  }
+
+  function buildBgCache(key, paint) {
+    try {
+      if (!cv) return null;
+      const pw = cv.width, ph = cv.height;
+      const c = bgCache.cv || document.createElement('canvas');
+      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+      const g = c.getContext('2d', { alpha: false });
+      if (!g) return null;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#111418';
+      g.fillRect(0, 0, pw, ph);
+      g.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+      const old = ctx;
+      ctx = g;
+      try { paint(); } finally { ctx = old; }
+      bgCache.cv = c;
+      bgCache.key = key;
+      return c;
+    } catch (e) { return null; }
+  }
+
   function drawBackground(t) {
     const st = S.state;
     const bg = st.bg || {};
     const list = photoList();
     if (!list) {
-      /* 사진을 아직 고르지 않았을 때 — 화면에서는 영상 칸(9:16·16:9·1:1)이 어두운 앱 바탕과
-         또렷이 갈리도록 회색으로 칠한다. 어두운 남색 바탕은 화면 배경과 거의 같은 색이라
-         칸의 경계가 보이지 않았다. 저장 영상은 예전 그대로 어두운 남색 바탕을 쓴다
-         (회색은 '여기 사진이 들어간다'를 보여 주는 화면용 표시이지 작품의 배경이 아니다). */
-      const gray = bg.emptyColor && !exportSize ? bg.emptyColor : null;
-      if (gray) {
-        if (typeof gray === 'string') {
-          ctx.fillStyle = gray;
-        } else {
-          const gg = ctx.createLinearGradient(0, 0, 0, H);
-          gg.addColorStop(0, gray.top || '#7C7C7C');
-          gg.addColorStop(1, gray.bottom || gray.top || '#7C7C7C');
-          ctx.fillStyle = gg;
-        }
-        ctx.fillRect(0, 0, W, H);
-        return;
+      /* 사진이 없을 때의 바탕도 시간에 따라 변하지 않는다 — 한 번 그려 두고 붙이기만 한다 */
+      const emptyKey = ['empty', W, H, cv && cv.width, cv && cv.height, !exportSize,
+        typeof (bg.emptyColor) === 'string' ? bg.emptyColor : JSON.stringify(bg.emptyColor || null)].join('|');
+      if (bgCacheOn) {
+        if (bgCache.cv && bgCache.key === emptyKey) { blitBgCache(); return; }
+        if (buildBgCache(emptyKey, () => paintEmptyBg(bg))) { blitBgCache(); return; }
       }
-      const g = ctx.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, '#1B2440');
-      g.addColorStop(0.55, '#2B2145');
-      g.addColorStop(1, '#101726');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      paintEmptyBg(bg);
       return;
     }
     const dur = Math.max(1.5, Number(bg.photoDur) || 4);
@@ -344,10 +396,24 @@
     const i = round % n;
     const local = tt - round * dur;
     const fade = n < 2 ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
-    const view = (rec) => (bg.view && bg.view[rec.id]) || null;
     const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
 
-    /* 바탕(흰색·검정·블러)을 먼저 그리고 그 위에 사진을 앉힌다 */
+    const fadeOn = fade > 0 && local > dur - fade;
+    const paint = () => paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
+    /* 사진이 가만히 있는 동안은 한 장으로 구워 두고 붙이기만 한다 */
+    if (bgCacheOn && !bg.kenBurns && (!bg.panMode || bg.panMode === 'off') && !fadeOn) {
+      const v = (bg.view && bg.view[list[i].id]) || null;
+      const key = [W, H, cv && cv.width, cv && cv.height, i, n, list[i].id || '', bg.fit, bg.bgKind,
+        alpha, v ? `${v.s || 1},${v.x || 0},${v.y || 0}` : '-'].join('|');
+      if (bgCache.cv && bgCache.key === key) { blitBgCache(); return; }
+      if (buildBgCache(key, paint)) { blitBgCache(); return; }
+    }
+    paint();
+  }
+
+  /* 바탕(흰색·검정·블러) → 사진 → (전환 중이면) 다음 사진 */
+  function paintBgLayer(list, i, n, dur, local, fade, alpha, bg) {
+    const view = (rec) => (bg.view && bg.view[rec.id]) || null;
     if (bg.fit !== 'cover') drawBackdrop(list[i]);
     else {
       ctx.fillStyle = '#111418';
@@ -358,11 +424,11 @@
     const zoomCur = bg.kenBurns ? 1 + 0.06 * (local / dur) : 1;
     /* 릴스의 팬줌 3종 — 한 장이 보이는 시간(사진 길이)에 맞춰 처음부터 끝까지 완주 */
     const pv = panView(bg.panMode, local, dur);
-    drawOnePhoto(list[i], t, alpha, mergeView(withZoom(view(list[i]), zoomCur), pv));
+    drawOnePhoto(list[i], 0, alpha, mergeView(withZoom(view(list[i]), zoomCur), pv));
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
       const pvNext = panView(bg.panMode, 0, dur);
-      drawOnePhoto(list[(i + 1) % n], t, k * alpha, mergeView(withZoom(view(list[(i + 1) % n]), 1), pvNext));
+      drawOnePhoto(list[(i + 1) % n], 0, k * alpha, mergeView(withZoom(view(list[(i + 1) % n]), 1), pvNext));
     }
   }
 

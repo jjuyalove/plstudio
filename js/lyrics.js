@@ -56,23 +56,33 @@
     return { ko: ko.join(' '), en: en.join(' ') };
   };
 
+  /** 한 큐의 원문 줄들 — SRT 파일에 쓴 순서 그대로.
+      예전에 저장된 큐(lines 없음)는 ko·en에서 되살린다. */
+  L.linesOf = function (cue) {
+    if (!cue) return [];
+    if (Array.isArray(cue.lines) && cue.lines.length) return cue.lines.filter((x) => String(x || '').trim());
+    return [cue.ko, cue.en].filter((x) => x && String(x).trim());
+  };
+
+  /** parseSRT의 큐 하나 → 화면용 큐.
+      lines: 파일에 쓴 줄 순서 그대로 (첫 줄·둘째 줄을 한국어/영어로 바꿔치기하지 않는다)
+      ko·en: 예전 코드(색·수정·buildSRT·AI)와 맞추기 위한 보조 값 */
+  L.cueFromParsed = function (c) {
+    const sp = L.splitBilingual(c.lines);
+    return { start: c.start, end: c.end, lines: c.lines.slice(), ko: sp.ko, en: sp.en };
+  };
+
   /** bilingual cues from a single SRT (two lines per cue allowed) */
   L.cuesFromSRT = function (text) {
-    return L.parseSRT(text).map((c) => {
-      const sp = L.splitBilingual(c.lines);
-      return { start: c.start, end: c.end, ko: sp.ko, en: sp.en };
-    });
+    return L.parseSRT(text).map(L.cueFromParsed);
   };
 
   /** merge Korean + English SRTs (separate files) */
   L.cuesFromTwoSRT = function (koText, enText) {
-    const k = L.parseSRT(koText).map((c) => {
-      const sp = L.splitBilingual(c.lines);
-      return { start: c.start, end: c.end, ko: sp.ko, en: sp.en };
-    });
-    const e = L.parseSRT(enText || '').map((c) => ({ start: c.start, end: c.end, en: c.lines.join(' ') }));
-    if (!e.length) return k.map((c) => ({ start: c.start, end: c.end, ko: c.ko, en: c.en }));
-    if (!k.length) return e.map((c) => ({ start: c.start, end: c.end, ko: '', en: c.en }));
+    const k = L.parseSRT(koText).map(L.cueFromParsed);
+    const e = L.parseSRT(enText || '').map((c) => ({ start: c.start, end: c.end, lines: c.lines.slice(), en: c.lines.join(' ') }));
+    if (!e.length) return k.map((c) => ({ start: c.start, end: c.end, lines: c.lines, ko: c.ko, en: c.en }));
+    if (!k.length) return e.map((c) => ({ start: c.start, end: c.end, lines: c.lines, ko: '', en: c.en }));
     return k.map((c, i) => {
       let match = e[i];
       if (!match) {
@@ -81,15 +91,44 @@
         e.forEach((x) => { const d = Math.abs(x.start - c.start); if (d < bd) { bd = d; best = x; } });
         match = best && bd < 6 ? best : null;
       }
-      return { start: c.start, end: c.end, ko: c.ko, en: (match && match.en) || c.en || '' };
+      const en = (match && match.en) || c.en || '';
+      /* 두 파일을 합친 큐는 원문 줄들 뒤에 번역 줄을 붙인다 */
+      const lines = (c.lines || []).slice();
+      if (en && lines.indexOf(en) < 0) lines.push(en);
+      return { start: c.start, end: c.end, lines, ko: c.ko, en };
     });
   };
 
-  /** build .srt text from cues */
+  /** 가사 수정에서 고친 한국어·영어 글자를 큐의 줄 순서에 다시 끼워 넣는다 */
+  L.rebuildLines = function (cue, ko, en) {
+    const koParts = String(ko == null ? '' : ko).split('\n').map((s) => s.trim()).filter(Boolean);
+    const enParts = String(en == null ? '' : en).split('\n').map((s) => s.trim()).filter(Boolean);
+    const base = (cue && Array.isArray(cue.lines) && cue.lines.length) ? cue.lines : null;
+    if (!base) {
+      const out = koParts.slice();
+      enParts.forEach((x) => { if (out.indexOf(x) < 0) out.push(x); });
+      return out;
+    }
+    /* 한 언어만 있는 큐(영어만 있는 SRT 등)는 고친 줄을 그대로 쓴다 */
+    const cu = cue || {};
+    const onlyOne = !enParts.length && !String(cu.en || '').trim();
+    if (onlyOne) return koParts.length ? koParts : base.slice();
+    const out = [];
+    let ki = 0, ei = 0;
+    base.forEach((ln) => {
+      if (L.hasHangul(ln)) { if (ki < koParts.length) out.push(koParts[ki++]); }
+      else if (ei < enParts.length) out.push(enParts[ei++]);
+    });
+    while (ki < koParts.length) out.push(koParts[ki++]);
+    while (ei < enParts.length) out.push(enParts[ei++]);
+    return out;
+  };
+
+  /** build .srt text from cues — 파일에 쓴 줄 순서 그대로 */
   L.buildSRT = function (cues) {
     const list = (cues || []).slice().sort((a, b) => a.start - b.start);
     return list.map((c, i) => {
-      const body = [c.ko, c.en].filter((x) => x && String(x).trim()).join('\n');
+      const body = L.linesOf(c).join('\n');
       return `${i + 1}\n${S.fmtSrt(c.start)} --> ${S.fmtSrt(c.end)}\n${body || ' '}\n`;
     }).join('\n');
   };
@@ -122,11 +161,14 @@
     for (let i = 0; i < n; i++) {
       const start = lead + step * i;
       const end = Math.min(duration - 0.1, start + step * 0.94);
+      const ko = koLines[i] || '';
+      const en = enLines[i] || '';
       out.push({
         start: Math.round(start * 100) / 100,
         end: Math.round(Math.max(end, start + 0.4) * 100) / 100,
-        ko: koLines[i] || '',
-        en: enLines[i] || ''
+        lines: [ko, en].filter((x) => String(x || '').trim()),
+        ko,
+        en
       });
     }
     return out;

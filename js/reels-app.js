@@ -126,8 +126,11 @@
     st.fx = { kinds: [], kind: 'none', amount: 0.6, speed: 1, size: 1 };
     st.eq = { style: null, amp: 1, color: 'white' };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
-    st.anim = 'fade';
-    st.lyricPt = 15;          // 가사(자막) 기본 크기 15pt
+    st.anim = 'slideup';      // 가사 애니메이션 기본값 — 위로 슬라이드
+    st.saveQ = '1080';        // 저장 화질 — 유튜브에 올리는 1080p가 기본
+    st.lyricPt = 15;          // (예전 이름) 가사 크기 — lyricPtKo 와 같이 맞춰 둔다
+    st.lyricPtKo = 15;        // 한국어 가사 크기 15pt
+    st.lyricPtEn = 15;        // 영어 가사 크기 15pt (기본은 둘 다 같은 크기)
     st.cues = [];
     st.cueName = '';
     st.els = {
@@ -151,6 +154,8 @@
       S.engine.onEnded = onTrackEnded;
       S.Renderer.init($('#sceneCanvas'));
       installEqPainter();
+      /* 저장 속도 — 사진이 가만히 있는 동안 배경을 한 번만 그려 두고 붙이기만 한다 */
+      try { R().setBgCache(true); } catch (e) { /* 없으면 그냥 예전처럼 */ }
 
       bindHome();
       bindSheet();
@@ -1884,6 +1889,7 @@
     const edit = $('#btnLyricEdit');
     const colorBox = $('#lyColorSection');
     const animBox = $('#animSection');
+    const sizeBox = $('#lySizeSection');
     if (st.cues.length) {
       box.hidden = false;
       box.classList.add('is-on');
@@ -1891,6 +1897,7 @@
         + '<span class="ls-hint">미리보기에서 글자 색을 바로 바꿔 볼 수 있어요</span>';
       if (colorBox) colorBox.hidden = false;
       if (animBox) animBox.hidden = false;
+      if (sizeBox) sizeBox.hidden = false;
       $('#btnSrtUpload').classList.add('is-done');
       edit.hidden = false;
     } else {
@@ -1899,6 +1906,7 @@
       box.textContent = '';
       if (colorBox) colorBox.hidden = true;
       if (animBox) animBox.hidden = true;
+      if (sizeBox) sizeBox.hidden = true;
       $('#btnSrtUpload').classList.remove('is-done');
       edit.hidden = true;
     }
@@ -1933,13 +1941,15 @@
 
   function saveLyricEdit() {
     if (!st.cues.length) { closeModal('lyricEditModal'); return; }
-    const next = st.cues.map((c) => ({ start: c.start, end: c.end, ko: c.ko || '', en: c.en || '' }));
+    const next = st.cues.map((c) => ({ start: c.start, end: c.end, lines: (c.lines || []).slice(), ko: c.ko || '', en: c.en || '' }));
     $$('#lyricRows [data-i]').forEach((el) => {
       const i = Number(el.dataset.i);
       if (!next[i]) return;
       if (el.dataset.en) next[i].en = el.value.trim();
       else next[i].ko = el.value.trim();
     });
+    /* 고친 글자를 원래 줄 순서에 다시 끼워 넣는다 (SRT에 쓴 순서 유지) */
+    next.forEach((c) => { c.lines = L.rebuildLines(c, c.ko, c.en); });
     if (!next.some((c) => (c.ko || '').trim() || (c.en || '').trim())) {
       toast('가사가 비었어요. 한 줄이라도 적어 주세요.', 'err');
       return;
@@ -2133,11 +2143,28 @@
     $('#animChips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-anim]');
       if (!b) return;
-      st.anim = b.dataset.anim;
+      st.anim = animName(b.dataset.anim);
       syncAnim();
       draw();
       savePrefs();
     });
+    /* 가사 크기 — 한국어·영어를 따로. 끌어 보면 미리보기에 바로 보이고,
+       손을 떼면 저장한다 (미리보기·저장 영상이 같은 값을 쓴다) */
+    const onSize = (which) => (e) => {
+      const v = S.clamp(Number(e.target.value) || LYRIC_PT_DEF, LYRIC_PT_MIN, LYRIC_PT_MAX);
+      if (which === 'ko') { st.lyricPtKo = v; st.lyricPt = v; }
+      else st.lyricPtEn = v;
+      syncAnim();
+      draw();
+    };
+    const bindSize = (sel, which) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('input', onSize(which));
+      el.addEventListener('change', () => savePrefs());
+    };
+    bindSize('#lyKoRange', 'ko');
+    bindSize('#lyEnRange', 'en');
 
     /* 글자 고치기 팝업 */
     $('#btnTextClose').addEventListener('click', () => { editingExtraId = null; closeModal('textModal'); });
@@ -3040,17 +3067,24 @@
 
   /* ============================================================
      가사 — 5가지 애니메이션을 릴스가 직접 그린다
-     1) story   인스타 스토리형 — 낱말마다 리듬 있게 크게 작게
-     2) roll    롤 — 이전·지금·다음 줄이 촘촘하게 돌아간다
-     3) karaoke 노래방 — 부르는 대로 채워진다
-     4) fade    페이드
-     5) none    애니메이션 없음
-     색은 흰색(기본)·노랑주황 등 고른 색 그대로, 두 줄 가사도 그대로 그린다.
+     1) scrollup 위로 스크롤 — 새 가사가 아래에서 올라오고, 이전 가사는 위로
+                 밀려 올라가며 작아진다 (페이드 없음 — 투명도는 그대로)
+     2) slideup  위로 슬라이드 — 짧게 올라오며 짧은 페이드(약 0.2초)
+     3) karaoke  노래방 자막 — 부르는 대로 채워진다
+     4) fade     페이드 — 제자리에서 나타났다 사라진다
+     5) none     애니메이션 없이 바로 표시
+     줄은 **SRT에 쓴 순서 그대로** 그린다. 한국어 줄·영어 줄에 각각 따로 고른
+     글자 크기(lyricPtKo·lyricPtEn)를 쓴다. 색은 첫째 줄이 기본 색, 둘째 줄부터 색2.
      (pl-render 는 건드리지 않고, 그릴 때 가사만 잠깐 꺼 두고 우리가 그린다)
      ============================================================ */
-  const LYRIC_ANIMS = { story: 1, roll: 1, karaoke: 1, fade: 1, none: 1 };
-  const ROLL_SEC = 0.42;    // 한 줄이 올라와 자리 잡는 데 걸리는 시간
-  const rollEase = (v) => { v = S.clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const LYRIC_ANIMS = { scrollup: 1, slideup: 1, karaoke: 1, fade: 1, none: 1 };
+  /* 예전에 저장된 값은 새 이름으로 안전하게 옮긴다 (기본: 위로 슬라이드) */
+  const ANIM_LEGACY = { story: 'slideup', roll: 'slideup', updown: 'slideup', slide: 'slideup', scroll: 'scrollup' };
+  const TR_SCROLL = 0.45;   // 위로 스크롤 — 이전 가사가 함께 보이는 시간
+  const eOut = (v) => { v = S.clamp(v, 0, 1); return 1 - (1 - v) * (1 - v) * (1 - v); };
+  const LYRIC_PT_MIN = 11;
+  const LYRIC_PT_MAX = 28;
+  const LYRIC_PT_DEF = 15;
 
   function lyricFont() { return R().FONT[st.font] || R().FONT.dandi; }
   function lyricColor() {
@@ -3069,7 +3103,69 @@
     const c = el && el.karaokeColor;
     return (typeof c === 'string' && c) ? c : '#FFC93C';
   }
-  function lyricAnim() { return LYRIC_ANIMS[st.anim] ? st.anim : 'fade'; }
+  function lyricAnim() { const a = st.anim; return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'slideup'); }
+  function animName(a) { return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'slideup'); }
+
+  /* 가사 글자 크기 — 한국어·영어를 따로 (pt → 캔버스 px, pl-render 와 같은 환산) */
+  function lyricPtOf(v) {
+    const n = Number(v);
+    return n > 0 ? S.clamp(n, LYRIC_PT_MIN, LYRIC_PT_MAX) : LYRIC_PT_DEF;
+  }
+  function lyricPtKo() { return lyricPtOf(st.lyricPtKo); }
+  function lyricPtEn() { return lyricPtOf(st.lyricPtEn); }
+  function ptToPx(pt) {
+    const { W, H } = R().size();
+    return (pt * (96 / 72)) * (Math.min(W, H) / 390);
+  }
+  /** 한 줄의 글자 크기(px) — 한글이 있으면 한국어 크기, 없으면 영어 크기 */
+  function linePx(line, elScale) {
+    const f = lyricFont();
+    const pt = L.hasHangul(line) ? lyricPtKo() : lyricPtEn();
+    return Math.max(10, ptToPx(pt) * f.sizeScale * (elScale || 1));
+  }
+
+  /** 큐 → 화면 줄들 (SRT 순서 그대로, 줄마다 제 크기·색) */
+  function lyricRows(g, cue, elScale, maxW) {
+    const f = lyricFont();
+    const rows = [];
+    const src = L.linesOf(cue);
+    src.forEach((ln, i) => {
+      const size = linePx(ln, elScale);
+      g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`;
+      wrapLyric(g, ln, size, maxW).forEach((text) => {
+        rows.push({ text, size, lh: size * f.lineRatio, color: i === 0 ? lyricColor() : lyricColor2() });
+      });
+    });
+    return rows;
+  }
+
+  function rowsHeight(rows) { return rows.reduce((a, r) => a + r.lh, 0); }
+
+  /** 줄 묶음을 가운데(cy)에 맞춰 그린다. scale 로 통째로 줄일 수 있다(이전 가사).
+      (글자를 그림까지 구워 두는 캐시도 해 봤지만, 곡마다 줄이 달라 매번 새로 굽게 되어
+       오히려 느렸다 — 1080p 30초 저장 9.9초 → 10.2초. 그래서 직접 그리는 방식을 그대로 쓴다.) */
+  function drawRows(g, rows, cx, cy, scale, alpha) {
+    if (!rows.length) return null;
+    const f = lyricFont();
+    const sc = scale == null ? 1 : scale;
+    const total = rowsHeight(rows) * sc;
+    let y = cy - total / 2;
+    let widest = 0;
+    const wa = S.clamp(alpha == null ? 1 : alpha, 0, 1);
+    g.shadowColor = 'rgba(0,0,0,0.6)';
+    rows.forEach((r) => {
+      const size = Math.max(8, r.size * sc);
+      const lh = r.lh * sc;
+      g.font = `${f.weight} ${size}px ${f.family}`;
+      g.shadowBlur = size * 0.3;
+      g.fillStyle = r.color;
+      g.globalAlpha = wa;
+      g.fillText(r.text, cx, y + lh / 2);
+      widest = Math.max(widest, g.measureText(r.text).width);
+      y += lh;
+    });
+    return { total, widest, top: cy - total / 2, bottom: cy + total / 2 };
+  }
 
   /** 그 시간에 걸쳐 있는 가사 줄 번호 (없으면 -1) */
   function cueIndexAtT(t) {
@@ -3096,239 +3192,111 @@
     return out;
   }
 
-  /* ---------- 롤 (이전·지금·다음 줄) ---------- */
-  function rollCue(t) {
-    const cues = st.cues || [];
-    if (!cues.length) return null;
-    let cur = -1;
-    for (let i = 0; i < cues.length; i++) {
-      if (t >= cues[i].start && t < cues[i].end) { cur = i; break; }
-    }
-    let anchor = cur;
-    if (anchor < 0) {
-      /* 간주·전주 — 다음 줄이 있으면 그 줄이 올라오는 중, 없으면 마지막 줄 */
-      let nx = -1;
-      for (let i = 0; i < cues.length; i++) { if (cues[i].start > t) { nx = i; break; } }
-      anchor = nx >= 0 ? nx : cues.length - 1;
-      if (t > cues[cues.length - 1].end + 1.2) return null;
-      if (t < cues[anchor].start - ROLL_SEC * 2) return null;
-    }
-    const c = cues[anchor];
-    const nxStart = cues[anchor + 1] ? cues[anchor + 1].start : c.end + 1e6;
-    const sIn = rollEase((t - (c.start - ROLL_SEC)) / ROLL_SEC);
-    const sOut = rollEase((t - (nxStart - ROLL_SEC)) / ROLL_SEC);
-    return { c, index: anchor, prev: cues[anchor - 1] || null, next: cues[anchor + 1] || null, sIn, sOut };
-  }
 
-  function paintRollLyrics(g, t) {
-    const hit = rollCue(t);
-    if (!hit) return null;
-    const el = st.els && st.els.lyrics;
-    if (!el) return null;
-    const f = lyricFont();
-    const { W, H } = R().size();
-    const base = Math.max(10, R().lyricSize() * f.sizeScale * (el.scale || 1));
-    const maxW = W * 0.9;
-    const row = base * 1.28;                 // 줄 사이를 촘촘하게
-    const cx = (el.x == null ? 0.5 : el.x) * W;
-    const cy = (el.y == null ? 0.8 : el.y) * H;
-    const shift = (1 - hit.sIn) * row - hit.sOut * row;
-    const color = lyricColor();
-    const color2 = lyricColor2();
-    const setF = (size) => { g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`; };
-
-    const rows = [
-      { cue: hit.prev, size: base * 0.74, dy: -row, alpha: 0.50 * hit.sIn * (1 - hit.sOut) },
-      { cue: hit.c, size: base, dy: 0, alpha: Math.min(1, hit.sIn * 1.1) * (1 - 0.58 * hit.sOut) },
-      { cue: hit.next, size: base * 0.74, dy: row, alpha: 0.50 + 0.5 * hit.sOut }
-    ];
-
-    let box = null;
-    g.save();
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = color;
-    g.shadowColor = 'rgba(0,0,0,0.6)';
-    rows.forEach((r, ri) => {
-      if (!r.cue || r.alpha <= 0.01) return;
-      setF(r.size);
-      const lines = wrapLyric(g, r.cue.ko || r.cue.en || '', r.size, maxW);
-      if (!lines.length) return;
-      const lhR = r.size * f.lineRatio;
-      const top = cy + r.dy + shift - ((lines.length - 1) * lhR) / 2;
-      g.globalAlpha = S.clamp(r.alpha, 0, 1);
-      g.shadowBlur = r.size * 0.3;
-      let widest = 0;
-      g.fillStyle = color;
-      lines.forEach((ln, i) => {
-        g.fillStyle = i === 0 ? color : color2;
-        g.fillText(ln, cx, top + i * lhR);
-        widest = Math.max(widest, g.measureText(ln).width);
-      });
-      if (ri === 1) {
-        const en = r.cue.en && r.cue.en.trim() && r.cue.en !== r.cue.ko ? r.cue.en : '';
-        const bottom = top + (lines.length - 1) * lhR;
-        if (en) {
-          const ep = r.size * 0.56;
-          setF(ep);
-          g.fillStyle = color2;
-          g.globalAlpha = S.clamp(r.alpha, 0, 1) * 0.85;
-          g.fillText(en, cx, bottom + lhR * 0.55);
-        }
-        box = {
-          x0: cx - widest / 2 - r.size * 0.1,
-          x1: cx + widest / 2 + r.size * 0.1,
-          y0: top - r.size * 0.62,
-          y1: bottom + r.size * 0.62
-        };
-      }
-    });
-    g.restore();
-    return box;
-  }
-
-  /* ---------- 나머지 4종 (스토리·노래방·페이드·없음) ---------- */
-  const easeOutBack = (v) => {
-    const c1 = 1.70158, c3 = c1 + 1;
-    return 1 + c3 * Math.pow(v - 1, 3) + c1 * Math.pow(v - 1, 2);
-  };
-
+  /* ---------- 5종 그리기 ---------- */
   function paintLyricsOwn(g, t) {
     const anim = lyricAnim();
-    if (anim === 'roll') return paintRollLyrics(g, t);
     const el = st.els && st.els.lyrics;
+    const cues = st.cues || [];
+    if (!el || !cues.length) return null;
     const idx = cueIndexAtT(t);
-    if (!el || idx < 0) return null;
-    const cue = st.cues[idx];
-    const f = lyricFont();
+    if (idx < 0) return null;            // 간주·전주 — 가사가 없는 자리
+    const cue = cues[idx];
     const { W, H } = R().size();
-    const base = Math.max(10, R().lyricSize() * f.sizeScale * (el.scale || 1));
     const maxW = W * 0.9;
-    const lh = base * f.lineRatio;
     const cx = (el.x == null ? 0.5 : el.x) * W;
     const cy = (el.y == null ? 0.8 : el.y) * H;
-    const color = lyricColor();
-    const color2 = lyricColor2();
-    const setF = (size) => { g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`; };
+    const elScale = el.scale || 1;
 
-    setF(base);
-    const lines = wrapLyric(g, cue.ko || cue.en || '', base, maxW);
-    if (!lines.length) return null;
-    const top = cy - ((lines.length - 1) * lh) / 2;
-    const span = Math.max(0.2, cue.end - cue.start - 0.06);
-    const prog = S.clamp((t - cue.start) / span, 0, 1);
-
-    let alpha = 1;
-    let lift = 0;
-    if (anim === 'fade') {
-      const inT = Math.min(1, Math.max(0, (t - cue.start) / 0.28));
-      const outT = Math.min(1, Math.max(0, (cue.end - t) / 0.32));
-      alpha = Math.min(inT, outT);
-      lift = (1 - inT) * base * 0.35;
-    } else if (anim === 'none') {
-      alpha = 1;
-      lift = 0;
-    }
-
-    let widest = 0;
-    let box = null;
     g.save();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillStyle = color;
-    g.shadowColor = 'rgba(0,0,0,0.6)';
-    g.shadowBlur = base * 0.3;
 
-    if (anim === 'story') {
-      /* 스토리 — 낱말마다 톡 튀어나오며 크게 작게 (줄마다 따로) */
-      const appear = 0.055;         // 낱말이 차례로 나오는 간격
-      let k = 0;
-      lines.forEach((ln, li) => {
-        const tokens = ln.split(/(\s+)/).filter((w) => w.length);
-        setF(base);
-        g.fillStyle = li === 0 ? color : color2;
-        const widths = tokens.map((w) => g.measureText(w).width);
-        const total = widths.reduce((a, b2) => a + b2, 0);
-        let x = cx - total / 2;
-        const y = top + li * lh + lift;
-        tokens.forEach((w, wi) => {
-          const ww = widths[wi];
-          const reveal = cue.start + k * appear;
-          const pop = S.clamp((t - reveal) / 0.34, 0, 1);
-          const pulse = 1 + 0.045 * Math.sin((t - cue.start) * 6.2 - k * 0.5);
-          const scale = Math.max(0.55, 0.72 + 0.28 * easeOutBack(pop)) * pulse;
-          g.save();
-          g.globalAlpha = S.clamp(pop, 0, 1) * alpha;
-          g.translate(x + ww / 2, y);
-          g.scale(scale, scale);
-          g.fillText(w, 0, 0);
-          g.restore();
-          x += ww;
-          k++;
-        });
-        widest = Math.max(widest, total);
-        if (li === lines.length - 1) {
-          box = { x0: cx - total / 2 - base * 0.2, x1: cx + total / 2 + base * 0.2, y0: y - base * 0.7, y1: y + base * 0.7 };
+    const rows = lyricRows(g, cue, elScale, maxW);
+    if (!rows.length) { g.restore(); return null; }
+    const blockH = rowsHeight(rows);
+    const pad = Math.max.apply(null, rows.map((r) => r.size)) * 0.62;
+    const span = Math.max(0.2, cue.end - cue.start - 0.06);
+    const prog = S.clamp((t - cue.start) / span, 0, 1);
+    let box = null;
+
+    if (anim === 'scrollup') {
+      /* 위로 스크롤 — 투명도는 건드리지 않고 위치·크기만.
+         새 가사는 아래에서 올라오고, 이전 가사는 위로 밀리며 0.7배로 작아진다.
+         두 가사가 함께 보이는 것은 cue가 바뀌는 짧은 구간(0.45초)뿐이다. */
+      const sIn = eOut((t - cue.start) / TR_SCROLL);
+      const gap = Math.max(blockH * 0.12, 10);
+      const cyCur = cy + (1 - sIn) * (blockH + gap);
+      const prev = cues[idx - 1];
+      if (prev && sIn < 0.995) {
+        const pRows = lyricRows(g, prev, elScale, maxW);
+        if (pRows.length) {
+          const s = 1 - 0.3 * sIn;               // 1 → 0.7배
+          const pH = rowsHeight(pRows) * s;
+          const pCy = cyCur - blockH / 2 - gap * (1 + 0.9 * sIn) - pH / 2;
+          drawRows(g, pRows, cx, pCy, s, 1);
         }
-      });
+      }
+      box = drawRows(g, rows, cx, cyCur, 1, 1);
+    } else if (anim === 'slideup') {
+      /* 위로 슬라이드 — 짧게 올라오며 짧은 페이드(0.2초) */
+      const inT = eOut((t - cue.start) / 0.2);
+      const outT = S.clamp((cue.end - t) / 0.25, 0, 1);
+      const rise = (1 - eOut((t - cue.start) / 0.35)) * blockH * 0.35;
+      box = drawRows(g, rows, cx, cy + rise, 1, Math.min(inT, outT));
+    } else if (anim === 'karaoke') {
+      /* 노래방 — 부르는 대로 지나간 글자를 채운다 */
+      const inT = S.clamp((t - cue.start) / 0.2, 0, 1);
+      const outT = S.clamp((cue.end - t) / 0.25, 0, 1);
+      box = drawRows(g, rows, cx, cy, 1, Math.min(inT, outT));
+      if (box) karaokeFillRows(g, rows, cx, box.top, prog);
+    } else if (anim === 'fade') {
+      const inT = S.clamp((t - cue.start) / 0.28, 0, 1);
+      const outT = S.clamp((cue.end - t) / 0.32, 0, 1);
+      box = drawRows(g, rows, cx, cy, 1, Math.min(inT, outT));
     } else {
-      /* 페이드 · 없음 · 노래방 — 줄 전체를 그린다 */
-      g.globalAlpha = alpha;
-      lines.forEach((ln, i) => {
-        g.fillStyle = i === 0 ? color : color2;
-        g.fillText(ln, cx, top + i * lh + lift);
-        widest = Math.max(widest, g.measureText(ln).width);
-      });
-      if (anim === 'karaoke') karaokeFill(g, lines, base, maxW, cx, top + lift, lh, prog);
-      box = {
-        x0: cx - widest / 2 - base * 0.12,
-        x1: cx + widest / 2 + base * 0.12,
-        y0: top + lift - base * 0.62,
-        y1: top + lift + (lines.length - 1) * lh + base * 0.62
-      };
-    }
-
-    /* 영어 가사는 아래에 작게 */
-    const en = cue.en && cue.en.trim() && cue.en !== cue.ko ? cue.en : '';
-    if (en && anim !== 'roll') {
-      const ep = base * 0.56;
-      setF(ep);
-      g.fillStyle = color2;
-      g.globalAlpha = 0.85 * alpha;
-      const ey = top + (lines.length - 1) * lh + lh * 0.58;
-      g.fillText(en, cx, ey);
-      if (box) box.y1 = Math.max(box.y1, ey + ep * 0.6);
+      /* 없음 — 애니메이션 없이 바로 표시 */
+      box = drawRows(g, rows, cx, cy, 1, 1);
     }
     g.restore();
-    return box;
+    if (!box) return null;
+    return {
+      x0: cx - box.widest / 2 - pad,
+      x1: cx + box.widest / 2 + pad,
+      y0: box.top - pad,
+      y1: box.bottom + pad
+    };
   }
 
-  /* 노래방 채우기 — 지나간 글자만 노란색으로 덮어 그린다 */
-  function karaokeFill(g, lines, base, maxW, cx, top, lh, prog) {
+  /* 노래방 채우기 — 줄마다 제 크기 그대로, 지나간 글자만 노란색으로 덮어 그린다 */
+  function karaokeFillRows(g, rows, cx, top, prog) {
     const f = lyricFont();
-    const total = lines.reduce((a, ln) => a + ln.length, 0);
+    const total = rows.reduce((a, r) => a + r.text.length, 0);
     let need = Math.round(total * prog);
     if (need <= 0) return;
     g.save();
-    g.font = `${f.weight} ${Math.max(8, base)}px ${f.family}`;
     g.fillStyle = karaokeColor();
     g.globalAlpha = 1;
-    g.shadowBlur = base * 0.25;
-    for (let i = 0; i < lines.length && need > 0; i++) {
-      const ln = lines[i];
-      const take = Math.min(ln.length, need);
+    let y = top;
+    for (const r of rows) {
+      if (need <= 0) break;
+      const size = Math.max(8, r.size);
+      const take = Math.min(r.text.length, need);
       if (take > 0) {
-        const lw = g.measureText(ln).width;
-        const partW = g.measureText(ln.slice(0, take)).width;
-        const y = top + i * lh;
+        g.font = `${f.weight} ${size}px ${f.family}`;
+        g.shadowBlur = size * 0.25;
+        const lw = g.measureText(r.text).width;
+        const partW = g.measureText(r.text.slice(0, take)).width;
+        const yy = y + r.lh / 2;
         g.save();
         g.beginPath();
-        g.rect(cx - lw / 2, y - base * 0.95, Math.max(0.5, partW), base * 1.9);
+        g.rect(cx - lw / 2, yy - size * 0.95, Math.max(0.5, partW), size * 1.9);
         g.clip();
-        g.fillText(ln, cx, y);
+        g.fillText(r.text, cx, yy);
         g.restore();
         need -= take;
       }
+      y += r.lh;
     }
     g.restore();
   }
@@ -3617,7 +3585,16 @@
     });
   }
   function syncAnim() {
-    $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', b.dataset.anim === (st.anim || 'fade')));
+    const cur = lyricAnim();
+    $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', animName(b.dataset.anim) === cur));
+    const ko = $('#lyKoRange');
+    const en = $('#lyEnRange');
+    if (ko) ko.value = String(lyricPtKo());
+    if (en) en.value = String(lyricPtEn());
+    const koV = $('#lyKoVal');
+    const enV = $('#lyEnVal');
+    if (koV) koV.textContent = String(lyricPtKo());
+    if (enV) enV.textContent = String(lyricPtEn());
   }
 
   /* ---------- 미리보기 손짓: 한 손가락으로 끌어 옮기기 · 톡 누르면 선택 · 크게보기 · 두 번 톡 → 그 자리에서 글자 고치기
@@ -4038,6 +4015,15 @@
     $('#btnCancelSave').addEventListener('click', cancelSave);
     $('#btnGoHome').addEventListener('click', () => { revokeBlob(); goHome(); });
     $('#btnShare').addEventListener('click', shareVideo);
+    /* 저장 화질 — 720p(빠름) / 1080p(유튜브). 고르면 저장 단추에 크기가 바로 보인다 */
+    const qChips = $('#saveQChips');
+    if (qChips) qChips.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-q]');
+      if (!b) return;
+      st.saveQ = SAVE_QS[b.dataset.q] ? b.dataset.q : '1080';
+      updateSaveUI();
+      savePrefs();
+    });
   }
 
   /* 저장 취소 — 상태를 바로 비운다. (비우지 않아 다시 저장이 무반응이던 버그)
@@ -4064,10 +4050,13 @@
     const total = n ? (S.tl.total || (tr && tr.duration) || 0) : 0;
     const btn = $('#btnSave');
     if (!btn) return;
+    syncSaveQ();
+    const d = exportDims();
+    const qTxt = `${d.OW}×${d.OH}`;
     if (n) {
       btn.disabled = false;
       $('#saveLabel').textContent = '영상 저장';
-      $('#saveSub').textContent = n > 1 ? `${clock(total)} · ${n}곡 이어서` : `${clock(total)} · ${tr.name}`;
+      $('#saveSub').textContent = n > 1 ? `${qTxt} · ${clock(total)} · ${n}곡 이어서` : `${qTxt} · ${clock(total)} · ${tr.name}`;
     } else {
       btn.disabled = true;
       $('#saveLabel').textContent = '영상 저장';
@@ -4320,17 +4309,66 @@
     S.recalc();
   }
 
-  async function runFastExport() {
+  /* ---------- 저장 화질 (720p · 빠름 / 1080p · 유튜브) ----------
+     1080p 는 그리는 판 크기 그대로(9:16 1080×1920 · 4:5 1080×1350 · 16:9 1920×1080
+     · 1:1 1080×1080) 로 저장한다. 720p 는 예전처럼 짧은 변 720/1280 에 맞춤다. */
+  const SAVE_QS = { '720': 1, '1080': 1 };
+  function saveQ() { return SAVE_QS[st.saveQ] ? st.saveQ : '1080'; }
+  function exportDims() {
     const A = ASPECTS[st.aspect] || ASPECTS['16:9'];
     const W = A.w, H = A.h;
-    const outScale = A.outW ? A.outW / W : Math.min(1, 1280 / Math.max(W, H));
-    const OW = Math.max(2, Math.round((W * outScale) / 2) * 2);
-    const OH = Math.max(2, Math.round((H * outScale) / 2) * 2);
-    const bitrate = Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
+    if (saveQ() === '1080') return { W, H, OW: W, OH: H };
+    const s = A.outW ? A.outW / W : Math.min(1, 1280 / Math.max(W, H));
+    return {
+      W, H,
+      OW: Math.max(2, Math.round((W * s) / 2) * 2),
+      OH: Math.max(2, Math.round((H * s) / 2) * 2)
+    };
+  }
+  function syncSaveQ() {
+    const q = saveQ();
+    $$('#saveQChips [data-q]').forEach((b) => {
+      const on = b.dataset.q === q;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /* 저장 시간 계측 — window.PL_EXPORT_PROFILE = true 로 켜면 콘솔에 구간별 표를 남긴다
+     (시중 사용자에게는 켜지지 않으므로 저장 화면·속도에 영향이 없다) */
+  function exportProf() {
+    try {
+      if (!window.PL_EXPORT_PROFILE) return null;
+      return { t: {}, n: 0, startedAt: performance.now(), total: 0 };
+    } catch (e) { return null; }
+  }
+  function exportProfTable(p) {
+    const per = (v) => +(v / Math.max(1, p.n)).toFixed(2);
+    const rows = Object.keys(p.t).map((k) => ({ 구간: k, 초: +(p.t[k] / 1000).toFixed(3), '프레임당 ms': per(p.t[k]) }));
+    rows.push({ 구간: '(전체)', 초: +(p.total / 1000).toFixed(3), '프레임당 ms': per(p.total) });
+    rows.push({ 구간: '(초당 프레임)', 초: +(p.n / Math.max(0.001, p.total / 1000)).toFixed(2), '프레임당 ms': 0 });
+    try { window.__profRows = rows; } catch (e) { /* ignore */ }
+    return rows;
+  }
+
+  async function runFastExport() {
+    const dims = exportDims();
+    const Q = saveQ();
+    const qLabel = Q + 'p';
+    const W = dims.W, H = dims.H;
+    const OW = dims.OW, OH = dims.OH;
+    /* 1080p는 유튜브 권장 화질에 맞춰 비트레이트를 넉넉히, 720p는 예전과 같은 값 */
+    const bitrate = Q === '1080'
+      ? Math.min(9000000, Math.max(6000000, Math.round(OW * OH * 3.2)))
+      : Math.min(4000000, Math.max(2200000, Math.round(OW * OH * 3.2)));
     /* 이퀄라이저를 골라 두었을 때만 소리 분석(FFT)을 돌린다 */
     const eqOn = !!(eqChosen && st.eq && st.eq.style && st.eq.style !== 'off');
 
-    setProgress({ pct: 3, note: '음악을 담을 준비 중…' });
+    const PROF = exportProf();
+    const mark = () => (PROF ? performance.now() : 0);
+    const addT = (k, ms) => { if (PROF && ms > 0) PROF.t[k] = (PROF.t[k] || 0) + ms; };
+
+    setProgress({ pct: 3, note: `${qLabel} · ${OW}×${OH} 준비 중…` });
     await ensureTrackDurations();
     if (!exporting || exporting.cancelled) return null;
     const duration = Math.max(0.1, S.tl.total || 0);
@@ -4496,14 +4534,24 @@
 
           const gtime = i / FPS;
           localT = Math.max(0, gtime - segStart);
+          const tD0 = PROF ? performance.now() : 0;
           paintOut(gtime);
+          const tD1 = PROF ? performance.now() : 0;
           const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          const tF0 = PROF ? performance.now() : 0;
           try { venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
           finally { frame.close(); }
+          if (PROF) {
+            addT('draw', tD1 - tD0);
+            addT('frame', tF0 - tD1);
+            addT('encode', performance.now() - tF0);
+            PROF.n++;
+          }
 
           doneFrames++;
           if (i % 15 === 0 || i === totalFrames - 1) {
-            setProgress({ pct: 6 + (doneFrames / totalFrames) * 76, note: `영상 만드는 중 ${doneFrames}/${totalFrames}` });
+            const pct = 6 + (doneFrames / totalFrames) * 76;
+            setProgress({ pct, note: `${qLabel}로 만드는 중 · ${Math.round(pct)}%` });
             await nextTask();
           }
         }
@@ -4537,8 +4585,14 @@
       if (!exporting || exporting.cancelled) return null;
       if (encErr) throw encErr;
       if (aErr) throw aErr;
+      const tFl0 = PROF ? performance.now() : 0;
       if (videoEncoder) await videoEncoder.flush();
       if (audioEncoder) await audioEncoder.flush();
+      addT('flush', (PROF ? performance.now() : 0) - tFl0);
+      if (PROF) {
+        PROF.total = performance.now() - PROF.startedAt;
+        try { console.table(exportProfTable(PROF)); } catch (e) { console.log('[prof]', PROF); }
+      }
     } finally {
       try { if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close(); } catch (e) { /* ignore */ }
       try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch (e) { /* ignore */ }
@@ -4773,6 +4827,9 @@
       fx: { kinds: fxKindsNow(), kind: st.fx.kind, amount: st.fx.amount, speed: st.fx.speed, size: st.fx.size },
       font: st.font,
       anim: st.anim,
+      saveQ: saveQ(),
+      lyricPtKo: lyricPtKo(),
+      lyricPtEn: lyricPtEn(),
       muted: muted
     };
   }
@@ -4908,7 +4965,11 @@
       if (typeof d.fx.size === 'number') st.fx.size = S.clamp(d.fx.size, 0.4, 2.2);
     }
     if (d.font && R().FONT[d.font]) st.font = d.font;
-    if (d.anim) st.anim = d.anim === 'updown' ? 'roll' : d.anim;
+    if (d.anim) st.anim = animName(d.anim);
+    if (SAVE_QS[d.saveQ]) st.saveQ = d.saveQ;
+    if (d.lyricPtKo != null) st.lyricPtKo = lyricPtOf(d.lyricPtKo);
+    if (d.lyricPtEn != null) st.lyricPtEn = lyricPtOf(d.lyricPtEn);
+    if (d.lyricPtKo != null) st.lyricPt = lyricPtOf(d.lyricPtKo);
     if (d.eqChosen && d.eq) { st.eq.style = normEq(d.eq); eqChosen = true; }
     if (typeof d.eqAmp === 'number') st.eq.amp = S.clamp(d.eqAmp, 0.4, 2);
     if (d.eqColor && EQ_COLORS[d.eqColor]) st.eq.color = d.eqColor;
@@ -4956,7 +5017,8 @@
         aspect: st.aspect, font: st.font, eq: st.eq.style, eqChosen: !!eqChosen,
         eqAmp: st.eq.amp, eqColor: st.eq.color, panMode: st.bg.panMode,
         fx: st.fx.kind, fxAmount: st.fx.amount, fxKinds: fxKindsNow(), fxSpeed: st.fx.speed, fxSize: st.fx.size,
-        anim: st.anim, fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
+        anim: st.anim, lyricPtKo: lyricPtKo(), lyricPtEn: lyricPtEn(), saveQ: saveQ(),
+        fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur
       }));
     } catch (e) { /* ignore */ }
@@ -4988,7 +5050,10 @@
       if (typeof d.fxAmount === 'number') st.fx.amount = S.clamp(d.fxAmount, 0, 1);
       if (typeof d.fxSpeed === 'number') st.fx.speed = S.clamp(d.fxSpeed, 0.3, 2.5);
       if (typeof d.fxSize === 'number') st.fx.size = S.clamp(d.fxSize, 0.4, 2.2);
-      if (d.anim) st.anim = d.anim === 'updown' ? 'roll' : d.anim;
+      if (d.anim) st.anim = animName(d.anim);
+      if (SAVE_QS[d.saveQ]) st.saveQ = d.saveQ;
+      if (d.lyricPtKo != null) { st.lyricPtKo = lyricPtOf(d.lyricPtKo); st.lyricPt = st.lyricPtKo; }
+      if (d.lyricPtEn != null) st.lyricPtEn = lyricPtOf(d.lyricPtEn);
       if (d.fit && FITS.indexOf(d.fit) >= 0) st.bg.fit = d.fit;
       if (d.bgKind) st.bg.bgKind = d.bgKind;
       if (typeof d.opacity === 'number') st.bg.opacity = S.clamp(d.opacity, 0.2, 1);
