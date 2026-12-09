@@ -20,6 +20,28 @@
   var z = parseFloat(q.get('zoom') || '0.85');
   var f = document.getElementById('f');
   var wrap = document.getElementById('wrap');
+  window.__errs = [];
+  function hook() {
+    try {
+      var win = f.contentWindow;
+      win.addEventListener('error', function (e) {
+        window.__errs.push('ERR ' + (e.message || '') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || ''));
+      });
+      win.addEventListener('unhandledrejection', function (e) {
+        window.__errs.push('REJ ' + ((e.reason && e.reason.message) || e.reason));
+      });
+      var c = win.console;
+      ['error', 'warn'].forEach(function (k) {
+        var orig = c[k].bind(c);
+        c[k] = function () {
+          var parts = Array.prototype.map.call(arguments, function (x) { return String((x && x.message) || x); });
+          window.__errs.push(k.toUpperCase() + ' ' + parts.join(' '));
+          orig.apply(null, arguments);
+        };
+      });
+    } catch (e) { window.__errs.push('HOOKFAIL ' + e.message); }
+  }
+  f.addEventListener('load', hook);
   f.width = w; f.height = h;
   f.style.width = w + 'px'; f.style.height = h + 'px';
   wrap.style.transform = 'scale(' + z + ')';
