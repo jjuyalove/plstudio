@@ -473,51 +473,76 @@
     return S.clamp(v == null ? 1 : v, 0.4, 2.5);
   }
 
-  /* 눈발 — 굵기·속도·투명도를 제각각으로 (프레임공방처럼 진짜 눈 날리듯) */
+  /* 눈발 — 겨울 감성 플레이리스트 영상처럼 (2026-12-10, 사용자 레퍼런스 youtu.be/k-uq_0nfM5U)
+     · 대부분은 작고 촘촘한 미세 눈송이 · 사이사이 중간 크기 · 앞쪽에 가끔 큰 보케 눈송이
+     · 가장자리가 은은하게 퍼지는 부드러운 원형 — 딱딱한 동그라미도 빗줄기도 아니다
+     · 차분하고 느긋하게 내려오고 좌우로는 미세하게만 흔들린다 (눈비처럼 빠르지 않다)
+     · 위치·크기는 시드로 한 번만 정해 두어 30fps 저장에서 프레임마다 흔들리지 않는다 */
   const snowCache = { key: '', list: [] };
-  let flakeSprite = null;
-  function getFlakeSprite() {
-    if (flakeSprite) return flakeSprite;
+  const flakeSprites = {};
+  function getFlakeSprite(bokeh) {
+    const k = bokeh ? 'bokeh' : 'flake';
+    if (flakeSprites[k]) return flakeSprites[k];
     const s = 64;
     const c = document.createElement('canvas');
     c.width = s; c.height = s;
     const g = c.getContext('2d');
     const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    grd.addColorStop(0, 'rgba(255,255,255,1)');
-    grd.addColorStop(0.38, 'rgba(255,255,255,0.95)');
-    grd.addColorStop(0.62, 'rgba(255,255,255,0.42)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    if (bokeh) {
+      /* 앞쪽 큰 눈 — 테두리 없이 뭉개진 보케 */
+      grd.addColorStop(0, 'rgba(255,255,255,0.92)');
+      grd.addColorStop(0.30, 'rgba(255,255,255,0.66)');
+      grd.addColorStop(0.60, 'rgba(255,255,255,0.28)');
+      grd.addColorStop(0.85, 'rgba(255,255,255,0.07)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+    } else {
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.35, 'rgba(255,255,255,0.92)');
+      grd.addColorStop(0.62, 'rgba(255,255,255,0.34)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+    }
     g.fillStyle = grd;
     g.beginPath();
     g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
     g.fill();
-    flakeSprite = c;
+    flakeSprites[k] = c;
     return c;
   }
+
+  /* share 비중 · r 반지름(1080 기준) · a 투명도 · v 낙하 px/s · sway 좌우 흔들림 · drift 바람 · freq 흔들림 속도 */
+  const SNOW_LAYERS = [
+    { share: 0.62, r0: 1.0, r1: 2.5, a0: 0.22, a1: 0.50, v0: 22, v1: 50, sway: 3.5, drift: 6, freq: 0.18 },
+    { share: 0.27, r0: 2.8, r1: 5.0, a0: 0.30, a1: 0.55, v0: 45, v1: 85, sway: 6.0, drift: 9, freq: 0.22 },
+    { share: 0.11, r0: 6.0, r1: 9.5, a0: 0.22, a1: 0.42, v0: 75, v1: 130, sway: 8.0, drift: 12, freq: 0.18 }
+  ];
 
   function snowParticles() {
     const amt = fxAmount();
     const key = `${W}x${H}x${amt.toFixed(2)}`;
     if (snowCache.key === key) return snowCache.list;
-    const n = Math.round(16 + 120 * amt);
-    let seed = 20261205;
+    const n = Math.round(60 + 460 * amt);
+    let seed = 20261210;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const S0 = Math.min(W, H) / 1080;
     const list = [];
-    for (let i = 0; i < n; i++) {
-      const depth = rnd();                       // 0 = 멀리 작은 눈, 1 = 가까이 굵은 눈
-      const big = depth * depth;
-      list.push({
-        x0: rnd() * (W + 60),
-        y0: rnd() * (H + 60),
-        r: (1.5 + big * 9.5) * S0 * (0.75 + rnd() * 0.6),
-        speed: (14 + depth * 74) * S0 * (0.8 + rnd() * 0.5),
-        sway: (5 + depth * 26) * S0,
-        swayFreq: 0.25 + rnd() * 0.85,
-        phase: rnd() * Math.PI * 2,
-        drift: (rnd() - 0.5) * 26 * S0,
-        alpha: 0.28 + depth * 0.55 + rnd() * 0.17
-      });
+    for (let li = 0; li < SNOW_LAYERS.length; li++) {
+      const Ly = SNOW_LAYERS[li];
+      const cnt = Math.max(1, Math.round(n * Ly.share));
+      for (let i = 0; i < cnt; i++) {
+        const t0 = rnd();                      // 겹 안에서도 작고 느린 쪽(0) ~ 큰 쪽(1)
+        list.push({
+          x0: rnd() * (W + 80) - 40,
+          y0: rnd() * (H + 80) - 40,
+          r: (Ly.r0 + (Ly.r1 - Ly.r0) * t0) * S0 * (0.9 + rnd() * 0.2),
+          speed: (Ly.v0 + (Ly.v1 - Ly.v0) * t0) * S0 * (0.9 + rnd() * 0.2),
+          sway: Ly.sway * S0 * (0.7 + rnd() * 0.6),
+          swayFreq: Ly.freq * (0.8 + rnd() * 0.5),
+          phase: rnd() * Math.PI * 2,
+          drift: (rnd() < 0.5 ? -1 : 1) * Ly.drift * S0 * (0.5 + rnd()),
+          alpha: Ly.a0 + (Ly.a1 - Ly.a0) * rnd(),
+          bokeh: li === SNOW_LAYERS.length - 1
+        });
+      }
     }
     snowCache.key = key;
     snowCache.list = list;
@@ -526,15 +551,15 @@
 
   function drawSnow(t) {
     const list = snowParticles();
-    const sp = getFlakeSprite();
-    const spanX = W + 60, spanY = H + 60;
+    const spanX = W + 80, spanY = H + 80;
     const spd = fxSpeed(), sz = fxSize();
     ctx.save();
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      const y = ((p.y0 + t * p.speed * spd) % spanY) - 30;
-      const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 30;
-      const size = Math.max(1.6, p.r * 2.5 * sz);
+      const y = (((p.y0 + t * p.speed * spd) % spanY) + spanY) % spanY - 40;
+      const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 40;
+      const size = Math.max(1.6, p.r * 2 * sz);
+      const sp = getFlakeSprite(p.bokeh);
       ctx.globalAlpha = S.clamp(p.alpha, 0, 1);
       ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
     }
