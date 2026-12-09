@@ -2429,7 +2429,8 @@
     const s = $('#seekBar');
     if (!s) return;
     const total = seekTotal();
-    const off = !(total > 0.25);
+    /* 음원이 없거나(초기화 후 포함) 길이를 아직 모를 때 — 비활성 */
+    const off = !st.tracks.length || !(total > 0.25);
     if (s.disabled !== off) s.disabled = off;
     const max = Math.max(1, Math.round(total * 10) / 10);
     if (Math.abs((Number(s.max) || 0) - max) > 0.01) s.max = String(max);
@@ -2444,7 +2445,7 @@
   /** 끄는 동안 — 타이머·가사·미리보기만 그 시간으로 (소리는 건드리지 않는다) */
   function previewSeek(t) {
     const total = seekTotal();
-    if (!(total > 0.25)) return;
+    if (!st.tracks.length || !(total > 0.25)) return;
     const tt = S.clamp(t, 0, total);
     st.time = tt;
     visualTime = tt;
