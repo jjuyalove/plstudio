@@ -4672,8 +4672,15 @@
     v.src = savedBlobUrl;
     /* 완성 영상은 저절로 틀지 않는다 — 저장하자마자 노래가 흘러나와 앱 소리와
        겹쳐 들리지 않게(사용자 지시: "노래 저장하고 자동재생이 되거든 안 되게 해줘").
-       보고 싶으면 영상의 ▶ 를 직접 누른다. */
+       보고 싶으면 영상의 ▶ 를 직접 누른다.
+       다만 칸이 까맣게 비어 보이지 않도록 첫 프레임만 살짝 그려 둔다(소리 없음). */
+    v.preload = 'auto';
+    const paintFirst = () => {
+      try { if (v.paused && v.currentTime < 0.01) v.currentTime = 0.05; } catch (e) { /* ignore */ }
+    };
+    v.addEventListener('loadeddata', paintFirst, { once: true });
     try { v.pause(); } catch (e) { /* ignore */ }
+    try { v.load(); } catch (e) { /* ignore */ }
     /* 프레임공방처럼 바로 내려받아 준다 */
     try { S.download(out.blob, out.filename || '플리.mp4'); } catch (e) { /* ignore */ }
     showView('complete', false);
