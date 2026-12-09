@@ -1536,25 +1536,28 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   justify-content: center;
   min-width: 0;
 }
+/* 저장 중 카드는 흰 바탕 — 바깥 어두운 덮개(overlay-view)는 그대로 두고 이 네모만 흰색 */
 .save-card {
   width: min(100%, 330px);
   padding: 20px 18px;
   border-radius: 20px;
-  background: #12151F;
-  border: 1px solid #283040;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .60);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .50);
+  color: #111827;
   text-align: center;
 }
-.save-char { width: 62px; height: 62px; margin-bottom: 4px; }
-.save-card h2 { font-size: 21.5px; font-weight: 900; letter-spacing: -0.02em; }
-.save-pct { margin-top: 10px; font-size: 34px; font-weight: 900; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
-.save-bar { margin: 10px 0; height: 8px; border-radius: 999px; background: #262E3C; overflow: hidden; }
+/* 파란 캐릭터(char-blue.png) — 그림 자체가 흰 바탕이라 흰 카드에 그대로 얹힌다 */
+.save-char { display: block; width: 74px; height: 74px; margin: 0 auto 4px; object-fit: contain; }
+.save-card h2 { font-size: 21.5px; font-weight: 900; letter-spacing: -0.02em; color: #111827; }
+.save-pct { margin-top: 10px; font-size: 34px; font-weight: 900; color: #B45309; font-variant-numeric: tabular-nums; }
+.save-bar { margin: 10px 0; height: 8px; border-radius: 999px; background: #E5E7EB; overflow: hidden; }
 .save-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--sun-bright), var(--sun)); transition: width .2s ease; }
 /* 안내 문구는 한 줄 자리(1.5em)를 늘 그대로 쓴다 — 문구가 바뀌어도 카드 높이가 변하지 않는다 */
 .save-note {
   height: 1.5em;
   font-size: 17px;
-  color: #A9B4C4;
+  color: #4B5563;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
@@ -1564,12 +1567,13 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   margin-top: 14px;
   padding: 11px 20px;
   border-radius: 11px;
-  background: #1C2130;
-  border: 1px solid #2A3242;
-  color: #D7DEE8;
+  background: #F3F4F6;
+  border: 1px solid #D1D5DB;
+  color: #111827;
   font-size: 15.5px;
   font-weight: 800;
 }
+.btn-cancel:active { background: #E5E7EB; }
 .complete-inner {
   width: min(100%, 400px);
   padding: 16px;

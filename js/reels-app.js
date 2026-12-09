@@ -254,10 +254,15 @@
     if (dragFreezeT != null) return dragFreezeT;
     /* 가사 메뉴에서는 첫 줄을 미리보기에 띄워 둔다 — 멈춰 있어도 글자 색이 바로 보이게.
        (막 나오기 시작한 0.05초는 페이드인 중이라 흐릿해서, 살짝 지난 자리에 세운다)
-       재생을 누르면 원래대로 노래 시간을 따라간다. */
+       단, **첫 가사가 시작되기 전(시간을 그대로 둔 처음 자리)** 에서만이다.
+       시간바를 뒤로 당겼거나 뒤쪽에서 멈춘 자리(st.time이 첫 가사 시작 이후)는
+       그 시간에 걸린 가사를 그대로 보여 준다 — 예전에는 늘 첫 줄로 돌아가서
+       1:30에 멈춰도 첫 가사가 떠 버렸다. */
     if (current === 'lyrics' && !playing && st.cues && st.cues.length) {
+      const t0 = Math.max(0, Number(st.time) || 0);
       const c0 = st.cues[0];
       const s0 = Math.max(0, Number(c0.start) || 0);
+      if (t0 >= s0) return t0;
       const e0 = Number(c0.end) > s0 ? Number(c0.end) : s0 + 1;
       return s0 + Math.min(0.45, Math.max(0.08, (e0 - s0) * 0.5));
     }
