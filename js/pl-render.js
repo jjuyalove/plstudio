@@ -353,25 +353,21 @@
     finally { try { ctx.restore(); } catch (e) { /* ignore */ } }
   }
 
-  function buildBgCache(key, paint) {
+  /* 방금 그린 배경을 그대로 복사해 둔다 — 배경은 draw() 맨 처음에 그려지므로
+     그 시점의 화면은 배경뿐이다. '그린 다음 복사'라서 캐시와 실제 그림이 달라질 수 없다. */
+  function snapshotBg(key) {
     try {
-      if (!cv) return null;
+      if (!cv) { bgCache.key = ''; return; }
       const pw = cv.width, ph = cv.height;
-      const c = bgCache.cv || document.createElement('canvas');
+      if (!bgCache.cv) bgCache.cv = document.createElement('canvas');
+      const c = bgCache.cv;
       if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-      const g = c.getContext('2d', { alpha: false });
-      if (!g) return null;
+      const g = c.getContext('2d');
+      if (!g) { bgCache.key = ''; return; }
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.fillStyle = '#111418';
-      g.fillRect(0, 0, pw, ph);
-      g.setTransform(pw / W, 0, 0, ph / H, 0, 0);
-      const old = ctx;
-      ctx = g;
-      try { paint(); } finally { ctx = old; }
-      bgCache.cv = c;
+      g.drawImage(cv, 0, 0);
       bgCache.key = key;
-      return c;
-    } catch (e) { return null; }
+    } catch (e) { bgCache.key = ''; }
   }
 
   function drawBackground(t) {
@@ -384,7 +380,9 @@
         typeof (bg.emptyColor) === 'string' ? bg.emptyColor : JSON.stringify(bg.emptyColor || null)].join('|');
       if (bgCacheOn) {
         if (bgCache.cv && bgCache.key === emptyKey) { blitBgCache(); return; }
-        if (buildBgCache(emptyKey, () => paintEmptyBg(bg))) { blitBgCache(); return; }
+        paintEmptyBg(bg);
+        snapshotBg(emptyKey);
+        return;
       }
       paintEmptyBg(bg);
       return;
@@ -399,16 +397,17 @@
     const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
 
     const fadeOn = fade > 0 && local > dur - fade;
-    const paint = () => paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
-    /* 사진이 가만히 있는 동안은 한 장으로 구워 두고 붙이기만 한다 */
+    /* 사진이 가만히 있는 동안은 한 장으로 복사해 두고 붙이기만 한다 */
     if (bgCacheOn && !bg.kenBurns && (!bg.panMode || bg.panMode === 'off') && !fadeOn) {
       const v = (bg.view && bg.view[list[i].id]) || null;
       const key = [W, H, cv && cv.width, cv && cv.height, i, n, list[i].id || '', bg.fit, bg.bgKind,
         alpha, v ? `${v.s || 1},${v.x || 0},${v.y || 0}` : '-'].join('|');
       if (bgCache.cv && bgCache.key === key) { blitBgCache(); return; }
-      if (buildBgCache(key, paint)) { blitBgCache(); return; }
+      paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
+      snapshotBg(key);
+      return;
     }
-    paint();
+    paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
   }
 
   /* 바탕(흰색·검정·블러) → 사진 → (전환 중이면) 다음 사진 */
