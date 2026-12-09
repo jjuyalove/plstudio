@@ -393,10 +393,10 @@
       const base = updateSheetBaseHeight();
       setSheetHeight(Math.min(Math.round(base + 130), sheetMaxHeight()), base);
     }
-    /* 이퀄은 작은 그림 카드 16칸(4열×4줄)이라 기본 높이에서 잘린다 — 한 화면에 다 보이게 더 크게 */
+    /* 이퀄은 작은 그림 카드 15칸(4열×4줄)이라 기본 높이에서 잘린다 — 한 화면에 다 보이게 더 크게 */
     if (name === 'eq') {
       const base = updateSheetBaseHeight();
-      setSheetHeight(Math.min(Math.round(base + 200), sheetMaxHeight()), base);
+      setSheetHeight(Math.min(Math.round(base + 250), sheetMaxHeight()), base);
     }
     applySheetOffset(0);
     measureStageInsets();   /* 시트가 열리면 위 막대 높이가 달라져 미리보기 자리를 다시 잰다 */
