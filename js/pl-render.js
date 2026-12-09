@@ -973,6 +973,124 @@
         }
       }
       ctx.stroke();
+    } else if (style === 'dotpulse') {
+      /* ⑦ 점선 펄스 — 작은 점이 줄을 서 있다가 가운데가 캡슐로 솟아오른다 */
+      const N = 36;
+      const slot = w / N;
+      const dot = Math.max(2.4, slot * 0.30);
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const env = 0.30 + 0.70 * Math.pow(Math.sin(p * Math.PI), 0.85);
+        const v = b[Math.round(Math.abs(p - 0.5) * 2 * 63)] * env;
+        const hh = Math.max(dot * 0.5, h * (0.02 + Math.pow(S.clamp(v, 0, 1.3), 1.12)));
+        const grow = S.clamp((hh - dot) / (h * 0.85), 0, 1);
+        const bw = dot * (1 + grow * 0.95);
+        const x = cx - w / 2 + slot * i + (slot - bw) / 2;
+        ctx.fillStyle = `rgba(255,255,255,${(0.52 + grow * 0.48).toFixed(3)})`;
+        rr(x, cy - hh, bw, hh * 2, bw / 2);
+        ctx.fill();
+      }
+    } else if (style === 'fadebars') {
+      /* ⑧ 그라데이션 페이드 — 왼쪽 100% → 오른쪽 15% 로 옅어지는 캡슐 막대 */
+      const N = 48;
+      const slot = w / N;
+      const bw = Math.max(2, slot * 0.46);
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const v = b[Math.round(p * 63)];
+        const hh = h * (0.10 + Math.pow(S.clamp(v, 0, 1.3), 1.05) * 0.92);
+        const x = cx - w / 2 + slot * i + (slot - bw) / 2;
+        ctx.fillStyle = `rgba(255,255,255,${(1 - 0.85 * p).toFixed(3)})`;
+        rr(x, cy - hh, bw, hh * 2, bw / 2);
+        ctx.fill();
+      }
+    } else if (style === 'smoothwave') {
+      /* ⑨ 연속 곡선 — 끊어지지 않는 하나의 부드러운 선 */
+      const N = 40;
+      const x0 = cx - w / 2;
+      const step = w / (N - 1);
+      const ys = [];
+      for (let i = 0; i < N; i++) {
+        const p = i / (N - 1);
+        const env = 0.34 + 0.66 * Math.pow(Math.sin(p * Math.PI), 0.75);
+        const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
+        const flow = Math.sin(p * Math.PI * 2.6 - t * 1.4 + 0.6);
+        ys.push(cy + flow * env * h * 0.85 * (0.35 + 0.65 * v));
+      }
+      const curve = () => {
+        ctx.beginPath();
+        ctx.moveTo(x0, ys[0]);
+        for (let i = 1; i < N - 1; i++) {
+          ctx.quadraticCurveTo(x0 + step * i, ys[i], x0 + step * (i + 0.5), (ys[i] + ys[i + 1]) / 2);
+        }
+        ctx.lineTo(x0 + w, ys[N - 1]);
+      };
+      const lw = Math.max(2, Math.min(W, H) * 0.0032);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = lw * 3.2;
+      curve();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.97)';
+      ctx.lineWidth = lw;
+      curve();
+      ctx.stroke();
+    } else if (style === 'dotmatrix') {
+      /* ⑩ 도트 매트릭스 — 점이 격자로 쌓여 가운데에서 위아래로 자란다 */
+      const cols = 26, rows = 7;
+      const slot = w / cols;
+      const r = Math.max(1.4, slot * 0.19);
+      const rowH = (h * 1.75) / rows;
+      for (let i = 0; i < cols; i++) {
+        const from = Math.round((i / cols) * 63);
+        const to = Math.max(from + 1, Math.round(((i + 1) / cols) * 63));
+        let acc = 0, cnt = 0;
+        for (let k = from; k <= to && k < 64; k++) { acc += b[k]; cnt++; }
+        const v = cnt ? acc / cnt : 0;
+        const lit = Math.max(1, Math.round(S.clamp(v, 0, 1.35) * rows));
+        const x = cx - w / 2 + slot * i + slot / 2;
+        for (let n = 0; n < rows; n++) {
+          const row = n === 0 ? 0 : (n % 2 ? Math.ceil(n / 2) : -Math.ceil(n / 2));
+          if (Math.abs(row) >= lit) continue;
+          ctx.fillStyle = `rgba(255,255,255,${(1 - Math.min(1, Math.abs(row) / rows) * 0.5).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x, cy + row * rowH, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (style === 'hills') {
+      /* ⑪ 산봉우리 파동 — 2~3겹의 반투명 언덕이 겹쳐져 오르내린다 */
+      const N = 56;
+      const x0 = cx - w / 2;
+      const step = w / N;
+      const baseY = cy + h * 0.52;
+      const layers = [
+        { a: 0.20, k: 1.00, ph: 0.0, spd: 0.55, lift: 0.10 },
+        { a: 0.42, k: 0.76, ph: 1.9, spd: 0.80, lift: 0.02 },
+        { a: 0.84, k: 0.54, ph: 3.4, spd: 1.05, lift: -0.06 }
+      ];
+      for (const L of layers) {
+        const ys = new Array(N + 1);
+        for (let i = 0; i <= N; i++) {
+          const p = i / N;
+          const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
+          const wave = 0.55 + 0.45 * Math.sin(p * Math.PI * 3.2 + L.ph + t * L.spd);
+          const hump = Math.pow(Math.sin(p * Math.PI), 0.65);
+          ys[i] = baseY - h * (0.10 + v * 0.78) * L.k * wave * hump + h * L.lift;
+        }
+        ctx.beginPath();
+        ctx.moveTo(x0, ys[0]);
+        for (let i = 1; i < N; i++) {
+          ctx.quadraticCurveTo(x0 + step * i, ys[i], x0 + step * (i + 0.5), (ys[i] + ys[i + 1]) / 2);
+        }
+        ctx.lineTo(x0 + w, ys[N]);
+        ctx.lineTo(x0 + w, baseY + h * 0.02);
+        ctx.lineTo(x0, baseY + h * 0.02);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(255,255,255,${L.a})`;
+        ctx.fill();
+      }
     } else {
       /* ① 진행 파형 — 재생된 곳은 분홍, 남은 곳은 흰색 */
       const N = 72;

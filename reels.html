@@ -740,17 +740,105 @@
           <span class="head-slot"></span>
         </div>
         <div class="view-body">
+          <!-- 2026-12-10 — 글자 대신 **그림**으로 고른다: 누르면 실제 캔버스에 그려지는 모양 그대로의
+               작은 네모(SVG) 카드. 이름은 화면 낭독기용(aria-label)으로만 남긴다. -->
           <div class="eq-grid" id="eqChips" role="group" aria-label="이퀄라이저">
-            <button type="button" class="eq-chip" data-eq="capsule"><b>◖◗</b>캡슐파형</button>
-            <button type="button" class="eq-chip" data-eq="player"><b>♫</b>플레이어</button>
-            <button type="button" class="eq-chip" data-eq="progressbar"><b>▭</b>진행바</button>
-            <button type="button" class="eq-chip" data-eq="bars"><b>▂▄▆</b>바닥스펙트럼</button>
-            <button type="button" class="eq-chip" data-eq="center"><b>≋</b>센터파형</button>
-            <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
-            <button type="button" class="eq-chip" data-eq="pc_center"><b>▮▮▮</b>중앙 막대형</button>
-            <button type="button" class="eq-chip" data-eq="line"><b>▬</b>얇은 선</button>
-            <button type="button" class="eq-chip" data-eq="heartbeat"><b>💓</b>심장박동수</button>
-            <button type="button" class="eq-chip" data-eq="off"><b>✕</b>없음</button>
+            <button type="button" class="eq-card" data-eq="capsule" aria-label="캡슐파형" title="캡슐파형">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="8" y1="16" x2="8" y2="24"/><line x1="12" y1="12.5" x2="12" y2="27.5"/><line x1="16" y1="9" x2="16" y2="31"/><line x1="20" y1="5" x2="20" y2="35"/><line x1="24" y1="9" x2="24" y2="31"/><line x1="28" y1="12.5" x2="28" y2="27.5"/><line x1="32" y1="16" x2="32" y2="24"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="player" aria-label="플레이어" title="플레이어">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <line x1="8" y1="12" x2="8" y2="18"/><line x1="12" y1="10" x2="12" y2="20"/><line x1="16" y1="8" x2="16" y2="22"/><line x1="20" y1="6" x2="20" y2="24"/><line x1="24" y1="9" x2="24" y2="21"/><line x1="28" y1="11" x2="28" y2="19"/>
+                <line x1="6" y1="30" x2="34" y2="30" opacity=".4"/><line x1="6" y1="30" x2="20" y2="30"/><circle cx="20" cy="30" r="2.4" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="progressbar" aria-label="진행바" title="진행바">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9">
+                <rect x="6" y="8" width="28" height="7.4" rx="3.7"/>
+                <rect x="7.6" y="9.6" width="12" height="4" rx="2" fill="currentColor" stroke="none"/>
+                <circle cx="19.6" cy="11.7" r="2.5" fill="currentColor" stroke="none"/>
+                <rect x="17.6" y="24" width="2" height="9" rx="1" fill="currentColor" stroke="none"/><rect x="21.4" y="24" width="2" height="9" rx="1" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="bars" aria-label="바닥스펙트럼" title="바닥스펙트럼">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <rect x="7" y="27" width="2.4" height="5" rx="1"/><rect x="10.5" y="22" width="2.4" height="10" rx="1"/><rect x="14" y="17" width="2.4" height="15" rx="1"/><rect x="17.5" y="10" width="2.4" height="22" rx="1"/><rect x="21" y="18" width="2.4" height="14" rx="1"/><rect x="24.5" y="14" width="2.4" height="18" rx="1"/><rect x="28" y="23" width="2.4" height="9" rx="1"/><rect x="31.5" y="26" width="2.4" height="6" rx="1"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="center" aria-label="센터파형" title="센터파형">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 20 C6 11 9 11 12 20 C14 27 17 27 19 20 C21.5 8 25.5 8 28 20 C30 27 33 27 36 20 C33 13 30 13 28 20 C25.5 32 21.5 32 19 20 C17 13 14 13 12 20 C9 29 6 29 4 20 Z" fill="currentColor" stroke="none" opacity=".18"/>
+                <path d="M4 20 C6 11 9 11 12 20 C14 27 17 27 19 20 C21.5 8 25.5 8 28 20 C30 27 33 27 36 20"/>
+                <path d="M4 20 C6 29 9 29 12 20 C14 13 17 13 19 20 C21.5 32 25.5 32 28 20 C30 13 33 13 36 20" opacity=".55"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="block" aria-label="블록" title="블록">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <rect x="9" y="28" width="4" height="4" rx="1"/><rect x="9" y="23" width="4" height="4" rx="1"/>
+                <rect x="14" y="28" width="4" height="4" rx="1"/><rect x="14" y="23" width="4" height="4" rx="1"/><rect x="14" y="18" width="4" height="4" rx="1"/><rect x="14" y="13" width="4" height="4" rx="1"/>
+                <rect x="19" y="28" width="4" height="4" rx="1"/><rect x="19" y="23" width="4" height="4" rx="1"/><rect x="19" y="18" width="4" height="4" rx="1"/>
+                <rect x="24" y="28" width="4" height="4" rx="1"/><rect x="24" y="23" width="4" height="4" rx="1"/><rect x="24" y="18" width="4" height="4" rx="1"/><rect x="24" y="13" width="4" height="4" rx="1"/>
+                <rect x="29" y="28" width="4" height="4" rx="1"/><rect x="29" y="23" width="4" height="4" rx="1"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="pc_center" aria-label="중앙 막대형" title="중앙 막대형">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+                <ellipse cx="20" cy="20" rx="15" ry="9" fill="currentColor" stroke="none" opacity=".10"/>
+                <g stroke-width="2.4"><line x1="6" y1="17" x2="6" y2="23"/><line x1="9.5" y1="14" x2="9.5" y2="26"/><line x1="13" y1="11" x2="13" y2="29"/><line x1="16.5" y1="8" x2="16.5" y2="32"/><line x1="20" y1="5" x2="20" y2="35"/><line x1="23.5" y1="8" x2="23.5" y2="32"/><line x1="27" y1="11" x2="27" y2="29"/><line x1="30.5" y1="14" x2="30.5" y2="26"/><line x1="34" y1="17" x2="34" y2="23"/></g>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="line" aria-label="얇은 선" title="얇은 선">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <line x1="3" y1="20" x2="37" y2="20" opacity=".45" stroke-width="1.3"/>
+                <line x1="9" y1="18.5" x2="9" y2="21.5"/><line x1="11" y1="17.5" x2="11" y2="22.5"/><line x1="13" y1="16" x2="13" y2="24"/><line x1="15" y1="14.5" x2="15" y2="25.5"/><line x1="17" y1="13" x2="17" y2="27"/><line x1="19" y1="12" x2="19" y2="28"/><line x1="21" y1="13" x2="21" y2="27"/><line x1="23" y1="14.5" x2="23" y2="25.5"/><line x1="25" y1="16" x2="25" y2="24"/><line x1="27" y1="17.5" x2="27" y2="22.5"/><line x1="29" y1="18.5" x2="29" y2="21.5"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="heartbeat" aria-label="심장박동수" title="심장박동수">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 20 h5 l1.3 -1.6 1.5 3.2 1.3 -1.6 h2.6 l1.2 -1.8 1.6 1.2 1.7 -11.6 1.7 7 1.2 -1.6 h2.4 l1.4 -2.4 1.5 2.4 h5.4"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="dotpulse" aria-label="점선 펄스" title="점선 펄스">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <circle cx="5" cy="20" r="1.5"/><circle cx="8" cy="20" r="1.5"/><circle cx="11" cy="20" r="1.5"/><circle cx="14" cy="20" r="1.5"/>
+                <rect x="16.4" y="9" width="3.2" height="22" rx="1.6"/><rect x="19.9" y="5" width="3.2" height="30" rx="1.6"/><rect x="23.4" y="11" width="3.2" height="18" rx="1.6"/>
+                <circle cx="29" cy="20" r="1.5"/><circle cx="32" cy="20" r="1.5"/><circle cx="35" cy="20" r="1.5"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="fadebars" aria-label="그라데이션 페이드" title="그라데이션 페이드">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <rect x="7" y="11" width="2.8" height="18" rx="1.4" opacity="1"/><rect x="11.3" y="6" width="2.8" height="28" rx="1.4" opacity=".85"/><rect x="15.6" y="3" width="2.8" height="34" rx="1.4" opacity=".7"/><rect x="19.9" y="5" width="2.8" height="30" rx="1.4" opacity=".55"/><rect x="24.2" y="8" width="2.8" height="24" rx="1.4" opacity=".42"/><rect x="28.5" y="11" width="2.8" height="18" rx="1.4" opacity=".3"/><rect x="32.8" y="14" width="2.8" height="12" rx="1.4" opacity=".18"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="smoothwave" aria-label="연속 곡선" title="연속 곡선">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 24 C7 12 10 12 13 21 C15 27 18 28 20 21 C23 10 26 10 29 20 C31 26 34 27 36 21"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="dotmatrix" aria-label="도트 매트릭스" title="도트 매트릭스">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <circle cx="8" cy="34" r="1.6"/><circle cx="8" cy="26" r="1.6"/>
+                <circle cx="14" cy="34" r="1.6"/><circle cx="14" cy="26" r="1.6"/><circle cx="14" cy="18" r="1.6"/><circle cx="14" cy="10" r="1.6"/>
+                <circle cx="20" cy="34" r="1.6"/><circle cx="20" cy="26" r="1.6"/><circle cx="20" cy="18" r="1.6"/>
+                <circle cx="26" cy="34" r="1.6"/><circle cx="26" cy="26" r="1.6"/><circle cx="26" cy="18" r="1.6"/><circle cx="26" cy="10" r="1.6"/>
+                <circle cx="32" cy="34" r="1.6"/><circle cx="32" cy="26" r="1.6"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card" data-eq="hills" aria-label="산봉우리 파동" title="산봉우리 파동">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor" stroke="none">
+                <path d="M6 31 C10 15 16 15 20 31 Z" opacity=".22"/>
+                <path d="M14 31 C18 12 24 12 28 31 Z" opacity=".42"/>
+                <path d="M22 31 C26 18 31 18 35 31 Z" opacity=".8"/>
+                <line x1="3" y1="31" x2="37" y2="31" stroke="currentColor" stroke-width="1.2" opacity=".3"/>
+              </svg>
+            </button>
+            <button type="button" class="eq-card eq-card-off" data-eq="off" aria-label="없음" title="없음">
+              <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="20" cy="20" r="12.5"/><line x1="11.5" y1="11.5" x2="28.5" y2="28.5"/>
+              </svg>
+            </button>
           </div>
           <!-- 이퀄 크기는 미리보기에서 테두리를 끌어 조절한다 (슬라이더 없음) -->
           <div class="p-slider-row">

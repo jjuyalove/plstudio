@@ -1515,13 +1515,34 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   box-shadow: 0 3px 12px rgba(59, 110, 156, .38);
 }
 .eq-chip.is-on b { color: #FACC15; }
-/* 이퀄라이저 전용 메뉴 — 두 줄로 크게, 손가락으로 쉽게 */
-.panel-eq .eq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-.panel-eq .eq-chip { justify-content: center; gap: 3px; padding: 11px 5px; font-size: 15px; border-radius: 12px; white-space: nowrap; overflow: hidden; }
-.panel-eq .eq-chip b { font-size: 16px; }
+/* 이퀄라이저 전용 메뉴 — 2026-12-10 사용자 요청("글자 아니고 이미지로 선택")으로
+   이름 대신 **작은 네모 그림 카드** 4열로 고른다. 그림은 실제 캔버스에 그려지는 모양 그대로의 SVG. */
+.panel-eq .eq-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.panel-eq .eq-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  padding: 5px;
+  border-radius: 14px;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  color: #475569;
+  transition: border-color .14s ease, background .14s ease, color .14s ease, transform .1s ease;
+}
+.panel-eq .eq-card svg { display: block; width: 66%; height: 66%; overflow: visible; }
+.panel-eq .eq-card:active { transform: scale(.95); }
+/* 고른 카드 — 템플릿 카드와 같은 파란 테두리(#2563EB) + 옅은 파랑 바탕 */
+.panel-eq .eq-card.is-on {
+  background: #EFF6FF;
+  border-color: #2563EB;
+  color: #2563EB;
+  box-shadow: 0 0 0 1px #2563EB inset;
+}
+.panel-eq .eq-card-off { color: #94A3B8; }
+/* '없음'은 마지막 줄에 혼자 남지 않게 두 칸을 쓴다 */
+.panel-eq .eq-card[data-eq="off"] { grid-column: span 2; aspect-ratio: auto; }
 .panel-eq .eq-size-row { margin-top: 10px; padding-top: 9px; border-top: 1px solid #232B39; }
-/* 이퀄 10종이 되어 마지막 '없음'만 한 칸에 남지 않게 — 한 줄을 다 쓰는 단추로 */
-.panel-eq .eq-chip[data-eq="off"] { grid-column: 1 / -1; }
 
 /* ---------- 템플릿 (2026-12-09) — 글자·이퀄 배치를 터치 한 번에 ---------- */
 .tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -1932,8 +1953,8 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   body.sheet-open .rt-row2 { display: none; }
   body.sheet-open .rt-ratio { margin: 0; }
   body.sheet-open .rt-pz-wrap { margin: 0; }
-  /* 이퀄 칩의 작은 그림은 빼서 이름이 잘리지 않게 */
-  .panel-eq .eq-chip b { display: none; }
+  /* 이퀄 카드는 그림만 있어서(글자 없음) 작은 화면에서도 그대로 보인다 */
+  .panel-eq .eq-card svg { width: 70%; height: 70%; }
   .rtb-title { font-size: 21px; }
 }
 

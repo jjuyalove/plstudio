@@ -63,7 +63,7 @@
   /* PC 판(index.html)의 이퀄라이저 이름 그대로 — center·wave·ring·line·off.
      예전 릴스에서 쓰던 이름은 가까운 모양으로 옮겨 읽는다. */
   const EQ_OLD = { progress: 'capsule', wave: 'center', baseline: 'bars' };
-  const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, heartbeat: 1, off: 1 };
+  const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, heartbeat: 1, dotpulse: 1, fadebars: 1, smoothwave: 1, dotmatrix: 1, hills: 1, off: 1 };
   function normEq(style) {
     if (style == null || style === '') return null;   // 아무것도 고르지 않은 처음 상태
     const s = EQ_OLD[style] || style;
@@ -392,6 +392,11 @@
     if (name === 'template') {
       const base = updateSheetBaseHeight();
       setSheetHeight(Math.min(Math.round(base + 130), sheetMaxHeight()), base);
+    }
+    /* 이퀄은 작은 그림 카드 16칸(4열×4줄)이라 기본 높이에서 잘린다 — 한 화면에 다 보이게 더 크게 */
+    if (name === 'eq') {
+      const base = updateSheetBaseHeight();
+      setSheetHeight(Math.min(Math.round(base + 200), sheetMaxHeight()), base);
     }
     applySheetOffset(0);
     measureStageInsets();   /* 시트가 열리면 위 막대 높이가 달라져 미리보기 자리를 다시 잰다 */
@@ -910,7 +915,7 @@
 
     /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
     const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', heartbeat: '심장박동수', off: '없음' }[st.eq.style] || '선택 안 함';
+    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', heartbeat: '심장박동수', dotpulse: '점선 펄스', fadebars: '그라데이션 페이드', smoothwave: '연속 곡선', dotmatrix: '도트 매트릭스', hills: '산봉우리 파동', off: '없음' }[st.eq.style] || '선택 안 함';
     const eqCustom = st.eq.style != null || eqSc !== 100;
     setMenu('card-eq', eqCustom, `이퀄라이저 — ${eqName} · ${eqSc}%`);
 
@@ -3482,6 +3487,190 @@
     };
   }
 
+  /* ============================================================
+     2026-12-10 추가 — 첨부 이미지에서 고른 새 이퀄라이저 5종
+     사용자: "첨부이미지의 모양과 동일하게 웨이브, 이퀄라이저를 만들어줘"
+     모두 다른 이퀄과 같이 색·위치·크기·파형 크기(amp)를 그대로 따르고,
+     소리가 없어도 모양이 또렷이 보이게 바닥 높이를 두었다.
+     ============================================================ */
+
+  /* ⑨ 점선 펄스 — 평소에는 작은 점이 일정하게 줄을 서 있다가,
+     가운데 비트 구간이 둥근 캡슐로 솟아오른다 (첨부 8137 3번째 그림) */
+  function paintDotPulse(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 36;
+    const slot = q.w / N;
+    const dot = Math.max(2.4, slot * 0.30);
+    const cy = q.cy;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.28)';
+    g.shadowBlur = Math.max(2, q.h * 0.05);
+    for (let i = 0; i < N; i++) {
+      const p = i / (N - 1);
+      /* 가운데가 크고 가장자리로 갈수록 잔잔한 점선 */
+      const env = 0.30 + 0.70 * Math.pow(Math.sin(p * Math.PI), 0.85);
+      const v = b[Math.round(Math.abs(p - 0.5) * 2 * 63)] * env;
+      const hh = Math.max(dot * 0.5, q.h * (0.02 + Math.pow(S.clamp(v, 0, 1.3), 1.12)));
+      const grow = S.clamp((hh - dot) / (q.h * 0.85), 0, 1);   // 점 → 캡슐로 솟은 정도
+      const bw = dot * (1 + grow * 0.95);
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = eqA(0.52 + grow * 0.48);
+      eqRRect(g, x, cy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - q.h * 1.08, y1: cy + q.h * 1.08 };
+  }
+
+  /* ⑩ 그라데이션 페이드 — 둥근 캡슐 막대가 왼쪽 100% → 오른쪽 15% 로 은은하게 옅어진다 (첨부 8134) */
+  function paintFadeBars(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 48;
+    const slot = q.w / N;
+    const bw = Math.max(2, slot * 0.46);
+    const cy = q.cy;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.26)';
+    g.shadowBlur = Math.max(2, q.h * 0.05);
+    for (let i = 0; i < N; i++) {
+      const p = i / (N - 1);
+      const v = b[Math.round(p * 63)];
+      const hh = q.h * (0.10 + Math.pow(S.clamp(v, 0, 1.3), 1.05) * 0.92);
+      const x = q.cx - q.w / 2 + slot * i + (slot - bw) / 2;
+      g.fillStyle = eqA(1 - 0.85 * p);
+      eqRRect(g, x, cy - hh, bw, hh * 2, bw / 2);
+      g.fill();
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - q.h * 1.05, y1: cy + q.h * 1.05 };
+  }
+
+  /* ⑪ 연속 곡선 — 끊어지지 않는 하나의 부드러운 선이 둥글게 오르내린다 (첨부 8136 1번째·8135 우상단) */
+  function paintSmoothWave(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 40;
+    const x0 = q.cx - q.w / 2;
+    const step = q.w / (N - 1);
+    const cy = q.cy;
+    const ys = [];
+    for (let i = 0; i < N; i++) {
+      const p = i / (N - 1);
+      const env = 0.34 + 0.66 * Math.pow(Math.sin(p * Math.PI), 0.75);
+      const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
+      /* 물결이 아주 천천히 흐른다 — 정지 상태에서도 사인 곡선 모양이 그대로 보인다 */
+      const flow = Math.sin(p * Math.PI * 2.6 - t * 1.4 + 0.6);
+      ys.push(cy + flow * env * q.h * 0.85 * (0.35 + 0.65 * v));
+    }
+    /* 점들을 지나는 둥근 곡선 — 각 점을 지나며 중간점으로 부드럽게 잇는다 */
+    const curve = () => {
+      g.beginPath();
+      g.moveTo(x0, ys[0]);
+      for (let i = 1; i < N - 1; i++) {
+        const mx = x0 + step * (i + 0.5);
+        const my = (ys[i] + ys[i + 1]) / 2;
+        g.quadraticCurveTo(x0 + step * i, ys[i], mx, my);
+      }
+      g.lineTo(x0 + q.w, ys[N - 1]);
+    };
+    const lw = Math.max(2, Math.min(R().size().W, R().size().H) * 0.0032);
+    g.save();
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    /* 은은한 빛 번짐 한 번, 또렷한 선 한 번 */
+    g.strokeStyle = eqA(0.28);
+    g.lineWidth = lw * 3.2;
+    curve();
+    g.stroke();
+    g.strokeStyle = eqA(0.97);
+    g.lineWidth = lw;
+    g.shadowColor = eqA(0.45);
+    g.shadowBlur = Math.max(4, lw * 3);
+    curve();
+    g.stroke();
+    g.restore();
+    return { x0, x1: x0 + q.w, y0: cy - q.h * 0.95, y1: cy + q.h * 0.95 };
+  }
+
+  /* ⑫ 도트 매트릭스 — 작은 점이 격자 칸으로 쌓여 가운데에서 위아래로 자란다 (첨부 8123 하단 1·5번째) */
+  function paintDotMatrix(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const cols = 26, rows = 7;
+    const slot = q.w / cols;
+    const r = Math.max(1.4, slot * 0.19);
+    const rowH = (q.h * 1.75) / rows;
+    const cy = q.cy;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.26)';
+    g.shadowBlur = Math.max(2, q.h * 0.05);
+    for (let i = 0; i < cols; i++) {
+      const from = Math.round((i / cols) * 63);
+      const to = Math.max(from + 1, Math.round(((i + 1) / cols) * 63));
+      let acc = 0, cnt = 0;
+      for (let k = from; k <= to && k < 64; k++) { acc += b[k]; cnt++; }
+      const v = cnt ? acc / cnt : 0;
+      const lit = Math.max(1, Math.round(S.clamp(v, 0, 1.35) * rows));
+      const x = q.cx - q.w / 2 + slot * i + slot / 2;
+      for (let n = 0; n < rows; n++) {
+        /* 0, +1, -1, +2, -2 … 가운데에서 위아래로 한 칸씩 */
+        const row = n === 0 ? 0 : (n % 2 ? Math.ceil(n / 2) : -Math.ceil(n / 2));
+        if (Math.abs(row) >= lit) continue;
+        g.fillStyle = eqA(1 - Math.min(1, Math.abs(row) / rows) * 0.5);
+        g.beginPath();
+        g.arc(x, cy + row * rowH, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.restore();
+    return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: cy - q.h * 0.95, y1: cy + q.h * 0.95 };
+  }
+
+  /* ⑬ 산봉우리 파동 — 2~3겹의 반투명 언덕이 겹쳐져 오르내린다 (첨부 8123 우측 2번째 실루엣) */
+  function paintHills(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const N = 56;
+    const x0 = q.cx - q.w / 2;
+    const step = q.w / N;
+    const cy = q.cy;
+    const baseY = cy + q.h * 0.52;
+    /* 뒤 → 앞 세 겹. 뒤로 갈수록 낮고 옅다 */
+    const layers = [
+      { a: 0.20, k: 1.00, ph: 0.0, spd: 0.55, lift: 0.10 },
+      { a: 0.42, k: 0.76, ph: 1.9, spd: 0.80, lift: 0.02 },
+      { a: 0.84, k: 0.54, ph: 3.4, spd: 1.05, lift: -0.06 }
+    ];
+    g.save();
+    layers.forEach((L) => {
+      const ys = new Array(N + 1);
+      for (let i = 0; i <= N; i++) {
+        const p = i / N;
+        const v = S.clamp(b[Math.round(p * 63)], 0, 1.3);
+        const wave = 0.55 + 0.45 * Math.sin(p * Math.PI * 3.2 + L.ph + t * L.spd);
+        const hump = Math.pow(Math.sin(p * Math.PI), 0.65);
+        ys[i] = baseY - q.h * (0.10 + v * 0.78) * L.k * wave * hump + q.h * L.lift;
+      }
+      g.beginPath();
+      g.moveTo(x0, ys[0]);
+      for (let i = 1; i < N; i++) {
+        const mx = x0 + step * (i + 0.5);
+        const my = (ys[i] + ys[i + 1]) / 2;
+        g.quadraticCurveTo(x0 + step * i, ys[i], mx, my);
+      }
+      g.lineTo(x0 + q.w, ys[N]);
+      g.lineTo(x0 + q.w, baseY + q.h * 0.02);
+      g.lineTo(x0, baseY + q.h * 0.02);
+      g.closePath();
+      g.fillStyle = eqA(L.a);
+      g.fill();
+    });
+    g.restore();
+    return { x0, x1: x0 + q.w, y0: baseY - q.h * 1.05, y1: baseY + q.h * 0.05 };
+  }
+
   const EQ_PAINT = {
     capsule: paintCapsule,
     player: paintPlayer,
@@ -3490,6 +3679,11 @@
     center: paintCenter,
     block: paintBlock,
     heartbeat: paintHeartbeat,
+    dotpulse: paintDotPulse,
+    fadebars: paintFadeBars,
+    smoothwave: paintSmoothWave,
+    dotmatrix: paintDotMatrix,
+    hills: paintHills,
     pc_center: (g, t) => paintPc('pc_center', g, t),
     line: (g, t) => paintPc('line', g, t)
   };
