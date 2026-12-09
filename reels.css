@@ -2139,3 +2139,18 @@ body.sheet-open .reels-sheet, .reels-sheet {
 .modal-card .apc-copy { background: var(--vb); border-color: var(--vb-lt); color: #FFFFFF; }
 .modal-card .btn-back { background: #F3F4F6; border: 1px solid #E5E7EB; color: #111827; }
 .modal-card .modal-head h3 { color: #111827; }
+
+/* ============================================================
+   흰 메뉴(시트) 위에서 흐리게 보이던 글자 3곳 (2026-12-09)
+   바탕·크기·자리는 그대로 두고 **글자색만** 진하게 바꾼다.
+   ① 가사 글자 크기 — 한국어/영어 라벨과 오른쪽 숫자
+   ② 가사 업로드 완료 줄 — 연두 바탕 위의 진한 초록
+   ③ 음악 — 고른 곡 행의 제목과 상태 글씨
+   ============================================================ */
+.reels-sheet .ly-size-section .p-slider-label { color: #111827; }
+.reels-sheet .ly-size-section .p-slider-val { color: #111827; }
+.reels-sheet .lyric-status { color: #166534; }
+.reels-sheet .lyric-status b { color: #14532D; }
+.reels-sheet .lyric-status .ls-hint { color: #166534; }
+.reels-sheet .track-row.is-on .track-name { color: #1E3A8A; }
+.reels-sheet .track-row.is-on .track-state { color: #1D4ED8; }
