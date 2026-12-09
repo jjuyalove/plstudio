@@ -1526,6 +1526,16 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   backdrop-filter: blur(8px);
 }
 .overlay-view.is-open { display: flex; }
+/* 저장 중 카드가 놓이는 자리 — 폭을 꽉 잡아 둔다.
+   (이 규칙이 없으면 .overlay-center 가 내용만큼 줄어들어, 안내 문구가 바뀔 때마다
+    카드 폭이 247→161→205px 처럼 들쭉날쭉해져 저장 중 화면이 튄다) */
+.overlay-center {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
 .save-card {
   width: min(100%, 330px);
   padding: 20px 18px;
@@ -1540,7 +1550,16 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .save-pct { margin-top: 10px; font-size: 34px; font-weight: 900; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 .save-bar { margin: 10px 0; height: 8px; border-radius: 999px; background: #262E3C; overflow: hidden; }
 .save-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--sun-bright), var(--sun)); transition: width .2s ease; }
-.save-note { font-size: 17px; color: #A9B4C4; line-height: 1.5; }
+/* 안내 문구는 한 줄 자리(1.5em)를 늘 그대로 쓴다 — 문구가 바뀌어도 카드 높이가 변하지 않는다 */
+.save-note {
+  height: 1.5em;
+  font-size: 17px;
+  color: #A9B4C4;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .btn-cancel {
   margin-top: 14px;
   padding: 11px 20px;
@@ -1560,8 +1579,20 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   box-shadow: 0 12px 40px rgba(0, 0, 0, .60);
 }
 .complete-inner h2 { font-size: 19.5px; font-weight: 900; text-align: center; letter-spacing: -0.02em; }
-.complete-video { margin: 12px 0; border-radius: 12px; overflow: hidden; background: #000; }
-.complete-video video { width: 100%; max-height: 46dvh; display: block; }
+/* 완성 화면의 영상 칸 — 저장한 비율(reels-app.js 가 aspect-ratio 로 넣는다)만큼
+   영상 정보가 오기 전에 미리 자리를 잡아 둔다.
+   (예전에는 영상 기본 크기 150px 로 떴다가 정보가 오면 388px 로 한 번에 커져
+    "영상 완성" 카드가 354→592px 로 크게 변했다) */
+.complete-video {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 46dvh;
+  margin: 12px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+}
+.complete-video video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .complete-btns { display: flex; flex-direction: column; gap: 7px; }
 .saved-badge { text-align: center; font-size: 13px; font-weight: 700; color: #4ADE80; }
 .btn-share, .btn-home {

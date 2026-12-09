@@ -4257,6 +4257,14 @@
     revokeBlob();
     savedBlobUrl = URL.createObjectURL(out.blob);
     const v = $('#completeVideo');
+    /* 영상 칸을 **저장한 비율 그대로 처음부터** 잡아 둔다 —
+       영상 정보(metadata)가 늦게 도착해 칸이 150px→388px 로 커지며
+       완성 카드가 한 번 크게 변하던 것을 막는다 */
+    const cvBox = v && v.parentElement;
+    if (cvBox) {
+      const A = ASPECTS[st.aspect] || ASPECTS['9:16'];
+      cvBox.style.aspectRatio = A.w + ' / ' + A.h;
+    }
     v.src = savedBlobUrl;
     try { v.play().catch(() => {}); } catch (e) { /* ignore */ }
     /* 프레임공방처럼 바로 내려받아 준다 */
