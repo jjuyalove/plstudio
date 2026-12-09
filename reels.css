@@ -1540,8 +1540,9 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   box-shadow: 0 0 0 1px #2563EB inset;
 }
 .panel-eq .eq-card-off { color: #94A3B8; }
-/* '없음'은 마지막 줄에 혼자 남지 않게 두 칸을 쓴다 */
+/* '없음'은 마지막 줄에 혼자 남지 않게 두 칸을 쓰되, 높이는 다른 카드와 같게 */
 .panel-eq .eq-card[data-eq="off"] { grid-column: span 2; aspect-ratio: auto; }
+.panel-eq .eq-card[data-eq="off"] svg { width: 40px; height: 40px; }
 .panel-eq .eq-size-row { margin-top: 10px; padding-top: 9px; border-top: 1px solid #232B39; }
 
 /* ---------- 템플릿 (2026-12-09) — 글자·이퀄 배치를 터치 한 번에 ---------- */
