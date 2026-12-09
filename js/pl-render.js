@@ -473,51 +473,75 @@
     return S.clamp(v == null ? 1 : v, 0.4, 2.5);
   }
 
-  /* 눈발 — 굵기·속도·투명도를 제각각으로 (프레임공방처럼 진짜 눈 날리듯) */
+  /* 눈발 — 뒤·가운데·앞 세 겹으로 나눠 크기·밝기·낙하 속도를 뚜렷이 다르게 그린다 (2026-12-10)
+     · 뒤: 작고 흐리고 느리게 / 가운데: 보통 / 앞: 큼직하고 선명하게 묵직하게 떨어진다
+     · 좌우로 나풀대기보다 곧게 떨어지고, 앞겹은 바람에만 조금 밀린다
+     · 위치·크기는 시드로 한 번만 정해 두어 30fps 저장에서 프레임마다 흔들리지 않는다 */
   const snowCache = { key: '', list: [] };
-  let flakeSprite = null;
-  function getFlakeSprite() {
-    if (flakeSprite) return flakeSprite;
+  const flakeSprites = {};
+  function getFlakeSprite(crisp) {
+    const k = crisp ? 'crisp' : 'soft';
+    if (flakeSprites[k]) return flakeSprites[k];
     const s = 64;
     const c = document.createElement('canvas');
     c.width = s; c.height = s;
     const g = c.getContext('2d');
     const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    grd.addColorStop(0, 'rgba(255,255,255,1)');
-    grd.addColorStop(0.38, 'rgba(255,255,255,0.95)');
-    grd.addColorStop(0.62, 'rgba(255,255,255,0.42)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    if (crisp) {
+      /* 앞쪽 눈 — 또렷한 눈덩이, 가장자리만 살짝 풀린다 */
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.55, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.82, 'rgba(250,253,255,0.92)');
+      grd.addColorStop(0.92, 'rgba(226,238,250,0.52)');
+      grd.addColorStop(1, 'rgba(220,234,248,0)');
+    } else {
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.38, 'rgba(255,255,255,0.95)');
+      grd.addColorStop(0.62, 'rgba(255,255,255,0.42)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+    }
     g.fillStyle = grd;
     g.beginPath();
     g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
     g.fill();
-    flakeSprite = c;
+    flakeSprites[k] = c;
     return c;
   }
+
+  /* share 비중 · r 반지름(1080 기준) · a 투명도 · v 낙하 px/s · sway 좌우 흔들림 · drift 바람 · freq 흔들림 속도 */
+  const SNOW_LAYERS = [
+    { share: 0.50, r0: 2.2, r1: 5.2, a0: 0.20, a1: 0.40, v0: 16, v1: 34, sway: 3.0, drift: 7, freq: 0.20 },
+    { share: 0.32, r0: 6.5, r1: 12.5, a0: 0.46, a1: 0.70, v0: 46, v1: 82, sway: 5.5, drift: 11, freq: 0.28 },
+    { share: 0.18, r0: 15.0, r1: 29.0, a0: 0.84, a1: 1.00, v0: 112, v1: 178, sway: 4.0, drift: 16, freq: 0.20 }
+  ];
 
   function snowParticles() {
     const amt = fxAmount();
     const key = `${W}x${H}x${amt.toFixed(2)}`;
     if (snowCache.key === key) return snowCache.list;
-    const n = Math.round(16 + 120 * amt);
-    let seed = 20261205;
+    const n = Math.round(14 + 118 * amt);
+    let seed = 20261210;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const S0 = Math.min(W, H) / 1080;
     const list = [];
-    for (let i = 0; i < n; i++) {
-      const depth = rnd();                       // 0 = 멀리 작은 눈, 1 = 가까이 굵은 눈
-      const big = depth * depth;
-      list.push({
-        x0: rnd() * (W + 60),
-        y0: rnd() * (H + 60),
-        r: (1.5 + big * 9.5) * S0 * (0.75 + rnd() * 0.6),
-        speed: (14 + depth * 74) * S0 * (0.8 + rnd() * 0.5),
-        sway: (5 + depth * 26) * S0,
-        swayFreq: 0.25 + rnd() * 0.85,
-        phase: rnd() * Math.PI * 2,
-        drift: (rnd() - 0.5) * 26 * S0,
-        alpha: 0.28 + depth * 0.55 + rnd() * 0.17
-      });
+    for (let li = 0; li < SNOW_LAYERS.length; li++) {
+      const Ly = SNOW_LAYERS[li];
+      const cnt = Math.max(1, Math.round(n * Ly.share));
+      for (let i = 0; i < cnt; i++) {
+        const t0 = rnd();                      // 겹 안에서도 작고 느린 쪽(0) ~ 큰 쪽(1)
+        list.push({
+          x0: rnd() * (W + 80) - 40,
+          y0: rnd() * (H + 80) - 40,
+          r: (Ly.r0 + (Ly.r1 - Ly.r0) * t0) * S0 * (0.9 + rnd() * 0.2),
+          speed: (Ly.v0 + (Ly.v1 - Ly.v0) * t0) * S0 * (0.9 + rnd() * 0.2),
+          sway: Ly.sway * S0 * (0.7 + rnd() * 0.6),
+          swayFreq: Ly.freq * (0.8 + rnd() * 0.5),
+          phase: rnd() * Math.PI * 2,
+          drift: (rnd() < 0.5 ? -1 : 1) * Ly.drift * S0 * (0.5 + rnd()),
+          alpha: Ly.a0 + (Ly.a1 - Ly.a0) * rnd(),
+          crisp: li === SNOW_LAYERS.length - 1
+        });
+      }
     }
     snowCache.key = key;
     snowCache.list = list;
@@ -526,17 +550,19 @@
 
   function drawSnow(t) {
     const list = snowParticles();
-    const sp = getFlakeSprite();
-    const spanX = W + 60, spanY = H + 60;
+    const spanX = W + 80, spanY = H + 80;
     const spd = fxSpeed(), sz = fxSize();
     ctx.save();
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      const y = ((p.y0 + t * p.speed * spd) % spanY) - 30;
-      const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 30;
-      const size = Math.max(1.6, p.r * 2.5 * sz);
+      const y = (((p.y0 + t * p.speed * spd) % spanY) + spanY) % spanY - 40;
+      const x = (((p.x0 + Math.sin(t * p.swayFreq * spd + p.phase) * p.sway + t * p.drift * spd) % spanX) + spanX) % spanX - 40;
+      const size = Math.max(2.2, p.r * 2 * sz);
+      const sp = getFlakeSprite(p.crisp);
       ctx.globalAlpha = S.clamp(p.alpha, 0, 1);
-      ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
+      /* 앞쪽 눈은 조금 세로로 늘려 떨어지는 무게를 보탠다 */
+      if (p.crisp) ctx.drawImage(sp, x - size / 2, y - size * 0.62, size, size * 1.22);
+      else ctx.drawImage(sp, x - size / 2, y - size / 2, size, size);
     }
     ctx.restore();
   }
@@ -679,21 +705,47 @@
     ctx.restore();
   }
 
-  /* 별빛 — 네 갈래 별이 총총하게 반짝인다 */
+  /* 별빛 — 노란 금빛 별이 영롱하게 반짝인다 (2026-12-10: 흰색 → 노란색) */
+  let starGlowSprite = null;
+  function getStarGlow() {
+    if (starGlowSprite) return starGlowSprite;
+    const s = 128, h = s / 2;
+    const c = document.createElement('canvas');
+    c.width = s; c.height = s;
+    const g = c.getContext('2d');
+    const grd = g.createRadialGradient(h, h, 0, h, h, h);
+    grd.addColorStop(0, 'rgba(255,253,226,1)');
+    grd.addColorStop(0.14, 'rgba(255,240,150,0.92)');
+    grd.addColorStop(0.34, 'rgba(255,214,64,0.46)');
+    grd.addColorStop(0.62, 'rgba(255,196,32,0.16)');
+    grd.addColorStop(1, 'rgba(255,190,20,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(h, h, h, 0, Math.PI * 2);
+    g.fill();
+    starGlowSprite = c;
+    return c;
+  }
+
   function drawStar(t) {
     const amt = fxAmount();
     const spd = fxSpeed(), sz = fxSize();
     const S0 = Math.min(W, H) / 1080;
-    const n = Math.round(18 + 70 * amt);
+    const n = Math.round(16 + 62 * amt);
+    const glow = getStarGlow();
     ctx.save();
     for (let i = 0; i < n; i++) {
-      const r1 = hash(i + 201), r2 = hash(i + 211), r3 = hash(i + 221), r4 = hash(i + 231);
+      const r1 = hash(i + 201), r2 = hash(i + 211), r3 = hash(i + 221), r4 = hash(i + 231), r5 = hash(i + 241);
       const x = r1 * W;
       const y = r2 * H;
       const tw = 0.5 + 0.5 * Math.sin(t * (1.1 + r3 * 2.1) * spd + r4 * 6.28);
-      const r = (4 + r3 * 8) * S0 * sz * (0.55 + 0.5 * tw);
-      ctx.globalAlpha = (0.22 + 0.72 * tw) * (0.42 + amt * 0.58);
-      ctx.fillStyle = 'rgba(224, 240, 255, 1)';
+      /* 크기를 제각각 — 큰 별 몇 개가 눈에 띄고 잔별이 곁을 채운다 */
+      const r = (4 + r5 * r5 * 16) * S0 * sz * (0.55 + 0.5 * tw);
+      const gr = r * 3.6;
+      ctx.globalAlpha = S.clamp((0.12 + 0.60 * tw) * (0.45 + amt * 0.55), 0, 1);
+      ctx.drawImage(glow, x - gr, y - gr, gr * 2, gr * 2);
+      ctx.globalAlpha = S.clamp((0.50 + 0.50 * tw) * (0.50 + amt * 0.50), 0, 1);
+      ctx.fillStyle = r > 10 * S0 * sz ? '#FFF7CE' : '#FFE066';
       ctx.beginPath();
       ctx.moveTo(x, y - r);
       ctx.quadraticCurveTo(x + r * 0.16, y - r * 0.16, x + r, y);
@@ -701,6 +753,17 @@
       ctx.quadraticCurveTo(x - r * 0.16, y + r * 0.16, x - r, y);
       ctx.quadraticCurveTo(x - r * 0.16, y - r * 0.16, x, y - r);
       ctx.fill();
+      /* 큰 별에는 가느다란 노란 빛살을 길게 */
+      if (r > 9 * S0 * sz) {
+        const ray = r * 2.3 * (0.7 + 0.5 * tw);
+        ctx.globalAlpha = S.clamp(0.30 * (0.35 + tw), 0, 1);
+        ctx.strokeStyle = 'rgba(255,226,110,1)';
+        ctx.lineWidth = Math.max(1, r * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(x - ray, y); ctx.lineTo(x + ray, y);
+        ctx.moveTo(x, y - ray); ctx.lineTo(x, y + ray);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
