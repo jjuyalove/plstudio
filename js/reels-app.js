@@ -810,6 +810,9 @@
     muted = false;
     try { if (S.engine && S.engine.setMuted) S.engine.setMuted(false); } catch (e) { /* ignore */ }
     applyDefaults();
+    /* 곡을 모두 비웠으니 전체 재생 길이도 다시 계산한다 —
+       이걸 건너뛰면 #timer 가 예전 곡 길이(0:00 / 3:12)를 그대로 들고 남는다 */
+    S.recalc();
     R().resize();
     setSel(null);
     /* 홈으로 돌아와 메뉴 테두리(is-open)·시트도 처음 상태로 */
