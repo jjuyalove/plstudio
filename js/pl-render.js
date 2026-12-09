@@ -511,9 +511,9 @@
 
   /* share 비중 · r 반지름(1080 기준) · a 투명도 · v 낙하 px/s · sway 좌우 흔들림 · drift 바람 · freq 흔들림 속도 */
   const SNOW_LAYERS = [
-    { share: 0.62, r0: 1.0, r1: 2.5, a0: 0.22, a1: 0.50, v0: 22, v1: 50, sway: 3.5, drift: 6, freq: 0.18 },
-    { share: 0.27, r0: 2.8, r1: 5.0, a0: 0.30, a1: 0.55, v0: 45, v1: 85, sway: 6.0, drift: 9, freq: 0.22 },
-    { share: 0.11, r0: 6.0, r1: 9.5, a0: 0.22, a1: 0.42, v0: 75, v1: 130, sway: 8.0, drift: 12, freq: 0.18 }
+    { share: 0.60, r0: 1.2, r1: 3.0, a0: 0.32, a1: 0.62, v0: 22, v1: 50, sway: 3.5, drift: 6, freq: 0.18 },
+    { share: 0.28, r0: 3.2, r1: 5.5, a0: 0.42, a1: 0.68, v0: 45, v1: 85, sway: 6.0, drift: 9, freq: 0.22 },
+    { share: 0.12, r0: 6.5, r1: 10.0, a0: 0.28, a1: 0.48, v0: 75, v1: 130, sway: 8.0, drift: 12, freq: 0.18 }
   ];
 
   function snowParticles() {
