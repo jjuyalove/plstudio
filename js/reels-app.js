@@ -2132,22 +2132,22 @@
       key: 'daily',
       name: '데일리 굿바이브',
       desc: '가운데 강조',
-      title: { text: 'DAILY\nGOOD VIBES', x: 0.5, y: 0.455, scale: 1.0, color: '#FFFFFF', font: 'anton' },
-      sub: { text: 'MADE FOR THE GOOD DAYS !', x: 0.5, y: 0.285, scale: 0.62, color: '#FFFFFF', font: 'playfair', italic: true, tracking: 0.10 },
+      title: { text: 'DAILY\nGOOD VIBES', x: 0.5, y: 0.455, scale: 1.16, color: '#FFFFFF', font: 'anton' },
+      sub: { text: 'MADE FOR THE GOOD DAYS !', x: 0.5, y: 0.285, scale: 0.46, color: '#FFFFFF', font: 'playfair', italic: true, tracking: 0.09 },
       extras: [
-        { text: 'Blue rain', x: 0.5, y: 0.165, scale: 0.40, color: '#FFFFFF', font: 'playfair', italic: true, capsule: true },
-        { text: 'A little sunshine to brighten up your everyday\nSlow moments that make everything feel a little lighter\nGood vibes for wherever the day takes you', x: 0.5, y: 0.795, scale: 0.40, color: '#FFFFFF', font: 'pretendard' }
+        { text: 'Blue rain', x: 0.5, y: 0.165, scale: 0.30, color: '#FFFFFF', font: 'playfair', italic: true, capsule: true },
+        { text: 'A little sunshine to brighten up your everyday\nSlow moments that make everything feel a little lighter\nGood vibes for wherever the day takes you', x: 0.5, y: 0.79, scale: 0.34, color: '#FFFFFF', font: 'pretendard' }
       ],
-      eq: { style: 'line', color: 'white', x: 0.5, y: 0.682, scale: 0.56 }
+      eq: { style: 'line', color: 'white', x: 0.5, y: 0.678, scale: 0.5 }
     },
     {
       key: 'newyork',
       name: '뉴욕 스노우',
       desc: '세리프 가운데',
       title: { text: 'New York', x: 0.5, y: 0.435, scale: 1.10, color: '#FFFFFF', font: 'playfair', tracking: 0.01 },
-      sub: { text: 'in the snow', x: 0.5, y: 0.532, scale: 0.60, color: '#FFFFFF', font: 'playfair' },
+      sub: { text: 'in the snow', x: 0.5, y: 0.53, scale: 0.95, color: '#FFFFFF', font: 'playfair' },
       extras: [],
-      eq: { style: 'pc_center', color: 'white', x: 0.5, y: 0.648, scale: 0.62 }
+      eq: { style: 'pc_center', color: 'white', x: 0.5, y: 0.638, scale: 0.45 }
     },
     {
       key: 'workday',
@@ -2158,19 +2158,19 @@
       extras: [
         { text: 'Morning rides through city streets, coffee in hand,\nsunlight between tall buildings, and a smooth city groove\nstarting the day with calm energy and quiet momentum.', x: 0.085, y: 0.685, scale: 0.38, color: '#FFFFFF', font: 'pretendard', align: 'left' }
       ],
-      eq: { style: 'heartbeat', color: 'white', x: 0.335, y: 0.545, scale: 0.62 }
+      eq: { style: 'heartbeat', color: 'white', x: 0.235, y: 0.545, scale: 0.36 }
     },
     {
       key: 'christmas',
       name: '크리스마스 감성',
       desc: '손글씨 가운데',
-      title: { text: 'We\nWish\nYou a Very\nMerry Christmas', x: 0.5, y: 0.45, scale: 1.12, color: '#FFFCF4', font: 'caveat' },
+      title: { text: 'We\nWish\nYou a Very\nMerry Christmas', x: 0.5, y: 0.45, scale: 0.88, color: '#FFFCF4', font: 'caveat' },
       sub: { text: '', x: 0.5, y: 0.30, scale: 0.5, color: '#FFFFFF', font: 'caveat' },
       extras: [
-        { text: 'Blue rain', x: 0.42, y: 0.115, scale: 0.34, color: '#FFF7E8', font: 'caveat' },
-        { text: 'Soft jazz, warm coffee, and snow outside the window\nA quiet morning to slow down and breathe\nCozy music for reading, working, and resting', x: 0.5, y: 0.882, scale: 0.34, color: '#FFFFFF', font: 'pretendard' }
+        { text: 'Blue rain', x: 0.5, y: 0.115, scale: 0.30, color: '#FFF7E8', font: 'caveat' },
+        { text: 'Soft jazz, warm coffee, and snow outside the window\nA quiet morning to slow down and breathe\nCozy music for reading, working, and resting', x: 0.5, y: 0.875, scale: 0.32, color: '#FFFFFF', font: 'pretendard' }
       ],
-      eq: { style: 'line', color: 'white', x: 0.5, y: 0.815, scale: 0.5 }
+      eq: { style: 'line', color: 'white', x: 0.5, y: 0.808, scale: 0.44 }
     },
     {
       key: 'playlist',
@@ -2181,7 +2181,7 @@
       extras: [
         { text: '나의 플레이리스트\n- 플리 공방 -', x: 0.5, y: 0.365, scale: 0.42, color: '#FFFFFF', font: 'playfair' }
       ],
-      eq: { style: 'bars', color: 'white', x: 0.5, y: 0.70, scale: 0.58 }
+      eq: { style: 'bars', color: 'white', x: 0.5, y: 0.70, scale: 0.44 }
     }
   ];
 
