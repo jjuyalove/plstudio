@@ -63,7 +63,7 @@
             var name = card.querySelector('.tpl-name').textContent;
             if (!svg) return;
             var clone = svg.cloneNode(true);
-            clone.setAttribute('style', 'width:270px;height:360px;display:block;border-radius:12px;background:linear-gradient(165deg,#3A4E6B 0%,#1B2637 62%,#131A26 100%);');
+            clone.setAttribute('style', 'width:270px;height:270px;display:block;border-radius:12px;background:linear-gradient(165deg,#3A4E6B 0%,#1B2637 62%,#131A26 100%);');
             html += '<div>' + clone.outerHTML + '<div style="margin-top:6px;">' + name + '</div></div>';
           });
           grid.innerHTML = html + '</div>';
