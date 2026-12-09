@@ -480,9 +480,7 @@
      · 위치·크기는 시드로 한 번만 정해 두어 30fps 저장에서 프레임마다 흔들리지 않는다 */
   const snowCache = { key: '', list: [] };
   const flakeSprites = {};
-  function getFlakeSprite(bokeh) {
-    const k = bokeh ? 'bokeh' : 'flake';
-    if (flakeSprites[k]) return flakeSprites[k];
+  function buildFlakeSprite(bokeh) {
     const s = 64;
     const c = document.createElement('canvas');
     c.width = s; c.height = s;
@@ -505,8 +503,23 @@
     g.beginPath();
     g.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
     g.fill();
-    flakeSprites[k] = c;
     return c;
+  }
+
+  /* 눈송이 그림 — 한 번 구워 두고 쓴다.
+     저장(MP4) 중 아주 오래 쓰인 캔버스가 비어 버리는 경우가 있어(그림이 사라짐),
+     같은 그림을 ImageBitmap 으로 한 번 더 구워 그쪽을 쓴다 — 구운 그림은 비지 않는다. */
+  function getFlakeSprite(bokeh) {
+    const k = bokeh ? 'bokeh' : 'flake';
+    let rec = flakeSprites[k];
+    if (!rec) rec = flakeSprites[k] = { canvas: buildFlakeSprite(bokeh), bmp: null, asked: false };
+    if (!rec.bmp && !rec.asked && typeof createImageBitmap === 'function') {
+      rec.asked = true;
+      try {
+        createImageBitmap(rec.canvas).then((b) => { rec.bmp = b; }).catch(() => { /* 캔버스로 계속 */ });
+      } catch (e) { /* 캔버스로 계속 */ }
+    }
+    return rec.bmp || rec.canvas;
   }
 
   /* share 비중 · r 반지름(1080 기준) · a 투명도 · v 낙하 px/s · sway 좌우 흔들림 · drift 바람 · freq 흔들림 속도 */
