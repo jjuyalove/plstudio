@@ -33,6 +33,12 @@
     chosungs:    { family: '"ChosunGs", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.76 },
     kyobohand:   { family: '"KyoboHand", "Pretendard", cursive', weight: 400, sizeScale: 1.05, lineRatio: 1.70 },
     eulyoo:      { family: '"Eulyoo1945", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.76 },
+    /* 템플릿 글꼴 4종 (2026-12-09 — 사용자: "글자모양이 마땅한게 없으면 글꼴추가해도 되고")
+       첨부 레퍼런스의 영문 제목·세리프·손글씨 느낌. 모두 구글 폰트 라틴 전용이라 가볍다. */
+    anton:       { family: '"Anton", "Archivo Black", "Pretendard", sans-serif', weight: 400, sizeScale: 0.94, lineRatio: 1.10 },
+    archivo:     { family: '"Archivo Black", "Anton", "Pretendard", sans-serif', weight: 400, sizeScale: 0.92, lineRatio: 1.14 },
+    playfair:    { family: '"Playfair Display", "Nanum Myeongjo", serif', weight: 700, sizeScale: 1.0, lineRatio: 1.30 },
+    caveat:      { family: '"Caveat", "KyoboHand", cursive', weight: 600, sizeScale: 1.18, lineRatio: 1.14 },
     /* 예전 글꼴 — senior.html·index.html 이 쓰는 키라 지우지 않는다 */
     maruburi:    { family: '"MaruBuri", "Nanum Myeongjo", serif', weight: 400, sizeScale: 1.06, lineRatio: 1.72 },
     gowundodum:  { family: '"Gowun Dodum", "Pretendard", sans-serif', weight: 400, sizeScale: 1.04, lineRatio: 1.70 },
@@ -119,11 +125,32 @@
     ctx.closePath();
   }
 
-  function fontOf() { return FONT[(S.state && S.state.font) || 'dandi'] || FONT.dandi; }
+  /* 글꼴 — 글자마다 따로 정한 글꼴(el.font)이 있으면 그것을 먼저 쓴다.
+     2026-12-09 사용자: "템플릿은 글꼴이 달라도 되도록 예외를 줄게"
+     (정하지 않은 글자는 늘 그랬듯 전역 st.font 를 따른다 → senior·index 는 그대로) */
+  function fontOf(el) {
+    const st = S.state || {};
+    const k = el && el.font;
+    if (k && FONT[k]) return FONT[k];
+    return FONT[st.font || 'dandi'] || FONT.dandi;
+  }
 
-  function setFont(px) {
-    const f = fontOf();
-    ctx.font = `${f.weight} ${Math.max(8, px)}px ${f.family}`;
+  /* 여러 줄일 때 줄 사이 — 2026-12-09 사용자 요청("줄간격 줄여")로 촘촘하게.
+     한 줄일 때는 쓰이지 않으므로 한 줄 글자의 자리·크기는 예전 그대로다. */
+  function tightLine(f, n) {
+    const r = f.lineRatio || 1.6;
+    if (!(n > 1)) return r;
+    return Math.max(1.02, Math.min(r * 0.76, r - 0.34));
+  }
+
+  /* 글꼴·기울임·자간까지 한 번에 — 재는 글자와 그리는 글자가 같아야 줄바꿈이 맞는다 */
+  function setFont(px, el) {
+    const f = fontOf(el);
+    const italic = el && el.italic ? 'italic ' : '';
+    ctx.font = `${italic}${f.weight} ${Math.max(8, px)}px ${f.family}`;
+    /* 자간(tracking) — 레퍼런스처럼 넓게 벌린 제목. 지원하지 않는 브라우저는 그냥 넘어간다 */
+    const tr = el && typeof el.tracking === 'number' ? el.tracking : 0;
+    try { if ('letterSpacing' in ctx) ctx.letterSpacing = tr ? (px * tr).toFixed(2) + 'px' : '0px'; } catch (e) { /* ignore */ }
   }
 
   /* 글자를 폭에 맞춰 줄바꿈 (한글은 글자 단위로도 끊는다) */
@@ -727,6 +754,16 @@
 
   const ACCENT = '#FF7FA8';   // 재생된 구간 (참고 이미지의 분홍)
 
+  /* 심장박동수(ECG) 파형 모양 — 평평한 선 위로 P·QRS·T 파가 뾰족하게 솟는다.
+     2026-12-09 추가 (사용자: "이퀄라이저에 ... 심장박동수 표시되는것처럼 해줘").
+     [가로 위치 0~1, 높이 -1~1] — 릴스는 이 모양을 reels-app.js 에서 색·크기를 입혀 그린다. */
+  const ECG_SHAPE = [
+    [0.000, 0], [0.070, 0], [0.100, 0.10], [0.130, 0.17], [0.160, 0.10], [0.190, 0],
+    [0.280, 0], [0.312, -0.16], [0.332, 1.00], [0.352, -0.42], [0.374, 0.02], [0.400, 0],
+    [0.540, 0], [0.590, 0.20], [0.640, 0.30], [0.692, 0.18], [0.740, 0], [1.000, 0]
+  ];
+  R.ECG_SHAPE = ECG_SHAPE;
+
   function bar(x, cy, bw, hh, color) {
     ctx.fillStyle = color;
     rr(x, cy - hh, bw, hh * 2, bw / 2);
@@ -851,6 +888,29 @@
       ctx.lineWidth = Math.max(2, Math.min(W, H) * 0.0026);
       ctx.lineJoin = 'round';
       ctx.stroke();
+    } else if (style === 'heartbeat') {
+      /* ⑥ 심장박동수 — 평평한 기준선 위로 심전도가 뾰족하게 뛴다 */
+      const beats = 3;
+      const bw = w / beats;
+      let low = 0;
+      for (let i = 0; i < 12; i++) low += b[i];
+      low = S.clamp(low / 12, 0, 1.2);
+      const spike = h * 1.25 * (0.62 + 0.55 * Math.min(1.15, low));
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = Math.max(2, Math.min(W, H) * 0.0034);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let n = 0; n < beats; n++) {
+        const amp = spike * (0.80 + 0.20 * Math.sin(t * 2.1 + n * 1.7));
+        for (let k = 0; k < ECG_SHAPE.length; k++) {
+          const p = ECG_SHAPE[k];
+          const x = cx - w / 2 + bw * (n + p[0]);
+          const y = cy - p[1] * amp;
+          if (n === 0 && k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
     } else {
       /* ① 진행 파형 — 재생된 곳은 분홍, 남은 곳은 흰색 */
       const N = 72;
@@ -893,21 +953,27 @@
     if (!el) return null;
     const text = String(el.text == null ? '' : el.text).trim();
     if (!text) return null;
-    const f = fontOf();
+    const f = fontOf(el);
     const px = Math.max(10, basePx * f.sizeScale * (el.scale || 1));
     const maxW = W * (opts.maxW || 0.88);
+    /* 재기 전에 이 글자의 글꼴·자간을 먼저 잡는다 (글자마다 글꼴이 다를 수 있다) */
+    setFont(px, el);
     const lines = wrapText(text, px, maxW);
     if (!lines.length) return null;
-    const lh = px * f.lineRatio;
+    const lh = px * tightLine(f, lines.length);
     const cx = (el.x == null ? 0.5 : el.x) * W;
     const cy = (el.y == null ? 0.5 : el.y) * H;
     const top = cy - ((lines.length - 1) * lh) / 2;
+    /* 정렬 — 템플릿의 좌측 정렬("WORK / DAY / GROOVE")을 위해 el.align 을 따른다.
+       정하지 않았으면 늘 그랬듯 가운데. */
+    const align = (el.align === 'left' || el.align === 'right') ? el.align : 'center';
+    const color = el.color || '#FFFFFF';
 
     ctx.save();
-    ctx.textAlign = 'center';
+    ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    setFont(px);
-    ctx.fillStyle = el.color || '#FFFFFF';
+    setFont(px, el);
+    ctx.fillStyle = color;
     ctx.shadowColor = 'rgba(0,0,0,0.55)';
     ctx.shadowBlur = px * 0.26;
     ctx.shadowOffsetY = px * 0.02;
@@ -917,11 +983,28 @@
       ctx.fillText(ln, cx, top + i * lh);
       widest = Math.max(widest, ctx.measureText(ln).width);
     });
+    /* 캡슐 라벨 — "Blue rain" 처럼 타원 테두리 안에 든 작은 이름 */
+    if (el.capsule && lines.length === 1) {
+      const rx = widest / 2 + px * 0.58;
+      const ry = px * 0.62;
+      const ccx = align === 'left' ? cx + widest / 2 : align === 'right' ? cx - widest / 2 : cx;
+      ctx.globalAlpha = opts.alpha == null ? 1 : opts.alpha;
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = px * 0.18;
+      ctx.beginPath();
+      ctx.ellipse(ccx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.2, px * 0.055);
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
     ctx.restore();
+    /* 자간은 이 글자 안에서만 — 다음 그림(이퀄 등)에 남지 않게 되돌린다 */
+    try { if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
 
+    const x0 = align === 'left' ? cx : align === 'right' ? cx - widest : cx - widest / 2;
     return {
-      x0: cx - widest / 2 - px * 0.12,
-      x1: cx + widest / 2 + px * 0.12,
+      x0: x0 - px * 0.12,
+      x1: x0 + widest + px * 0.12,
       y0: top - px * 0.62,
       y1: top + (lines.length - 1) * lh + px * 0.62
     };
@@ -948,12 +1031,14 @@
     if (!hit || !el) return null;
     const cue = hit.cue;
     const anim = st.anim || 'fade';
-    const f = fontOf();
+    const f = fontOf(el);
     const px = Math.max(10, lyricSize() * f.sizeScale * (el.scale || 1));
     const maxW = W * 0.9;
+    setFont(px, el);
     const lines = wrapText(cue.ko || cue.en || '', px, maxW);
     if (!lines.length) return null;
-    const lh = px * f.lineRatio;
+    /* 두 줄 가사 — 2026-12-09 사용자 요청("가사 2줄일때 줄간격줄여")로 한 덩어리처럼 촘촘히 */
+    const lh = px * tightLine(f, lines.length);
     const cx = (el.x == null ? 0.5 : el.x) * W;
     const cy = (el.y == null ? 0.8 : el.y) * H;
 
@@ -982,7 +1067,7 @@
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    setFont(px);
+    setFont(px, el);
     const color = el.color || '#FFFFFF';
     /* 둘째 줄 색 — 따로 고르지 않았으면(color2 없음) 첫째 줄과 같게 그린다 */
     const color2 = el.color2 || color;
@@ -1034,6 +1119,7 @@
       ctx.fillText(cue.en, cx, top + (lines.length - 1) * lh + lh * 0.62);
     }
     ctx.restore();
+    try { if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
 
     return { x0: cx - widest / 2 - px * 0.1, x1: cx + widest / 2 + px * 0.1, y0: top - px * 0.6, y1: top + lines.length * lh };
   }

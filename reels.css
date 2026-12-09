@@ -146,6 +146,11 @@ h1, h2, h3, p { margin: 0; }
 .font-chosungs { font-family: 'ChosunGs', 'Nanum Myeongjo', serif; }
 .font-kyobohand { font-family: 'KyoboHand', 'Pretendard', cursive; }
 .font-eulyoo { font-family: 'Eulyoo1945', 'Nanum Myeongjo', serif; }
+/* 템플릿용 영문 글꼴 4종 (2026-12-09) — 글자 메뉴 단추에도 같은 글씨로 보여 준다 */
+.font-anton { font-family: 'Anton', 'Archivo Black', 'Pretendard', sans-serif; font-weight: 400; }
+.font-archivo { font-family: 'Archivo Black', 'Anton', 'Pretendard', sans-serif; font-weight: 400; }
+.font-playfair { font-family: 'Playfair Display', 'Nanum Myeongjo', serif; font-weight: 700; }
+.font-caveat { font-family: 'Caveat', 'KyoboHand', cursive; font-weight: 600; font-size: 21px; }
 /* 새로 더한 무료 글꼴 4종 */
 .font-maruburi { font-family: 'MaruBuri', 'Nanum Myeongjo', serif; }
 .font-gowundodum { font-family: 'Gowun Dodum', 'Pretendard', sans-serif; }
@@ -1495,6 +1500,58 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .panel-eq .eq-chip { justify-content: center; gap: 3px; padding: 11px 5px; font-size: 15px; border-radius: 12px; white-space: nowrap; overflow: hidden; }
 .panel-eq .eq-chip b { font-size: 16px; }
 .panel-eq .eq-size-row { margin-top: 10px; padding-top: 9px; border-top: 1px solid #232B39; }
+/* 이퀄 10종이 되어 마지막 '없음'만 한 칸에 남지 않게 — 한 줄을 다 쓰는 단추로 */
+.panel-eq .eq-chip[data-eq="off"] { grid-column: 1 / -1; }
+
+/* ---------- 템플릿 (2026-12-09) — 글자·이퀄 배치를 터치 한 번에 ---------- */
+.tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tpl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 6px 7px;
+  border-radius: 12px;
+  background: #171B26;
+  border: 1px solid #283040;
+  transition: transform .12s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.tpl-card:active { transform: scale(.96); }
+.tpl-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(165deg, #3A4E6B 0%, #1B2637 62%, #131A26 100%);
+  border: 1px solid rgba(147, 197, 253, .16);
+}
+.tpl-thumb svg { display: block; width: 100%; height: 100%; }
+.tpl-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: #D7DEE8;
+  text-align: center;
+  word-break: keep-all;
+}
+.tpl-card.is-on {
+  border-color: var(--blue);
+  background: linear-gradient(180deg, rgba(37, 99, 235, .22), rgba(37, 99, 235, .10));
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .26);
+}
+.tpl-card.is-on .tpl-name { color: #DBEAFE; }
+.tpl-tip {
+  margin: 9px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #98A2B3;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+.tpl-tip b { color: #FBBF24; font-weight: 800; }
 .btn-save {
   flex: 1 1 auto;
   display: flex;
@@ -2259,3 +2316,26 @@ body.sheet-open .reels-sheet, .reels-sheet {
 .reels-sheet .lyric-status .ls-hint { color: #166534; }
 .reels-sheet .track-row.is-on .track-name { color: #1E3A8A; }
 .reels-sheet .track-row.is-on .track-state { color: #1D4ED8; }
+
+/* ============================================================
+   오른쪽 메뉴가 9개가 되었다 (2026-12-09 · 템플릿 단추 추가)
+   — 작은 폰(360×740 등)에서 위 막대나 아래 조작과 겹치지 않도록
+     화면 높이에 맞춰 간격·아이콘만 조금씩 줄인다. 자리·순서는 그대로.
+   ============================================================ */
+@media (max-height: 800px) {
+  .reels-menu { gap: 7px; transform: translateY(-48%); }
+  .rm-btn { width: 47px; }
+  .rm-ico { width: 44px; height: 40px; }
+  .rm-ico svg { width: 31px; height: 31px; }
+}
+@media (max-height: 720px) {
+  .reels-menu { gap: 6px; }
+  .rm-btn { width: 45px; }
+  .rm-ico { width: 42px; height: 37px; }
+  .rm-ico svg { width: 29px; height: 29px; }
+}
+@media (max-height: 660px) {
+  .reels-menu { gap: 5px; }
+  .rm-ico { width: 39px; height: 34px; }
+  .rm-ico svg { width: 26px; height: 26px; }
+}

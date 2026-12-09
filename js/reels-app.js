@@ -63,7 +63,7 @@
   /* PC 판(index.html)의 이퀄라이저 이름 그대로 — center·wave·ring·line·off.
      예전 릴스에서 쓰던 이름은 가까운 모양으로 옮겨 읽는다. */
   const EQ_OLD = { progress: 'capsule', wave: 'center', baseline: 'bars' };
-  const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, off: 1 };
+  const EQ_STYLES = { capsule: 1, player: 1, progressbar: 1, bars: 1, center: 1, block: 1, pc_center: 1, line: 1, heartbeat: 1, off: 1 };
   function normEq(style) {
     if (style == null || style === '') return null;   // 아무것도 고르지 않은 처음 상태
     const s = EQ_OLD[style] || style;
@@ -141,6 +141,7 @@
     };
     st.extras = [];
     st.time = 0;
+    st.template = null;   // 마지막으로 넣은 템플릿 키 (메뉴 테두리 표시용)
   }
 
   document.addEventListener('DOMContentLoaded', init);
@@ -163,6 +164,7 @@
       bindLyrics();
       bindEffect();
       bindEq();
+      bindTemplate();
       bindPreview();
       bindGestures();
       bindSelBox();
@@ -181,6 +183,7 @@
       syncFonts();
       syncEq();
       syncAnim();
+      syncTemplates();
       syncTextFields();
       syncPlayBtn();
       syncSoundBtn();
@@ -279,9 +282,9 @@
   /* ============================================================
      화면 전환
      ============================================================ */
-  const VIEW_NAMES = { home: '홈', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
+  const VIEW_NAMES = { home: '홈', template: '템플릿', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
   /* 오른쪽 메뉴 단추 — 열린 화면의 단추에만 굵은 테두리를 두른다 */
-  const MENU_BTN = { gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', eq: 'card-eq', style: 'card-style', preview: 'btnOpenPreview' };
+  const MENU_BTN = { template: 'card-template', gallery: 'card-photo', music: 'card-music', lyrics: 'card-lyrics', effect: 'card-effect', eq: 'card-eq', style: 'card-style', preview: 'btnOpenPreview' };
   function markOpenMenu(name) {
     Object.keys(MENU_BTN).forEach((k) => {
       const b = $('#' + MENU_BTN[k]);
@@ -293,7 +296,7 @@
   /* 메뉴(시트)에 들어가면 재생 중이던 음악을 바로 멈춘다 —
      어떤 메뉴든 음악·사진·이퀄·자막·효과가 **함께** 정지 상태가 되고,
      다시 보려면 사용자가 ▶ 를 누른다. (음악만 멈추고 화면이 계속 흐르던 불일치를 없앤다) */
-  const MENU_VIEWS = { gallery: 1, music: 1, lyrics: 1, effect: 1, eq: 1, style: 1, preview: 1 };
+  const MENU_VIEWS = { template: 1, gallery: 1, music: 1, lyrics: 1, effect: 1, eq: 1, style: 1, preview: 1 };
 
   /** 편집화면은 늘 같은 자리에 있다 (옮겨 담지 않는다) */
   function placeStage(name) {
@@ -313,7 +316,7 @@
   let sheetExpanded = 0;    // 손잡이를 당겨 올려 더 키운 높이(px) — 0이면 CSS 기본 높이
   const SHEET_CLOSE_RATIO = 0.45; // 시트 높이의 이만큼 넘게 내리면 손을 뗄 때 닫힌다
   const SHEET_FLING = 0.55;       // 이보다 빠르게(px/ms) 아래로 튕기면 조금만 내려도 닫힌다
-  const SHEET_TITLES = { gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
+  const SHEET_TITLES = { template: '템플릿', gallery: '사진', music: '음악', lyrics: '가사', effect: '효과', eq: '이퀄라이저', style: '글꼴 · 색상', preview: '꾸미기 · 저장' };
 
   function sheetH() {
     const sheet = $('#reelsSheet');
@@ -659,6 +662,8 @@
      홈
      ============================================================ */
   function bindHome() {
+    /* 템플릿 — 사진 버튼 바로 위. 글자·이퀄만 바꾸고 사진은 그대로 둔다 */
+    $('#card-template').addEventListener('click', () => { syncTemplates(); showView('template'); });
     $('#card-photo').addEventListener('click', () => { syncGallery(); showView('gallery'); });
     $('#card-music').addEventListener('click', () => { syncMusic(); showView('music'); warmAllTracks(); });
     $('#card-lyrics').addEventListener('click', () => { syncLyrics(); showView('lyrics'); });
@@ -822,7 +827,7 @@
     setSel(null);
     /* 홈으로 돌아와 메뉴 테두리(is-open)·시트도 처음 상태로 */
     showView('home', false);
-    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit(); syncPanZoom();
+    syncHome(); syncGallery(); syncMusic(); syncLyrics(); syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTemplates(); syncTextFields(); syncSoundBtn(); syncAspect(); syncFit(); syncPanZoom();
     /* 칸에 남아 있던 글자도 지운다 (글자 고치기 팝업·제목/가수 칸) */
     const ta = $('#textEditArea');
     if (ta) ta.value = '';
@@ -854,6 +859,9 @@
     }
     const ph = st.bg.photos.length;
     setMenu('card-photo', ph > 0, ph ? `사진 — ${ph}장 고름` : '사진 — 고른 사진 없음');
+    /* 템플릿 — 넣어 둔 템플릿이 있으면 테두리로 알린다 */
+    const tplNow = TEMPLATES.find((x) => x.key === st.template);
+    setMenu('card-template', !!tplNow, tplNow ? `템플릿 — ${tplNow.name}` : '템플릿 — 고른 것 없음');
 
     const tr = activeTrack();
     const n = st.tracks.length;
@@ -866,7 +874,7 @@
 
     /* 이퀄라이저는 따로 뺐다 — 모양이나 크기를 바꿔 두면 테두리로 알린다 */
     const eqSc = Math.round((st.els.eq.scale == null ? 1 : st.els.eq.scale) * 100);
-    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', off: '없음' }[st.eq.style] || '선택 안 함';
+    const eqName = { capsule: '캡슐파형', player: '플레이어', progressbar: '진행바', bars: '바닥스펙트럼', center: '센터파형', block: '블록', pc_center: '중앙 막대형', line: '얇은 선', heartbeat: '심장박동수', off: '없음' }[st.eq.style] || '선택 안 함';
     const eqCustom = st.eq.style != null || eqSc !== 100;
     setMenu('card-eq', eqCustom, `이퀄라이저 — ${eqName} · ${eqSc}%`);
 
@@ -2106,6 +2114,159 @@
   }
 
   /* ============================================================
+     템플릿 5종 — 2026-12-09 사용자 요청
+     "사진탭 위에 템플릿 ... 글자와 이퀄 만 보고 넣어주고 / 비율상관없이 상단·가운데·좌측 /
+      템플릿은 버튼으로 터치하듯"
+     · 바뀌는 것은 **글자(제목·소제목·추가글자)와 이퀄라이저** 뿐이다. 사진·음악·가사·효과는 그대로.
+     · 항목마다 글꼴(el.font)·정렬(el.align)·자간(el.tracking)을 따로 가질 수 있다(예외 허용).
+     · 위치는 모두 정규화 좌표라 9:16·4:5·16:9·1:1 어디서나 안전한 자리에 들어간다.
+     ============================================================ */
+  const TEMPLATES = [
+    {
+      key: 'daily',
+      name: '데일리 굿바이브',
+      desc: '가운데 강조',
+      title: { text: 'DAILY\nGOOD VIBES', x: 0.5, y: 0.455, scale: 1.0, color: '#FFFFFF', font: 'anton' },
+      sub: { text: 'MADE FOR THE GOOD DAYS !', x: 0.5, y: 0.285, scale: 0.62, color: '#FFFFFF', font: 'playfair', italic: true, tracking: 0.10 },
+      extras: [
+        { text: 'Blue rain', x: 0.5, y: 0.165, scale: 0.40, color: '#FFFFFF', font: 'playfair', italic: true, capsule: true },
+        { text: 'A little sunshine to brighten up your everyday\nSlow moments that make everything feel a little lighter\nGood vibes for wherever the day takes you', x: 0.5, y: 0.795, scale: 0.40, color: '#FFFFFF', font: 'pretendard' }
+      ],
+      eq: { style: 'line', color: 'white', x: 0.5, y: 0.682, scale: 0.56 }
+    },
+    {
+      key: 'newyork',
+      name: '뉴욕 스노우',
+      desc: '세리프 가운데',
+      title: { text: 'New York', x: 0.5, y: 0.435, scale: 1.10, color: '#FFFFFF', font: 'playfair', tracking: 0.01 },
+      sub: { text: 'in the snow', x: 0.5, y: 0.532, scale: 0.60, color: '#FFFFFF', font: 'playfair' },
+      extras: [],
+      eq: { style: 'pc_center', color: 'white', x: 0.5, y: 0.648, scale: 0.62 }
+    },
+    {
+      key: 'workday',
+      name: '워크데이 그루브',
+      desc: '좌측 정렬',
+      title: { text: 'WORK\nDAY\nGROOVE', x: 0.085, y: 0.315, scale: 1.08, color: '#FFD400', font: 'archivo', align: 'left' },
+      sub: { text: '', x: 0.085, y: 0.10, scale: 0.5, color: '#FFFFFF', font: 'archivo', align: 'left' },
+      extras: [
+        { text: 'Morning rides through city streets, coffee in hand,\nsunlight between tall buildings, and a smooth city groove\nstarting the day with calm energy and quiet momentum.', x: 0.085, y: 0.685, scale: 0.38, color: '#FFFFFF', font: 'pretendard', align: 'left' }
+      ],
+      eq: { style: 'heartbeat', color: 'white', x: 0.335, y: 0.545, scale: 0.62 }
+    },
+    {
+      key: 'christmas',
+      name: '크리스마스 감성',
+      desc: '손글씨 가운데',
+      title: { text: 'We\nWish\nYou a Very\nMerry Christmas', x: 0.5, y: 0.45, scale: 1.12, color: '#FFFCF4', font: 'caveat' },
+      sub: { text: '', x: 0.5, y: 0.30, scale: 0.5, color: '#FFFFFF', font: 'caveat' },
+      extras: [
+        { text: 'Blue rain', x: 0.42, y: 0.115, scale: 0.34, color: '#FFF7E8', font: 'caveat' },
+        { text: 'Soft jazz, warm coffee, and snow outside the window\nA quiet morning to slow down and breathe\nCozy music for reading, working, and resting', x: 0.5, y: 0.882, scale: 0.34, color: '#FFFFFF', font: 'pretendard' }
+      ],
+      eq: { style: 'line', color: 'white', x: 0.5, y: 0.815, scale: 0.5 }
+    },
+    {
+      key: 'playlist',
+      name: '플레이리스트 인 시드',
+      desc: '상단 집중',
+      title: { text: 'PLAYLIST', x: 0.5, y: 0.185, scale: 1.12, color: '#FFFFFF', font: 'playfair', tracking: 0.12 },
+      sub: { text: 'IN SYD', x: 0.5, y: 0.272, scale: 0.66, color: '#FFFFFF', font: 'playfair', tracking: 0.10 },
+      extras: [
+        { text: '나의 플레이리스트\n- 플리 공방 -', x: 0.5, y: 0.365, scale: 0.42, color: '#FFFFFF', font: 'playfair' }
+      ],
+      eq: { style: 'bars', color: 'white', x: 0.5, y: 0.70, scale: 0.58 }
+    }
+  ];
+
+  /** 글자 하나에 템플릿 값을 넣는다 — 정하지 않은 서식은 지워서 전역 값을 따르게 한다 */
+  function setTemplateEl(el, src) {
+    if (!el || !src) return;
+    el.text = src.text == null ? '' : String(src.text);
+    el.x = src.x == null ? 0.5 : src.x;
+    el.y = src.y == null ? 0.5 : src.y;
+    el.scale = src.scale == null ? 1 : src.scale;
+    el.color = src.color || '#FFFFFF';
+    if (src.font) el.font = src.font; else delete el.font;
+    if (src.align && src.align !== 'center') el.align = src.align; else delete el.align;
+    if (src.italic) el.italic = true; else delete el.italic;
+    if (typeof src.tracking === 'number') el.tracking = src.tracking; else delete el.tracking;
+    if (src.capsule) el.capsule = true; else delete el.capsule;
+  }
+
+  /** 템플릿에 쓰이는 글꼴을 미리 받아 둔다 (처음 눌렀을 때 다른 글씨체로 깜빡이지 않게) */
+  function warmTemplateFonts(tpl) {
+    if (!document.fonts || !document.fonts.load) return;
+    const text = collectText() || 'DAILY GOOD VIBES We Wish You a Very Merry Christmas Playlist New York';
+    const keys = [];
+    ['title', 'sub'].forEach((k) => { if (tpl[k] && tpl[k].font) keys.push(tpl[k].font); });
+    (tpl.extras || []).forEach((x) => { if (x.font) keys.push(x.font); });
+    keys.forEach((k) => {
+      const f = R().FONT[k];
+      if (!f) return;
+      try {
+        const p = document.fonts.load(`${f.weight} 40px ${f.family}`, text);
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    });
+  }
+
+  /** 템플릿 하나를 누를 때 — 글자·이퀄만 바꾸고 사진은 손대지 않는다 */
+  function applyTemplate(tpl) {
+    if (!tpl) return;
+    warmTemplateFonts(tpl);
+    setTemplateEl(st.els.title, tpl.title);
+    setTemplateEl(st.els.sub, tpl.sub);
+    /* 추가 글자 — 템플릿이 정한 줄로 새로 채운다 (이전 템플릿의 글자는 지운다) */
+    st.extras = (tpl.extras || []).map((src) => {
+      const ex = { id: S.uid(), text: '', x: 0.5, y: 0.5, scale: 1, color: '#FFFFFF' };
+      setTemplateEl(ex, src);
+      return ex;
+    });
+    /* 이퀄라이저 — 모양·색·위치·크기 */
+    if (tpl.eq) {
+      st.eq.style = tpl.eq.style;
+      st.eq.color = tpl.eq.color || 'white';
+      eqChosen = true;
+      st.els.eq.x = tpl.eq.x == null ? 0.5 : tpl.eq.x;
+      st.els.eq.y = tpl.eq.y == null ? 0.5 : tpl.eq.y;
+      st.els.eq.scale = tpl.eq.scale == null ? 1 : tpl.eq.scale;
+      if (typeof tpl.eq.amp === 'number') st.eq.amp = tpl.eq.amp;
+    }
+    st.template = tpl.key;
+    titleAuto = false;
+    editingExtraId = null;
+    setSel(null);
+    syncTextFields();
+    syncHome();
+    syncEq();
+    syncTemplates();
+    draw();
+    savePrefs();
+    preloadFontsSoon();
+    toast(`‘${tpl.name}’ 템플릿을 넣었어요`);
+  }
+
+  function syncTemplates() {
+    $$('#templateChips [data-tpl]').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.tpl === st.template);
+    });
+  }
+
+  function bindTemplate() {
+    const grid = $('#templateChips');
+    if (!grid) return;
+    grid.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tpl]');
+      if (!b) return;
+      const tpl = TEMPLATES.find((x) => x.key === b.dataset.tpl);
+      if (tpl) applyTemplate(tpl);
+    });
+    const ok = $('#btnTemplateOk');
+    if (ok) ok.addEventListener('click', () => { syncHome(); showView('home'); });
+  }
+
+  /* ============================================================
      미리보기
      ============================================================ */
   function openPreview() {
@@ -2286,7 +2447,11 @@
   }
   async function applyFont(next) {
     const f = R().FONT[next];
-    if (!f || next === st.font) return;
+    if (!f) return;
+    /* 템플릿이 항목별로 정해 둔 글꼴이 있는지 — 있으면 같은 글꼴을 골라도 전체에 적용되게 */
+    const ownFonts = ['title', 'sub', 'lyrics'].some((k) => st.els[k] && st.els[k].font)
+      || (st.extras || []).some((x) => x.font);
+    if (next === st.font && !ownFonts) return;
     const text = collectText();
     if (document.fonts && document.fonts.load && text) {
       try {
@@ -2297,6 +2462,9 @@
       } catch (e) { /* ignore */ }
     }
     st.font = next;
+    /* 글꼴 메뉴에서 전체 글꼴을 새로 고르면 템플릿의 항목별 글꼴은 지운다 — 모두 이 글꼴로 */
+    ['title', 'sub', 'lyrics'].forEach((k) => { if (st.els[k]) delete st.els[k].font; });
+    (st.extras || []).forEach((x) => { delete x.font; });
     syncFonts();
     draw();
     savePrefs();
@@ -3151,6 +3319,55 @@
     return { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: q.cy - q.h * 0.98, y1: q.cy + q.h * 0.82 };
   }
 
+  /* ⑦ 심장박동수 — 평평한 기준선 위로 심전도(ECG)가 뾰족하게 뛰는 모양.
+     2026-12-09 사용자: "이퀄라이저에 ... 심장박동수 표시되는것처럼 해줘"
+     · 소리가 없어도 파형 모양이 또렷이 보이고(0.62배),
+     · 재생 중에는 저음이 클수록 맥박이 크게 뛴다. 위치·크기·색은 다른 이퀄과 같다. */
+  function paintHeartbeat(g, t) {
+    const q = R().eqRect();
+    const b = eqBands(t);
+    const shape = R().ECG_SHAPE || [[0, 0], [0.33, 1], [0.37, 0], [1, 0]];
+    let low = 0;
+    for (let i = 0; i < 12; i++) low += b[i] || 0;
+    low = S.clamp(low / 12, 0, 1.2);
+    /* 맥박 세기 — 조용할 때도 0.62배로 보인다 */
+    const spike = q.h * 1.22 * (0.62 + 0.55 * Math.min(1.15, low)) * eqAmp();
+    const beats = 3;
+    const bw = q.w / beats;
+    const x0 = q.cx - q.w / 2;
+    const cy = q.cy;
+    const lw = Math.max(2, Math.min(R().size().W, R().size().H) * 0.0034);
+
+    g.save();
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.lineWidth = lw;
+    g.strokeStyle = eqA(0.97);
+    g.shadowColor = eqA(0.5);
+    g.shadowBlur = Math.max(4, lw * 3.4);
+    let maxUp = 0, maxDn = 0;
+    g.beginPath();
+    for (let n = 0; n < beats; n++) {
+      /* 맥박마다 조금씩 세기를 달리해 살아 움직이는 느낌 */
+      const amp = spike * (0.80 + 0.20 * Math.sin(t * 2.1 + n * 1.7));
+      for (let k = 0; k < shape.length; k++) {
+        const p = shape[k];
+        const x = x0 + bw * (n + p[0]);
+        const y = cy - p[1] * amp;
+        if (p[1] > 0) maxUp = Math.max(maxUp, p[1] * amp);
+        else maxDn = Math.max(maxDn, -p[1] * amp);
+        if (n === 0 && k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+    }
+    g.stroke();
+    g.restore();
+    return {
+      x0, x1: x0 + q.w,
+      y0: cy - Math.max(maxUp, q.h * 0.28) - lw * 2,
+      y1: cy + Math.max(maxDn, q.h * 0.16) + lw * 2
+    };
+  }
+
   const EQ_PAINT = {
     capsule: paintCapsule,
     player: paintPlayer,
@@ -3158,6 +3375,7 @@
     bars: paintBars,
     center: paintCenter,
     block: paintBlock,
+    heartbeat: paintHeartbeat,
     pc_center: (g, t) => paintPc('pc_center', g, t),
     line: (g, t) => paintPc('line', g, t)
   };
@@ -3277,6 +3495,13 @@
   }
 
   /** 큐 → 화면 줄들 (SRT 순서 그대로, 줄마다 제 크기·색) */
+  /* 가사 줄 사이 — 2026-12-09 사용자 요청("가사 2줄일때 줄간격줄여")로 한 덩어리처럼 촘촘하게.
+     (한 줄일 때는 쓰이지 않아 한 줄 가사의 크기·자리는 예전 그대로) */
+  function lyricGap(f) {
+    const r = (f && f.lineRatio) || 1.6;
+    return Math.max(1.06, Math.min(r * 0.76, r - 0.34, 1.32));
+  }
+
   function lyricRows(g, cue, elScale, maxW) {
     const f = lyricFont();
     const rows = [];
@@ -3285,7 +3510,7 @@
       const size = linePx(ln, elScale);
       g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`;
       wrapLyric(g, ln, size, maxW).forEach((text) => {
-        rows.push({ text, size, lh: size * f.lineRatio, color: i === 0 ? lyricColor() : lyricColor2() });
+        rows.push({ text, size, lh: size * lyricGap(f), color: i === 0 ? lyricColor() : lyricColor2() });
       });
     });
     return rows;
@@ -4990,6 +5215,7 @@
       saveQ: saveQ(),
       lyricPtKo: lyricPtKo(),
       lyricPtEn: lyricPtEn(),
+      template: st.template || null,
       muted: muted
     };
   }
@@ -5133,6 +5359,7 @@
     if (d.eqChosen && d.eq) { st.eq.style = normEq(d.eq); eqChosen = true; }
     if (typeof d.eqAmp === 'number') st.eq.amp = S.clamp(d.eqAmp, 0.4, 2);
     if (d.eqColor && EQ_COLORS[d.eqColor]) st.eq.color = d.eqColor;
+    if (d.template && TEMPLATES.some((x) => x.key === d.template)) st.template = d.template;
     if (PZ_MODES.indexOf(d.panMode) >= 0) { st.bg.panMode = d.panMode; panZoom = d.panMode !== 'off'; }
     if (d.muted) {
       muted = true;
@@ -5151,6 +5378,7 @@
     syncFonts();
     syncEq();
     syncAnim();
+    syncTemplates();
     syncTextFields();
     syncSoundBtn();
     syncOpacity();
@@ -5179,7 +5407,7 @@
         fx: st.fx.kind, fxAmount: st.fx.amount, fxKinds: fxKindsNow(), fxSpeed: st.fx.speed, fxSize: st.fx.size,
         anim: st.anim, lyricPtKo: lyricPtKo(), lyricPtEn: lyricPtEn(), saveQ: saveQ(),
         fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
-        els: st.els, extras: st.extras, photoDur: st.bg.photoDur
+        els: st.els, extras: st.extras, photoDur: st.bg.photoDur, template: st.template || null
       }));
     } catch (e) { /* ignore */ }
     scheduleDraftSave();
@@ -5222,6 +5450,7 @@
         try { if (S.engine && S.engine.setMuted) S.engine.setMuted(true); } catch (e) { /* ignore */ }
       }
       if (d.photoDur) st.bg.photoDur = d.photoDur;
+      if (d.template && TEMPLATES.some((x) => x.key === d.template)) st.template = d.template;
       if (d.els) {
         ['title', 'sub', 'lyrics'].forEach((k) => {
           if (d.els[k]) Object.assign(st.els[k], d.els[k]);

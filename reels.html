@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261209x';
+  window.PLREELS_BUILD = '20261209y';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -32,9 +32,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&display=swap" />
 <!-- 새로 더한 무료 글꼴 4종 (모두 무료·상업용 가능) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Song+Myung&family=Nanum+Pen+Script&display=swap" />
+<!-- 템플릿 글꼴 4종 (2026-12-09) — 첨부 레퍼런스 느낌의 영문 글꼴. 라틴 전용이라 가볍다 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Playfair+Display:ital,wght@0,700;1,700&family=Caveat:wght@400;600&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261209x" />
+<link rel="stylesheet" href="reels.css?v=20261209y" />
 </head>
 <body>
 
@@ -226,6 +228,13 @@
     </symbol>
 
     <!-- 오른쪽 메뉴용 깔끔한 픽토그램 (24칸, 같은 굵기 선) -->
+    <!-- 템플릿 — 글자·이퀄 배치를 한 번에 (사진 버튼 바로 위) -->
+    <symbol id="ico-template" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3.4" width="18" height="17.2" rx="3"/>
+        <path d="M9.6 3.4v17.2M9.6 10.2h11.4"/>
+      </g>
+    </symbol>
     <symbol id="ico-photo" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="4.6" width="18" height="14.8" rx="3.2"/>
@@ -412,6 +421,9 @@
 
     <!-- 오른쪽 세로 플로팅 메뉴 -->
     <nav class="reels-menu" id="reelsMenu" aria-label="만들기 메뉴">
+      <button type="button" class="rm-btn" id="card-template" aria-label="템플릿">
+        <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-template"/></svg></span>
+      </button>
       <button type="button" class="rm-btn" id="card-photo" aria-label="사진">
         <span class="rm-ico"><svg aria-hidden="true"><use href="#ico-photo"/></svg></span>
       </button>
@@ -446,7 +458,77 @@
     </div>
     <div class="sheet-inner">
 
-      <!-- 1. 사진선택 -->
+      <!-- 1. 템플릿 — 글자·이퀄 배치를 터치 한 번에 (사진은 그대로) -->
+      <div id="view-template" class="panel panel-template">
+        <div class="view-head">
+          <button type="button" class="btn-back" data-close="template">◀ 뒤로</button>
+          <span class="head-slot"></span>
+        </div>
+        <div class="view-body">
+          <div class="tpl-grid" id="templateChips" role="group" aria-label="템플릿">
+            <button type="button" class="tpl-card" data-tpl="daily" aria-pressed="false" title="데일리 굿바이브 — 가운데 강조">
+              <span class="tpl-thumb">
+                <svg viewBox="0 0 90 120" aria-hidden="true" focusable="false">
+                  <ellipse cx="45" cy="15" rx="16" ry="5" fill="none" stroke="#E7EEF9" stroke-width="1.3" opacity=".9"/>
+                  <rect x="31" y="31" width="28" height="2.6" rx="1.3" fill="#DCE6F5" opacity=".75"/>
+                  <rect x="17" y="45" width="56" height="10" rx="2" fill="#FFFFFF"/>
+                  <rect x="9" y="59" width="72" height="10" rx="2" fill="#FFFFFF"/>
+                  <g fill="#FFFFFF" opacity=".9"><rect x="22" width="1.6" height="4" y="77"/><rect x="27" width="1.6" height="7" y="74.5"/><rect x="32" width="1.6" height="11" y="71"/><rect x="37" width="1.6" height="6" y="76"/><rect x="42" width="1.6" height="9" y="73"/><rect x="47" width="1.6" height="5" y="77"/><rect x="52" width="1.6" height="8" y="74.5"/><rect x="57" width="1.6" height="3" y="78"/><rect x="62" width="1.6" height="5" y="77"/><rect x="67" width="1.6" height="2.6" y="78"/></g>
+                  <g fill="#E7EEF9" opacity=".7"><rect x="22" y="94" width="46" height="1.8" rx=".9"/><rect x="25" y="99" width="40" height="1.8" rx=".9"/><rect x="28" y="104" width="34" height="1.8" rx=".9"/></g>
+                </svg>
+              </span>
+              <span class="tpl-name">데일리<br>굿바이브</span>
+            </button>
+            <button type="button" class="tpl-card" data-tpl="newyork" aria-pressed="false" title="뉴욕 스노우 — 세리프 가운데">
+              <span class="tpl-thumb">
+                <svg viewBox="0 0 90 120" aria-hidden="true" focusable="false">
+                  <text x="45" y="52" text-anchor="middle" font-family="'Playfair Display', serif" font-size="15" fill="#FFFFFF">New York</text>
+                  <text x="45" y="68" text-anchor="middle" font-family="'Playfair Display', serif" font-size="10" fill="#FFFFFF" opacity=".92">in the snow</text>
+                  <g fill="#FFFFFF" opacity=".9"><rect x="20" width="1.5" height="1.5" y="82"/><rect x="24" width="1.5" height="4" y="80"/><rect x="28" width="1.5" height="7" y="77"/><rect x="32" width="1.5" height="10" y="74"/><rect x="36" width="1.5" height="7" y="77"/><rect x="40" width="1.5" height="10" y="74"/><rect x="44" width="1.5" height="6" y="78"/><rect x="48" width="1.5" height="10" y="74"/><rect x="52" width="1.5" height="7" y="77"/><rect x="56" width="1.5" height="4" y="80"/><rect x="60" width="1.5" height="6" y="78"/><rect x="64" width="1.5" height="2" y="81"/><rect x="68" width="1.5" height="1.5" y="82"/></g>
+                </svg>
+              </span>
+              <span class="tpl-name">뉴욕<br>스노우</span>
+            </button>
+            <button type="button" class="tpl-card" data-tpl="workday" aria-pressed="false" title="워크데이 그루브 — 좌측 정렬">
+              <span class="tpl-thumb">
+                <svg viewBox="0 0 90 120" aria-hidden="true" focusable="false">
+                  <g fill="#FFD400"><rect x="10" y="22" width="30" height="9" rx="1"/><rect x="10" y="35" width="22" height="9" rx="1"/><rect x="10" y="48" width="52" height="9" rx="1"/></g>
+                  <path d="M10 78 h8 l3 -10 l2 6 l2 -14 l2 18 l2 -6 h6 l4 -4 l3 4 h14" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <g fill="#E7EEF9" opacity=".7"><rect x="10" y="95" width="56" height="1.8" rx=".9"/><rect x="10" y="100" width="48" height="1.8" rx=".9"/><rect x="10" y="105" width="52" height="1.8" rx=".9"/></g>
+                </svg>
+              </span>
+              <span class="tpl-name">워크데이<br>그루브</span>
+            </button>
+            <button type="button" class="tpl-card" data-tpl="christmas" aria-pressed="false" title="크리스마스 감성 — 손글씨 가운데">
+              <span class="tpl-thumb">
+                <svg viewBox="0 0 90 120" aria-hidden="true" focusable="false">
+                  <text x="45" y="17" text-anchor="middle" font-family="'Caveat', cursive" font-size="8" fill="#FFF7E8" opacity=".9">Blue rain</text>
+                  <g font-family="'Caveat', cursive" font-size="14" fill="#FFFCF4" text-anchor="middle"><text x="45" y="46">We</text><text x="45" y="61">Wish</text><text x="45" y="76">You a Very</text><text x="45" y="91">Merry Christmas</text></g>
+                  <rect x="34" y="99" width="22" height="2" rx="1" fill="#FFFFFF" opacity=".85"/>
+                </svg>
+              </span>
+              <span class="tpl-name">크리스마스<br>감성</span>
+            </button>
+            <button type="button" class="tpl-card" data-tpl="playlist" aria-pressed="false" title="플레이리스트 인 시드 — 상단 집중">
+              <span class="tpl-thumb">
+                <svg viewBox="0 0 90 120" aria-hidden="true" focusable="false">
+                  <text x="45" y="28" text-anchor="middle" font-family="'Playfair Display', serif" font-size="14" letter-spacing="1.6" fill="#FFFFFF">PLAYLIST</text>
+                  <text x="45" y="44" text-anchor="middle" font-family="'Playfair Display', serif" font-size="9" letter-spacing="1" fill="#FFFFFF" opacity=".92">IN SYD</text>
+                  <g fill="#E7EEF9" opacity=".8"><rect x="31" y="58" width="28" height="2.2" rx="1.1"/><rect x="34" y="64" width="22" height="2.2" rx="1.1"/></g>
+                  <g fill="#FFFFFF" opacity=".9"><rect x="24" width="2" height="4" y="86"/><rect x="29" width="2" height="8" y="82"/><rect x="34" width="2" height="12" y="78"/><rect x="39" width="2" height="8" y="82"/><rect x="44" width="2" height="5" y="85"/><rect x="49" width="2" height="8" y="82"/><rect x="54" width="2" height="3" y="87"/><rect x="59" width="2" height="5" y="85"/><rect x="64" width="2" height="2" y="88"/></g>
+                </svg>
+              </span>
+              <span class="tpl-name">플레이리스트<br>인 시드</span>
+            </button>
+          </div>
+          <p class="tpl-tip">누르면 <b>글자와 이퀄라이저만</b> 바뀌어요 — 사진은 그대로!</p>
+        </div>
+        <div class="view-foot">
+          <button type="button" class="btn-confirm" id="btnTemplateOk">확인</button>
+        </div>
+      </div>
+
+      <!-- 2. 사진선택 -->
       <div id="view-gallery" class="panel panel-gallery">
         <div class="view-head">
           <button type="button" class="btn-back" data-close="gallery">◀ 뒤로</button>
@@ -660,6 +742,7 @@
             <button type="button" class="eq-chip" data-eq="block"><b>▦</b>블록</button>
             <button type="button" class="eq-chip" data-eq="pc_center"><b>▮▮▮</b>중앙 막대형</button>
             <button type="button" class="eq-chip" data-eq="line"><b>▬</b>얇은 선</button>
+            <button type="button" class="eq-chip" data-eq="heartbeat"><b>💓</b>심장박동수</button>
             <button type="button" class="eq-chip" data-eq="off"><b>✕</b>없음</button>
           </div>
           <!-- 이퀄 크기는 미리보기에서 테두리를 끌어 조절한다 (슬라이더 없음) -->
@@ -729,6 +812,11 @@
             <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name font-dandi">단디체</span></button>
             <button type="button" class="font-chip" data-font="kyobohand"><span class="fc-sample font-kyobohand">가나다</span><span class="fc-name font-kyobohand">교보손글씨2019</span></button>
             <button type="button" class="font-chip" data-font="eulyoo"><span class="fc-sample font-eulyoo">가나다</span><span class="fc-name font-eulyoo">을유1945</span></button>
+            <!-- 템플릿용 영문 글꼴 4종 (2026-12-09) — 한글은 뒤 글꼴로 넘어간다 -->
+            <button type="button" class="font-chip" data-font="anton"><span class="fc-sample font-anton">Aa</span><span class="fc-name font-anton">앤톤</span></button>
+            <button type="button" class="font-chip" data-font="archivo"><span class="fc-sample font-archivo">Aa</span><span class="fc-name font-archivo">아키보</span></button>
+            <button type="button" class="font-chip" data-font="playfair"><span class="fc-sample font-playfair">Aa</span><span class="fc-name font-playfair">플레이페어</span></button>
+            <button type="button" class="font-chip" data-font="caveat"><span class="fc-sample font-caveat">Aa</span><span class="fc-name font-caveat">카비아</span></button>
           </div>
         </div>
         <div class="view-foot">
@@ -892,11 +980,11 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261209r"></script>
-<script src="js/lyrics.js?v=20261209r"></script>
-<script src="js/audio.js?v=20261209r"></script>
-<script src="js/pl-render.js?v=20261209r"></script>
-<script src="js/reels-app.js?v=20261209x"></script>
+<script src="js/core.js?v=20261209y"></script>
+<script src="js/lyrics.js?v=20261209y"></script>
+<script src="js/audio.js?v=20261209y"></script>
+<script src="js/pl-render.js?v=20261209y"></script>
+<script src="js/reels-app.js?v=20261209y"></script>
 <script>
   /* 홈 화면 설치(PWA)용 서비스 워커 등록 — 실패해도 앱은 그대로 동작한다 */
   if ('serviceWorker' in navigator) {
