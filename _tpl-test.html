@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>플리 공방 — 화면 크기 테스트</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0B1020; }
+  .wrap { position: absolute; left: 0; top: 0; transform-origin: top left; }
+  iframe { border: 0; display: block; background: #000; }
+  .label { position: fixed; right: 8px; top: 6px; color: #93C5FD; font: 700 13px/1.2 sans-serif; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"><iframe id="f" src="reels.html"></iframe></div>
+<div class="label" id="label"></div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var w = parseInt(q.get('w') || '390', 10);
+  var h = parseInt(q.get('h') || '844', 10);
+  var z = parseFloat(q.get('zoom') || '0.85');
+  var f = document.getElementById('f');
+  var wrap = document.getElementById('wrap');
+  if (q.get('v')) f.src = 'reels.html?v=' + q.get('v');
+  window.__errs = [];
+  f.addEventListener('load', function () {
+    try {
+      var win = f.contentWindow;
+      win.addEventListener('error', function (e) {
+        window.__errs.push('ERR ' + (e.message || '') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || ''));
+      });
+      win.addEventListener('unhandledrejection', function (e) {
+        window.__errs.push('REJ ' + ((e.reason && e.reason.message) || e.reason));
+      });
+      var c = win.console;
+      ['error', 'warn'].forEach(function (k) {
+        var orig = c[k].bind(c);
+        c[k] = function () {
+          var parts = Array.prototype.map.call(arguments, function (x) { return String((x && x.message) || x); });
+          window.__errs.push(k.toUpperCase() + ' ' + parts.join(' '));
+          orig.apply(null, arguments);
+        };
+      });
+    } catch (e) { window.__errs.push('HOOKFAIL ' + e.message); }
+  });
+  f.width = w; f.height = h;
+  f.style.width = w + 'px'; f.style.height = h + 'px';
+  wrap.style.transform = 'scale(' + z + ')';
+  document.getElementById('label').textContent = w + '×' + h + ' · zoom ' + z;
+</script>
+</body>
+</html>
