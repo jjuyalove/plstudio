@@ -925,9 +925,9 @@
     setMenu('card-style', styleCustom,
       '글꼴·색상' + (styleCustom ? ` — ${st.font !== 'dandi' ? (FONT_NAME[st.font] || '글꼴') : '색 바꿈'}` : ''));
 
-    /* 릴스 아래쪽 곡 정보 */
+    /* 릴스 아래쪽 곡 정보 — 줄바꿈은 '/'가 아니라 한 칸 띄우기 */
     const capT = $('#capTitle');
-    if (capT) capT.textContent = String(st.els.title.text || '').split('\n').map((s) => s.trim()).filter(Boolean).join(' / ') || '나의 플레이리스트';
+    if (capT) capT.textContent = String(st.els.title.text || '').split(/\r?\n+/).map((s) => s.trim()).filter(Boolean).join(' ') || '나의 플레이리스트';
     /* 제목이 바뀌어 캡션 높이가 달라지면 재생 줄 자리도 다시 잡는다 */
     requestAnimationFrame(measureStageInsets);
 
