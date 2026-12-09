@@ -1504,49 +1504,54 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .panel-eq .eq-chip[data-eq="off"] { grid-column: 1 / -1; }
 
 /* ---------- 템플릿 (2026-12-09) — 글자·이퀄 배치를 터치 한 번에 ---------- */
-.tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .tpl-card {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
-  padding: 6px 6px 7px;
-  border-radius: 12px;
-  background: #171B26;
-  border: 1px solid #283040;
+  gap: 4px;
+  padding: 4px 4px 5px;
+  border-radius: 11px;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
   transition: transform .12s ease, border-color .16s ease, box-shadow .16s ease;
 }
 .tpl-card:active { transform: scale(.96); }
 .tpl-thumb {
   display: block;
   width: 100%;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 3 / 3.4;
   border-radius: 8px;
   overflow: hidden;
   background: linear-gradient(165deg, #3A4E6B 0%, #1B2637 62%, #131A26 100%);
-  border: 1px solid rgba(147, 197, 253, .16);
+  border: 1px solid rgba(15, 23, 42, .16);
 }
 .tpl-thumb svg { display: block; width: 100%; height: 100%; }
 .tpl-name {
   font-size: 12.5px;
   font-weight: 800;
-  line-height: 1.22;
-  letter-spacing: -0.02em;
-  color: #D7DEE8;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: #111827;
   text-align: center;
-  word-break: keep-all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tpl-card.is-on {
   border-color: var(--blue);
-  background: linear-gradient(180deg, rgba(37, 99, 235, .22), rgba(37, 99, 235, .10));
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, .26);
+  background: #EFF6FF;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .22);
 }
-.tpl-card.is-on .tpl-name { color: #DBEAFE; }
+.tpl-card.is-on .tpl-name { color: #1D4ED8; }
+/* 흰 메뉴 위 안내 줄 */
+.reels-sheet .tpl-tip { color: #6B7280; }
+.reels-sheet .tpl-tip b { color: #B45309; }
 .tpl-tip {
-  margin: 9px 0 0;
-  font-size: 13px;
+  margin: 8px 0 0;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.3;
   color: #98A2B3;
   text-align: center;
   letter-spacing: -0.02em;

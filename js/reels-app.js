@@ -367,6 +367,12 @@
     updateSheetBaseHeight();
     /* 다른 메뉴로 들어오면 다시 펼친 자리(기본 높이)로 */
     setSheetHeight(0);
+    /* 템플릿은 미리보기 카드 5개가 한 화면에 다 보이도록 조금 더 크게 연다
+       (손잡이로 더 키우거나 내릴 수 있는 것은 다른 메뉴와 같다) */
+    if (name === 'template') {
+      const base = updateSheetBaseHeight();
+      setSheetHeight(Math.min(Math.round(base + 170), sheetMaxHeight()), base);
+    }
     applySheetOffset(0);
     measureStageInsets();   /* 시트가 열리면 위 막대 높이가 달라져 미리보기 자리를 다시 잰다 */
     if (!wasOpen) animateFit();
