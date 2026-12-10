@@ -14,7 +14,10 @@
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const st = S.state;
 
-  const FPS = 30;
+  /* 저장 프레임레이트 — 2026-12-11 사용자 승인으로 30 → 24fps.
+     (프레임공방과 같은 값. 화질 체감 차이 없이 프레임 수가 20% 줄어 저장이 그만큼 빨라진다.
+      미리보기 재생은 startLoop 안의 자기 fps(30)를 그대로 쓴다 — 화면 움직임은 예전과 같다) */
+  const FPS = 24;
   const PHOTO_MAX = 24;
   /* 4:5 — 인스타그램 세로 급 피드 비율. 그리는 판은 1080×1350, 저장(MP4)은 9:16과 같은 짧은 변 720 → 720×900 */
   const ASPECTS = { '16:9': { w: 1920, h: 1080 }, '9:16': { w: 1080, h: 1920 }, '4:5': { w: 1080, h: 1350, outW: 720 }, '1:1': { w: 1080, h: 1080 } };
@@ -174,6 +177,9 @@
         toast('소리를 켤 수 없어요 — 다시 한 번 눌러 주세요', 'err');
       };
       S.Renderer.init($('#sceneCanvas'));
+      /* 글자·가사를 한 장으로 구워 붙이는 캐시는 릴스 화면에서만 켠다
+         (pl-render 를 같이 쓰는 senior.html·index.html 은 예전 그대로 그린다) */
+      S.Renderer.textCacheOn = true;
       installEqPainter();
 
       bindHome();
@@ -3997,16 +4003,22 @@
   function rowsHeight(rows) { return rows.reduce((a, r) => a + r.lh, 0); }
 
   /** 줄 묶음을 가운데(cy)에 맞춰 그린다. scale 로 통째로 줄일 수 있다(이전 가사).
-      (글자를 그림까지 구워 두는 캐시도 해 봤지만, 곡마다 줄이 달라 매번 새로 굽게 되어
-       오히려 느렸다 — 1080p 30초 저장 9.9초 → 10.2초. 그래서 직접 그리는 방식을 그대로 쓴다.) */
+      모양이 그대로인 프레임(정크기·불투명)은 drawRowsBaked 가 구워 둔 한 장을 붙인다. */
   function drawRows(g, rows, cx, cy, scale, alpha) {
     if (!rows.length) return null;
     const f = lyricFont();
     const sc = scale == null ? 1 : scale;
     const total = rowsHeight(rows) * sc;
+    const wa = S.clamp(alpha == null ? 1 : alpha, 0, 1);
+    const top = cy - total / 2;
+    /* 2026-12-11 — 같은 가사·같은 자리에서 흐려지지 않는(100%) 프레임은
+       그림자까지 구워 둔 한 장을 붙인다 (매 프레임 shadowBlur 로 새로 그리지 않는다) */
+    if (sc === 1 && wa >= 0.999) {
+      const baked = drawRowsBaked(g, rows, cx, top, 1);
+      if (baked) return { total, widest: baked.widest, top, bottom: cy + total / 2 };
+    }
     let y = cy - total / 2;
     let widest = 0;
-    const wa = S.clamp(alpha == null ? 1 : alpha, 0, 1);
     g.shadowColor = 'rgba(0,0,0,0.6)';
     rows.forEach((r) => {
       const size = Math.max(8, r.size * sc);
@@ -4020,6 +4032,140 @@
       y += lh;
     });
     return { total, widest, top: cy - total / 2, bottom: cy + total / 2 };
+  }
+
+  /* ---------- 가사 한 덩어리 캐시 (2026-12-11 저장 속도) ----------
+     같은 가사·같은 자리·정크기·불투명(100%)일 때 그림자까지 한 장으로 구워 두고 붙인다.
+     글자가 움직이거나 흐려지는 순간(롤테이프·페이드 교차·노래방 채우기)은 예전처럼 그 자리에서 그린다.
+     · 판 픽셀 좌표에 정수 픽셀만큼 옮겨 굽고 그 자리에 붙인다 — 글자 모양이 1픽셀도 달라지지 않는다
+     · 노래방 기본 글씨처럼 투명도를 넣어 굽는 경우는 bakedA 로 넘긴다 */
+  const lyLayerCache = new Map();
+  const LY_KEEP = 6;
+
+  function lyLayerClear() {
+    lyLayerCache.forEach((e) => {
+      e.dropped = true;
+      try { if (e.bmp && e.bmp.close) e.bmp.close(); } catch (err) { /* ignore */ }
+      e.bmp = null; e.cv = null;
+    });
+    lyLayerCache.clear();
+  }
+
+  function lyLayerGet(key) {
+    const e = lyLayerCache.get(key);
+    if (!e) return null;
+    lyLayerCache.delete(key);
+    lyLayerCache.set(key, e);
+    return e;
+  }
+
+  function lyLayerSet(key, e) {
+    lyLayerCache.set(key, e);
+    while (lyLayerCache.size > LY_KEEP) {
+      const k = lyLayerCache.keys().next().value;
+      const old = lyLayerCache.get(k);
+      old.dropped = true;
+      try { if (old.bmp && old.bmp.close) old.bmp.close(); } catch (err) { /* ignore */ }
+      old.bmp = null; old.cv = null;
+      lyLayerCache.delete(k);
+    }
+  }
+
+  /* 같은 글자가 같은 자리에 '두 번 연속' 요구될 때만 굽는다.
+     롤테이프·슬라이드처럼 자리가 매 프레임 바뀌는 구간에서 프레임마다 새로 굽지 않게. */
+  const lyPosGuard = new Map();
+  function lyPosStill(baseKey, pos) {
+    const last = lyPosGuard.get(baseKey);
+    if (last === pos) return true;
+    lyPosGuard.delete(baseKey);
+    lyPosGuard.set(baseKey, pos);
+    while (lyPosGuard.size > 64) lyPosGuard.delete(lyPosGuard.keys().next().value);
+    return false;
+  }
+
+  /* 가사 줄 묶음을 판 픽셀 그대로 한 장에 굽고 붙인다. 실패하면 null (부르는 쪽이 직접 그린다) */
+  function drawRowsBaked(g, rows, cx, top, bakedA) {
+    if (!rows.length) return null;
+    const cv = R().getCanvas();
+    if (!cv || !cv.width || !cv.height) return null;
+    const { W, H } = R().size();
+    const sx = cv.width / W, sy = cv.height / H;
+    const f = lyricFont();
+    const align = g.textAlign || 'center';
+    const baseline = g.textBaseline || 'middle';
+    const offX = g.shadowOffsetX || 0, offY = g.shadowOffsetY || 0;
+    const baseKey = [cv.width, cv.height, W, H, f.family, f.weight, bakedA, align, baseline, offX, offY,
+      rows.map((r) => [r.text, r.size, r.lh, r.color].join('\u0001')).join('\u0002')].join('|');
+    /* 자리가 매 프레임 바뀌는 중(롤테이프·슬라이드)이면 굽지 않고 그 자리에서 그린다 */
+    if (!lyPosStill(baseKey, cx + '|' + top)) return null;
+    const key = baseKey + '|' + cx + '|' + top;
+    let e = lyLayerGet(key);
+    if (!e) {
+      /* 폭·높이 재기 (붙일 자리 계산용) */
+      let widest = 0, maxSize = 0;
+      rows.forEach((r) => {
+        const size = Math.max(8, r.size);
+        g.font = `${f.weight} ${size}px ${f.family}`;
+        widest = Math.max(widest, g.measureText(r.text).width);
+        if (size > maxSize) maxSize = size;
+      });
+      const total = rowsHeight(rows);
+      const pad = maxSize * 0.85;
+      const x0 = align === 'left' ? cx : align === 'right' ? cx - widest : cx - widest / 2;
+      const dx0 = Math.max(0, Math.floor((x0 - pad) * sx));
+      const dy0 = Math.max(0, Math.floor((top - pad) * sy));
+      const dx1 = Math.min(cv.width, Math.ceil((x0 + widest + pad) * sx));
+      const dy1 = Math.min(cv.height, Math.ceil((top + total + pad) * sy));
+      if (dx1 > dx0 && dy1 > dy0) {
+        let c = null;
+        try { c = document.createElement('canvas'); } catch (err) { c = null; }
+        if (c) {
+          c.width = dx1 - dx0; c.height = dy1 - dy0;
+          const g2 = c.getContext('2d');
+          if (g2) {
+            g2.setTransform(sx, 0, 0, sy, -dx0, -dy0);
+            g2.textAlign = align;
+            g2.textBaseline = baseline;
+            g2.shadowColor = 'rgba(0,0,0,0.6)';
+            g2.shadowOffsetX = offX;
+            g2.shadowOffsetY = offY;
+            let y = top;
+            rows.forEach((r) => {
+              const size = Math.max(8, r.size);
+              g2.font = `${f.weight} ${size}px ${f.family}`;
+              g2.shadowBlur = size * 0.3;
+              g2.fillStyle = r.color;
+              g2.globalAlpha = bakedA;
+              g2.fillText(r.text, cx, y + r.lh / 2);
+              y += r.lh;
+            });
+            e = { cv: c, bmp: null, dx: dx0, dy: dy0, widest };
+            /* 실기기에서 저장 도중 캔버스가 비는 일을 피하려고 고정 이미지로도 떠 둔다 */
+            if (typeof createImageBitmap === 'function') {
+              try {
+                createImageBitmap(c).then((b) => {
+                  if (e.dropped) { try { if (b.close) b.close(); } catch (err) { /* ignore */ } return; }
+                  e.bmp = b;
+                }).catch(() => { /* 캔버스 그대로 쓴다 */ });
+              } catch (err) { /* ignore */ }
+            }
+            lyLayerSet(key, e);
+          }
+        }
+      }
+    }
+    if (!e) return null;
+    const src = e.bmp || e.cv;
+    if (!src) return null;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    /* 구운 한 장은 그 자체로 완성된 그림 — 앞 블록이 남긴 투명도·그림자 설정을 지운다 */
+    g.globalAlpha = 1;
+    g.shadowBlur = 0;
+    g.shadowColor = 'rgba(0,0,0,0)';
+    try { g.drawImage(src, e.dx, e.dy); } catch (err) { g.restore(); return null; }
+    g.restore();
+    return { widest: e.widest };
   }
 
   /** 그 시간에 걸쳐 있는 가사 줄 번호 (없으면 -1) */
@@ -4265,7 +4411,7 @@
       return null;
     }
     const cue = cues[idx];
-    const rows = lyricRows(g, cue, elScale, maxW);
+    const rows = lyricRowsCached(g, cue, elScale, maxW);
     if (!rows.length) { g.restore(); return null; }
     const blockH = rowsHeight(rows);
     const pad = Math.max.apply(null, rows.map((r) => r.size)) * 0.62;
@@ -4292,7 +4438,12 @@
       const inD = Math.min(0.4, Math.max(0.2, dur * 0.35));
       const outD = Math.min(0.55, Math.max(0.24, dur * 0.4));
       const aCur = Math.min(ss((t - cue.start) / inD), ss((cue.end - t) / outD));
-      box = drawRows(g, rows, cx, cy, 1, aCur * KARAOKE_BASE_A);
+      /* 기본 글씨는 0.45 로 흐리게 — 다 부른 뒤(흐려지지 않는 구간)에는
+         그 0.45 를 그대로 구워 둔 한 장을 붙인다 (노란 채우기만 매 프레임 그린다) */
+      const blockTop = cy - blockH / 2;
+      const baked = (aCur >= 0.999) ? drawRowsBaked(g, rows, cx, blockTop, KARAOKE_BASE_A) : null;
+      if (baked) box = { total: blockH, widest: baked.widest, top: blockTop, bottom: cy + blockH / 2 };
+      else box = drawRows(g, rows, cx, cy, 1, aCur * KARAOKE_BASE_A);
       if (box) karaokeFillRows(g, rows, cx, box.top, prog, aCur);
     } else if (anim === 'fade') {
       /* 페이드 — S자 곡선으로 나타나고 사라진다. 앞 가사와 사이가 좁으면
@@ -5274,17 +5425,34 @@
     savedBlobUrl = null;
   }
 
+  /* 공유하기 — 폰의 공유 창을 연다 (거기서 카톡을 고른다).
+     저장이 끝날 때 이미 기기에 저장됐으므로, 공유 창을 못 열거나 사용자가 닫았을 때
+     **다시 내려받지 않는다** (예전에는 그랬고, 사용자가 "공유하기 하면 카톡공유로해 / 지금은
+     다시다운로드떠"라고 했다). 2026-12-11 */
   async function shareVideo() {
     if (!lastOut || !lastOut.blob) return;
-    const file = new File([lastOut.blob], lastOut.filename || '플리.mp4', { type: 'video/mp4' });
+    const name = lastOut.filename || '플리.mp4';
+    const type = lastOut.blob.type || 'video/mp4';
+    const file = new File([lastOut.blob], name, { type });
+    const guide = () => toast('이미 기기에 저장됐어요! 카톡에서 동영상을 골라 보내 주세요 (크롬에서 열면 공유 창이 바로 떠요)');
+
+    /* 공유 창 자체가 없는 브라우저(인앱 브라우저·웹뷰) — 안내만 한다 */
+    if (typeof navigator.share !== 'function') { guide(); return; }
+    /* canShare 가 있는 브라우저는 파일 공유가 된다고 할 때만 공유 창을 연다.
+       (canShare 가 없으면 그냥 시도한다 — 옛 사파리처럼 share 만 있는 경우) */
+    if (typeof navigator.canShare === 'function') {
+      let ok = false;
+      try { ok = !!navigator.canShare({ files: [file] }); } catch (e) { ok = false; }
+      if (!ok) { guide(); return; }
+    }
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: lastOut.filename });
-        return;
-      }
-    } catch (e) { /* ignore */ }
-    S.download(lastOut.blob, file.name);
-    toast('영상을 내려받았어요');
+      await navigator.share({ files: [file], title: name });
+    } catch (e) {
+      /* 사용자가 공유 창을 그냥 닫은 경우 — 아무 일도 없이 조용히 끝낸다 */
+      if (e && e.name === 'AbortError') return;
+      /* 파일 공유가 막힌 환경 — 다시 내려받지 않고 안내만 */
+      guide();
+    }
   }
 
   async function exportVideo(job) {
@@ -5580,6 +5748,8 @@
     R().setFullRes(true);
     /* 저장용 캔버스를 처음부터 OW×OH로 그린다 — 큰 캔버스를 줄여 복사하던 단계가 없어진다 */
     if (R().setExportSize) R().setExportSize(OW, OH);
+    /* 미리보기에서 구워 둔 가사 한 장은 저장에서는 크기가 달라 쓸 수 없다 — 메모리를 비운다 */
+    lyLayerClear();
     resetCenterSmooth();
     const cv = R().getCanvas();
 

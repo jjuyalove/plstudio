@@ -58,8 +58,102 @@
     bakeCache.forEach(dropEntry);
     cropCache.forEach(dropEntry);
     bakeCache.clear(); cropCache.clear();
+    clearTextCache();
   }
   R.clearCaches = clearRenderCaches;
+
+  /* ---------- 글자 캐시 (2026-12-11 저장 속도) ----------
+     제목·소제목·추가 글자·가사는 시간이 흘러도 모양이 그대로인 구간이 대부분인데,
+     지금은 매 프레임 그림자(shadowBlur)까지 새로 그렸다. 모양이 그대로인 프레임은
+     그림자까지 한 장으로 구워 두고 drawImage 한 번으로 붙인다.
+     · 글자 모양이 1픽셀도 달라지지 않도록 '판 픽셀 좌표'에 그대로 굽는다 (정수 픽셀만큼 옮겨 굽고 붙인다)
+     · R.textCacheOn 을 켠 화면(릴스)만 쓴다 — senior.html·index.html 은 예전 그대로 그린다
+     · 투명도가 100%인 프레임만 캐시한다 (흐려지는 중에는 예전처럼 직접 그린다) */
+  R.textCacheOn = false;
+  const textCache = new Map();
+  const TEXT_KEEP = 6;
+
+  function clearTextCache() {
+    textCache.forEach(dropEntry);
+    textCache.clear();
+  }
+  R.clearTextCache = clearTextCache;
+
+  function textCacheGet(key) {
+    const e = textCache.get(key);
+    if (!e) return null;
+    textCache.delete(key);
+    textCache.set(key, e);   // 최근에 쓴 것을 뒤로
+    return e;
+  }
+
+  function textCacheSet(key, entry) {
+    textCache.set(key, entry);
+    while (textCache.size > TEXT_KEEP) {
+      const k = textCache.keys().next().value;
+      dropEntry(textCache.get(k));
+      textCache.delete(k);
+    }
+  }
+
+  /* 같은 글자가 같은 자리에 '두 번 연속' 요구될 때만 굽는다 — 글자를 끌어 옮기는 동안
+     매 프레임 새로 굽는 일을 막는다 */
+  const textPosGuard = new Map();
+  function textPosStill(baseKey, pos) {
+    const last = textPosGuard.get(baseKey);
+    if (last === pos) return true;
+    textPosGuard.delete(baseKey);
+    textPosGuard.set(baseKey, pos);
+    while (textPosGuard.size > 64) textPosGuard.delete(textPosGuard.keys().next().value);
+    return false;
+  }
+
+  /* 지금 판(픽셀) 그대로 한 장에 굽는다. box 는 논리 좌표(W×H) 테두리.
+     정수 픽셀만큼 옮겨 굽고 정수 자리에 붙이므로 글자 래스터가 그대로다. */
+  function bakeTextLayer(box, paint) {
+    if (!cv || !box) return null;
+    const sx = cv.width / W, sy = cv.height / H;
+    const dx0 = Math.max(0, Math.floor(box.x0 * sx));
+    const dy0 = Math.max(0, Math.floor(box.y0 * sy));
+    const dx1 = Math.min(cv.width, Math.ceil(box.x1 * sx));
+    const dy1 = Math.min(cv.height, Math.ceil(box.y1 * sy));
+    if (!(dx1 > dx0) || !(dy1 > dy0)) return null;
+    let c;
+    try { c = document.createElement('canvas'); } catch (e) { return null; }
+    c.width = dx1 - dx0;
+    c.height = dy1 - dy0;
+    if (!c.width || !c.height) return null;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.setTransform(sx, 0, 0, sy, -dx0, -dy0);
+    try { paint(g); } catch (e) { return null; }
+    return promoteBitmap({ cv: c, bmp: null, dx: dx0, dy: dy0, w: c.width, h: c.height });
+  }
+
+  /* 구운 글자 한 장을 제자리에 붙인다 (붙일 때 픽셀 좌표로 — 다시 줄이거나 늘이지 않는다) */
+  function blitTextLayer(entry) {
+    const src = srcOf(entry);
+    if (!src) return false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'rgba(0,0,0,0)';
+    try { ctx.drawImage(src, entry.dx, entry.dy); } catch (e) { ctx.restore(); return false; }
+    ctx.restore();
+    return true;
+  }
+
+  /* 글꼴이 뒤늦게 도착하면 구워 둔 글자는 옛(대체) 글꼴이다 — 한 번 비우고 다시 그린다 */
+  try {
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (!textCache.size) return;
+        clearTextCache();
+        if (R.draw) R.draw(lastT);
+      });
+    }
+  } catch (e) { /* ignore */ }
 
   const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080] };
 
@@ -1417,6 +1511,74 @@
        정하지 않았으면 늘 그랬듯 가운데. */
     const align = (el.align === 'left' || el.align === 'right') ? el.align : 'center';
     const color = el.color || '#FFFFFF';
+    const alpha = opts.alpha == null ? 1 : opts.alpha;
+
+    /* 글자 폭은 상자·캐시 자리에 쓴다 (예전에는 그리는 김에 쟀다 — 값은 같다) */
+    let widest = 0;
+    lines.forEach((ln) => { widest = Math.max(widest, ctx.measureText(ln).width); });
+
+    const box = {
+      x0: align === 'left' ? cx : align === 'right' ? cx - widest : cx - widest / 2,
+      x1: 0, y0: top - px * 0.62, y1: top + (lines.length - 1) * lh + px * 0.62
+    };
+    box.x1 = box.x0 + widest;
+
+    /* 모양이 그대로인 글자(투명도 100%)는 구워 둔 한 장을 붙인다 — 그림자까지 다시 그리지 않는다 */
+    if (R.textCacheOn && alpha >= 0.999) {
+      const baseKey = [cv.width, cv.height, W, H, 'box', text, px, lh, align, color,
+        f.family, f.weight, el.italic ? 1 : 0, typeof el.tracking === 'number' ? el.tracking : 0,
+        el.capsule ? 1 : 0].join('|');
+      if (textPosStill(baseKey, cx + '|' + top)) {
+        const key = baseKey + '|' + cx + '|' + top;
+        let entry = textCacheGet(key);
+        if (!entry) {
+          /* 그림자·캡슐이 잘리지 않게 넉넉히 잡는다 */
+          const padX = px * (el.capsule ? 1.0 : 0.55);
+          const padY = px * 0.7;
+          const area = {
+            x0: box.x0 - padX,
+            x1: box.x1 + padX,
+            y0: box.y0 - padY,
+            y1: box.y1 + padY
+          };
+          entry = bakeTextLayer(area, (g) => {
+            g.textAlign = align;
+            g.textBaseline = 'middle';
+            g.font = `${el.italic ? 'italic ' : ''}${f.weight} ${px}px ${f.family}`;
+            if (typeof el.tracking === 'number') {
+              try { if ('letterSpacing' in g) g.letterSpacing = (px * el.tracking).toFixed(2) + 'px'; } catch (e) { /* ignore */ }
+            }
+            g.fillStyle = color;
+            g.shadowColor = 'rgba(0,0,0,0.55)';
+            g.shadowBlur = px * 0.26;
+            g.shadowOffsetY = px * 0.02;
+            lines.forEach((ln, i) => { g.fillText(ln, cx, top + i * lh); });
+            if (el.capsule && lines.length === 1) {
+              const rx = widest / 2 + px * 0.58;
+              const ry = px * 0.62;
+              const ccx = align === 'left' ? cx + widest / 2 : align === 'right' ? cx - widest / 2 : cx;
+              g.shadowColor = 'rgba(0,0,0,0.35)';
+              g.shadowBlur = px * 0.18;
+              g.beginPath();
+              g.ellipse(ccx, cy, rx, ry, 0, 0, Math.PI * 2);
+              g.lineWidth = Math.max(1.2, px * 0.055);
+              g.strokeStyle = color;
+              g.stroke();
+            }
+          });
+          if (entry) textCacheSet(key, entry);
+        }
+        if (entry && blitTextLayer(entry)) {
+          try { if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
+          return {
+            x0: box.x0 - px * 0.12,
+            x1: box.x0 + widest + px * 0.12,
+            y0: box.y0,
+            y1: box.y1
+          };
+        }
+      }
+    }
 
     ctx.save();
     ctx.textAlign = align;
@@ -1427,10 +1589,8 @@
     ctx.shadowBlur = px * 0.26;
     ctx.shadowOffsetY = px * 0.02;
     if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
-    let widest = 0;
     lines.forEach((ln, i) => {
       ctx.fillText(ln, cx, top + i * lh);
-      widest = Math.max(widest, ctx.measureText(ln).width);
     });
     /* 캡슐 라벨 — "Blue rain" 처럼 타원 테두리 안에 든 작은 이름 */
     if (el.capsule && lines.length === 1) {
