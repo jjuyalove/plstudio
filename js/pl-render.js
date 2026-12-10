@@ -14,6 +14,53 @@
   let exportSize = null;   // 저장용 — 720×1280 같은 목표 크기로 처음부터 바로 그린다 (미리보기는 그대로)
   let lastT = 0;   // 마지막으로 그린 시간 — 캔버스 크기가 바뀌어 다시 그릴 때 같은 순간을 그린다
 
+  /* ---------- 그리기 캐시 (2026-12-10 저장 속도) ----------
+     매 프레임 다시 만들던 두 가지를 한 번만 만들어 두고 붙이기만 한다.
+       ① 어두운 결(drawDim) — 판 크기·밝은 결 여부마다 그라데이션 한 장
+       ② 사진 — 정지 구간은 '사진+어두운 결'을 통째로 한 장, 팬·줌 구간은 사진을 최대 확대 배율로 한 장
+     캐시는 판 크기(픽셀)가 바뀌면 모두 버린다 — 비율 변경·저장 시작/끝·미리보기 크기 변경이 여기에 해당한다. */
+  const dimCache = { key: '', entry: null };
+  const bakeCache = new Map();    // 정지 사진 + 어두운 결 = 화면 한 장
+  const cropCache = new Map();    // 팬·줌용 사진 한 장 (최대 확대 배율)
+  const CACHE_KEEP = 2;
+  let cacheSeq = 0;
+  const recTags = new WeakMap();  // 사진 레코드마다 고유 이름 — 캐시 키에 쓴다
+
+  function recTag(rec) {
+    let v = recTags.get(rec);
+    if (!v) { v = 'r' + (++cacheSeq); recTags.set(rec, v); }
+    return v;
+  }
+
+  function cachePut(map, key, val) {
+    map.delete(key);
+    map.set(key, val);
+    while (map.size > CACHE_KEEP) {
+      const k = map.keys().next().value;
+      const old = map.get(k);
+      map.delete(k);
+      dropEntry(old);
+    }
+  }
+
+  /* 캐시에서 밀려난 그림은 붙잡아 둔 메모리(ImageBitmap)까지 놓아준다 */
+  function dropEntry(e) {
+    if (!e) return;
+    e.dropped = true;
+    try { if (e.bmp && e.bmp.close) e.bmp.close(); } catch (err) { /* ignore */ }
+    e.bmp = null; e.cv = null;
+  }
+
+  function clearRenderCaches() {
+    dimCache.key = '';
+    dropEntry(dimCache.entry);
+    dimCache.entry = null;
+    bakeCache.forEach(dropEntry);
+    cropCache.forEach(dropEntry);
+    bakeCache.clear(); cropCache.clear();
+  }
+  R.clearCaches = clearRenderCaches;
+
   const RES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080] };
 
   /* 글꼴 — 프레임공방과 같은 4종. 동글동글은 기본 글자가 작아 조금 크게 보정한다. */
@@ -66,6 +113,8 @@
     }
     if (cv.width !== pw || cv.height !== ph) {
       cv.width = pw; cv.height = ph;
+      /* 판 크기가 바뀌면 미리 구워 둔 그림은 모두 쓸 수 없다 (옛 비율·옛 사진이 남지 않게) */
+      clearRenderCaches();
       if (R.draw) R.draw(lastT);
     }
     ctx.setTransform(pw / W, 0, 0, ph / H, 0, 0);
@@ -74,6 +123,7 @@
   R.init = function (canvas) {
     cv = canvas;
     ctx = cv.getContext('2d', { alpha: false });
+    clearRenderCaches();
     R.resize();
   };
   R.getCanvas = () => cv;
@@ -200,6 +250,10 @@
     const zoom = Math.max(0.4, (view && view.s) || 1);
     const iw0 = img.naturalWidth, ih0 = img.naturalHeight;
 
+    /* 팬·줌·전환 구간 — 미리 구워 둔 사진에서 '화면에 보이는 부분'만 잘라 붙인다.
+       원본(12MP)을 매 프레임 줄이고 늘리던 일이 사라지고, 화면에 꼭 맞는 크기라 다시 줄이지도 않는다. */
+    if (opts && opts.crop && fit === 'cover' && drawPhotoCrop(rec, alpha, view)) return;
+
     let base;
     if (fit === 'contain') base = Math.min(W / iw0, H / ih0);
     else if (fit === 'center') base = Math.min(1, Math.min(W / iw0, H / ih0));
@@ -218,6 +272,118 @@
     try { ctx.drawImage(img, px, py, iw, ih); }
     catch (e) { /* ignore */ }
     ctx.restore();
+  }
+
+  /* ---------- 팬·줌 구간용 사진 캐시 ----------
+     사진 한 장을 '이 사진이 나오는 동안 가장 크게 확대되는 배율'로 오프스크린 캔버스에 한 번만 굽는다.
+     그 위에 화면이 어느 부분을 보여 주든 그 부분만 잘라 1:1로 붙이면 된다.
+     · 굽는 범위는 화면 + 팬으로 움직일 수 있는 여백까지만 — 파노라마처럼 큰 사진도 판 크기 안에서 끝난다
+     · 확대 배율이 최대일 때(팬 우/좌는 늘 최대)는 원본 화소를 1:1로 그대로 옮긴다 */
+  function bgEnvelope(bg) {
+    const m = (bg && bg.panMode) || 'off';
+    let zmax = 1, ox = 0, oy = 0;
+    if (bg && bg.kenBurns) zmax = 1.06;
+    if (m === 'in') zmax = 1.14;
+    else if (m === 'right' || m === 'left') { zmax = 1.18; ox = 0.075; }
+    return { zmax, ox, oy };
+  }
+
+  function isIdentityView(v) {
+    if (!v) return true;
+    return Math.abs((v.s || 1) - 1) < 0.001
+      && Math.abs(v.x || 0) < 0.001 && Math.abs(v.y || 0) < 0.001;
+  }
+
+  function buildPhotoCrop(rec, fit, env) {
+    const img = rec.img;
+    const iw0 = img.naturalWidth, ih0 = img.naturalHeight;
+    if (!iw0 || !ih0) return null;
+    const base = Math.max(W / iw0, H / ih0);      // cover
+    const z = env.zmax;
+    const pw = Math.max(2, cv.width | 0), ph = Math.max(2, cv.height | 0);
+    const dx = base * z * (pw / W);               // 사진 1px → 구운 그림 px
+    const dy = base * z * (ph / H);
+    /* 화면이 사진에서 차지하는 범위 + 움직일 수 있는 여백 */
+    const cwI = Math.min(iw0, (W / (base * z)) * (1 + 2 * env.ox));
+    const chI = Math.min(ih0, (H / (base * z)) * (1 + 2 * env.oy));
+    const cw = Math.max(2, Math.ceil(cwI * dx));
+    const ch = Math.max(2, Math.ceil(chI * dy));
+    if (cw * ch > 8000000) return null;           // 메모리를 너무 많이 쓰는 그림은 만들지 않는다
+    const x0 = (iw0 - cwI) / 2, y0 = (ih0 - chI) / 2;
+    let c;
+    try { c = document.createElement('canvas'); } catch (e) { return null; }
+    c.width = cw; c.height = ch;
+    const g = c.getContext('2d', { alpha: false });
+    if (!g) return null;
+    try {
+      g.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';
+      g.drawImage(img, x0, y0, cwI, chI, 0, 0, cw, ch);
+    } catch (e) { return null; }
+    return promoteBitmap({
+      cv: c, bmp: null, x0, y0, w: cw, h: ch,
+      sx: cw / cwI, sy: ch / chI, base, iw0, ih0
+    });
+  }
+
+  /* 만든 그림은 고정 이미지(ImageBitmap)로도 한 장 더 떠 둔다 —
+     실기기(특히 아이폰·안드로이드 크롬)에서 저장 도중 캔버스가 비어 버리는 일이 있어서,
+     블러 바탕 캐시와 같은 방식으로 그림 자체를 붙잡아 둔다. */
+  function promoteBitmap(entry) {
+    if (!entry || entry.bmp || typeof createImageBitmap !== 'function') return entry;
+    try {
+      createImageBitmap(entry.cv).then((b) => {
+        if (entry.dropped) { try { if (b.close) b.close(); } catch (err) { /* ignore */ } return; }
+        entry.bmp = b;
+      }).catch(() => { /* 캔버스 그대로 쓴다 */ });
+    } catch (e) { /* ignore */ }
+    return entry;
+  }
+
+  function srcOf(entry) { return entry && (entry.bmp || entry.cv); }
+
+  function photoCrop(rec, fit, env) {
+    const pw = Math.max(2, cv.width | 0), ph = Math.max(2, cv.height | 0);
+    const key = [pw, ph, W, H, recTag(rec), fit, env.zmax, env.ox, env.oy].join('|');
+    const hit = cropCache.get(key);
+    if (hit) { cropCache.delete(key); cropCache.set(key, hit); return hit; }
+    const made = buildPhotoCrop(rec, fit, env);
+    if (made) cachePut(cropCache, key, made);
+    return made;
+  }
+
+  /* 잘라 붙이기 — 화면(0,0)~(W,H)에 해당하는 부분만 골라 낸다. 픽셀 좌표로 직접 그린다. */
+  function drawPhotoCrop(rec, alpha, view) {
+    const bg = S.state.bg || {};
+    const k = photoCrop(rec, 'cover', bgEnvelope(bg));
+    if (!k) return false;
+    const z = Math.max(0.4, (view && view.s) || 1);
+    const iw = k.iw0 * k.base * z, ih = k.ih0 * k.base * z;
+    if (iw < W - 0.5 || ih < H - 0.5) return false;      // 화면을 다 덮지 않으면 그냥 원본으로 그린다
+    const px = (W - iw) / 2 + ((view && view.x) || 0) * W;
+    const py = (H - ih) / 2 + ((view && view.y) || 0) * H;
+    /* 화면 왼쪽·위가 사진의 어느 화소인지 → 구운 그림 좌표 */
+    const u0 = (-px * k.iw0) / iw, v0 = (-py * k.ih0) / ih;
+    const uw = (W * k.iw0) / iw, vh = (H * k.ih0) / ih;
+    const sx = (u0 - k.x0) * k.sx, sy = (v0 - k.y0) * k.sy;
+    const sw = uw * k.sx, sh = vh * k.sy;
+    const src = srcOf(k);
+    if (!src) return false;
+    const pw = k.w, ph = k.h;
+    if (sx < -1 || sy < -1 || sx + sw > pw + 1 || sy + sh > ph + 1) return false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    try {
+      if (Math.abs(sw - cv.width) < 2 && Math.abs(sh - cv.height) < 2) {
+        /* 화면과 1:1 — 화소를 그대로 복사한다 (늘리거나 줄이지 않아 가장 빠르고 가장 선명하다) */
+        ctx.drawImage(src, Math.round(sx), Math.round(sy), cv.width, cv.height, 0, 0, cv.width, cv.height);
+      } else {
+        ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      }
+    } catch (e) { ctx.restore(); return false; }
+    ctx.restore();
+    return true;
   }
 
   /* 블러 바탕은 사진 한 장마다 한 번만 만들어 두고, 매 프레임은 그대로 붙이기만 한다.
@@ -313,25 +479,28 @@
     return e;
   }
 
-  /* 끼우기·가운데일 때 사진 뒤를 채우는 바탕 (흰색 · 검정 · 블러) */
+  /* 끼우기·가운데일 때 사진 뒤를 채우는 바탕 (흰색 · 검정 · 블러)
+     'blur-fallback' 이면 미리 만든 블러 그림이 아직 없어 그 자리에서 그렸다는 뜻이다 —
+     그런 프레임은 한 장으로 굽지 않는다 (다음 프레임에 진짜 블러로 다시 굽는다). */
   function drawBackdrop(rec) {
     const kind = (S.state.bg && S.state.bg.bgKind) || 'black';
     if (kind === 'white') {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, W, H);
-      return;
+      return 'ok';
     }
     if (kind === 'blur' && rec && rec.img && rec.img.naturalWidth) {
       const e = blurBackdrop(rec);
       const src = e ? (e.bmp || e.cv) : null;
       if (src) {
-        try { ctx.drawImage(src, 0, 0, W, H); return; } catch (err) { /* 직접 그리기로 */ }
+        try { ctx.drawImage(src, 0, 0, W, H); return 'ok'; } catch (err) { /* 직접 그리기로 */ }
       }
       drawBlurInline(rec.img);
-      return;
+      return 'blur-fallback';
     }
     ctx.fillStyle = '#111418';
     ctx.fillRect(0, 0, W, H);
+    return 'ok';
   }
 
   /* 사진을 아직 고르지 않았을 때의 바탕.
@@ -360,8 +529,9 @@
     ctx.fillRect(0, 0, W, H);
   }
 
-  /* 배경 캐시는 실제 저장(iOS·크롬 인코딩)에서 배경이 검게 나오는 문제가 있어 쓰지 않는다.
-     (헤드리스에서는 35% 빨랐지만, 실기기 저장 결과가 틀리면 안 되므로 뺐다.) */
+  /* (예전에는 배경을 미리 구워 두면 실기기 저장에서 배경이 검게 나오는 일이 있어 캐시를 뻨다.
+     2026-12-10 — 구운 그림을 고정 이미지(ImageBitmap)로도 떠 두고, 판 크기가 바뀌면 바로 버리도록
+     만들어 그 문제를 피하면서 다시 켰다. 자세한 것은 위 makeBake·promoteBitmap 참고. */
 
   function drawBackground(t) {
     const st = S.state;
@@ -369,7 +539,7 @@
     const list = photoList();
     if (!list) {
       paintEmptyBg(bg);
-      return;
+      return false;
     }
     const dur = Math.max(1.5, Number(bg.photoDur) || 4);
     const n = list.length;
@@ -379,8 +549,24 @@
     const local = tt - round * dur;
     const fade = n < 2 ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
     const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
+    const inFade = fade > 0 && local > dur - fade;
+
+    /* ① 사진이 가만히 있는 구간 — '사진 + 어두운 결'을 한 장으로 구워 두고 매 프레임 한 번만 붙인다.
+       (매 프레임 그라데이션으로 화면을 다 칠하고, 원본 사진을 저장 크기로 줄이던 일이 없어진다) */
+    if (!inFade && !bg.kenBurns && !(bg.panMode && bg.panMode !== 'off')
+        && isIdentityView((bg.view && bg.view[list[i].id]) || null)) {
+      const key = [
+        cv.width, cv.height, W, H, recTag(list[i]), list[i].img.naturalWidth, list[i].img.naturalHeight,
+        bg.fit || 'cover', bg.bgKind || 'black', alpha, dimLight() ? 1 : 0
+      ].join('|');
+      const hit = bakeCache.get(key);
+      if (hit) { blitFull(hit); return true; }
+      const made = makeBake(list[i], alpha, bg);
+      if (made) { cachePut(bakeCache, key, made); blitFull(made); return true; }
+    }
 
     paintBgLayer(list, i, n, dur, local, fade, alpha, bg);
+    return false;
   }
 
   /* 바탕(흰색·검정·블러) → 사진 → (전환 중이면) 다음 사진 */
@@ -396,11 +582,17 @@
     const zoomCur = bg.kenBurns ? 1 + 0.06 * (local / dur) : 1;
     /* 릴스의 팬줌 3종 — 한 장이 보이는 시간(사진 길이)에 맞춰 처음부터 끝까지 완주 */
     const pv = panView(bg.panMode, local, dur);
-    drawOnePhoto(list[i], 0, alpha, mergeView(withZoom(view(list[i]), zoomCur), pv));
+    /* 꽉 채우기 + 사진을 직접 끌거나 키우지 않은 사진은 미리 구운 그림에서 잘라 쓴다 */
+    const cut = bg.fit === 'cover';
+    const v0 = view(list[i]);
+    drawOnePhoto(list[i], 0, alpha, mergeView(withZoom(v0, zoomCur), pv),
+      { crop: cut && isIdentityView(v0) });
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
       const pvNext = panView(bg.panMode, 0, dur);
-      drawOnePhoto(list[(i + 1) % n], 0, k * alpha, mergeView(withZoom(view(list[(i + 1) % n]), 1), pvNext));
+      const v1 = view(list[(i + 1) % n]);
+      drawOnePhoto(list[(i + 1) % n], 0, k * alpha, mergeView(withZoom(v1, 1), pvNext),
+        { crop: cut && isIdentityView(v1) });
     }
   }
 
@@ -428,21 +620,108 @@
   }
 
   /* 어두운 결 — 글자가 잘 읽히게 (흰 바탕일 때는 아주 옅게) */
-  function drawDim() {
+  function dimLight() {
     const bg = S.state.bg || {};
-    const light = bg.fit !== 'cover' && bg.bgKind === 'white';
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    if (light) {
-      g.addColorStop(0, 'rgba(10,14,24,0.10)');
-      g.addColorStop(0.45, 'rgba(10,14,24,0.03)');
-      g.addColorStop(1, 'rgba(10,14,24,0.14)');
+    return bg.fit !== 'cover' && bg.bgKind === 'white';
+  }
+
+  /* 그라데이션 자체는 여기 한 곳에서만 만든다 (캐시 그림·직접 그리기가 같은 톤이게) */
+  function dimGradient(g) {
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    if (dimLight()) {
+      gr.addColorStop(0, 'rgba(10,14,24,0.10)');
+      gr.addColorStop(0.45, 'rgba(10,14,24,0.03)');
+      gr.addColorStop(1, 'rgba(10,14,24,0.14)');
     } else {
-      g.addColorStop(0, 'rgba(10,14,24,0.30)');
-      g.addColorStop(0.45, 'rgba(10,14,24,0.12)');
-      g.addColorStop(1, 'rgba(10,14,24,0.38)');
+      gr.addColorStop(0, 'rgba(10,14,24,0.30)');
+      gr.addColorStop(0.45, 'rgba(10,14,24,0.12)');
+      gr.addColorStop(1, 'rgba(10,14,24,0.38)');
     }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    return gr;
+  }
+
+  /* 어두운 결을 판 크기 그대로 한 번만 그려 둔다 — 매 프레임 createLinearGradient 를 다시 만들지 않게 */
+  function dimCanvas() {
+    const light = dimLight();
+    const pw = Math.max(2, cv.width | 0), ph = Math.max(2, cv.height | 0);
+    const key = pw + 'x' + ph + '|' + W + 'x' + H + (light ? 'L' : 'D');
+    if (dimCache.key === key && dimCache.entry) return dimCache.entry;
+    let c;
+    try { c = document.createElement('canvas'); } catch (e) { return null; }
+    c.width = pw; c.height = ph;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+    g.fillStyle = dimGradient(g);
+    g.fillRect(0, 0, W, H);
+    dimCache.key = key;
+    dimCache.entry = promoteBitmap({ cv: c, bmp: null });
+    return dimCache.entry;
+  }
+
+  /* 구운 그림 한 장을 화면에 1:1로 붙인다 (픽셀 좌표) */
+  function blitFull(entry) {
+    const src = srcOf(entry);
+    if (!src) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    try { ctx.drawImage(src, 0, 0); } catch (e) { /* ignore */ }
+    ctx.restore();
+  }
+
+  /* 그리는 대상을 잠깐 다른 캔버스로 바꿔 끼운다 (같은 그림을 한 장으로 굽기 위해) */
+  function withCtx(target, fn) {
+    const old = ctx;
+    ctx = target;
+    try {
+      ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+      return fn();
+    } finally { ctx = old; }
+  }
+
+  /* 사진이 가만히 있는 한 프레임 전체(바탕 + 사진) — 굽기 전용 */
+  function paintStillBg(rec, alpha, bg) {
+    if (bg.fit !== 'cover') {
+      if (drawBackdrop(rec) === 'blur-fallback') return false;
+    } else {
+      ctx.fillStyle = '#111418';
+      ctx.fillRect(0, 0, W, H);
+    }
+    drawOnePhoto(rec, 0, alpha, null, { noCrop: true });
+    return true;
+  }
+
+  /* 정지 구간 — 바탕・사진・어두운 결을 한 장으로 굽는다 (매 프레임 drawImage 한 번) */
+  function makeBake(rec, alpha, bg) {
+    let c;
+    try { c = document.createElement('canvas'); } catch (e) { return null; }
+    const pw = Math.max(2, cv.width | 0), ph = Math.max(2, cv.height | 0);
+    c.width = pw; c.height = ph;
+    const g = c.getContext('2d', { alpha: false });
+    if (!g) return null;
+    const ok = withCtx(g, () => {
+      if (!paintStillBg(rec, alpha, bg)) return false;
+      g.fillStyle = dimGradient(g);
+      g.fillRect(0, 0, W, H);
+      return true;
+    });
+    return ok ? promoteBitmap({ cv: c, bmp: null }) : null;
+  }
+
+  function drawDim() {
+    const c = dimCanvas();
+    if (!c) {
+      /* 캔버스를 못 만들면 예전처럼 그 자리에서 그린다 */
+      ctx.fillStyle = dimGradient(ctx);
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const src = srcOf(c);
+    if (!src) { blitFull(c); return; }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    try { ctx.drawImage(src, 0, 0); } catch (e) { /* ignore */ }
+    ctx.restore();
   }
 
   /* ---------- 효과 (시간으로만 계산 — 저장한 영상과 똑같이 나온다) ---------- */
@@ -1325,8 +1604,8 @@
       /* 그리는 차례 = 쌓이는 차례.
          배경 → 효과(눈·반짝이) → 이퀄라이저 → 가사(자막) → 제목·소제목·추가 글자.
          즉 가사가 이퀄라이저보다 위에 오고, 효과는 그 아래에 깔려 글자를 가리지 않는다. */
-      drawBackground(t);
-      drawDim();
+      const bgDone = drawBackground(t);
+      if (!bgDone) drawDim();
       drawFx(t);
 
       const rects = {};
