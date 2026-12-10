@@ -4333,6 +4333,15 @@
     const baseDraw = R().draw;
     const baseFull = R().setFullRes;
     R().setFullRes = function (on) { reelsFullRes = !!on; return baseFull.call(R(), on); };
+    /* pl-render 는 'auto'(기본 색)라는 값을 모른다 — 글자를 고치는 동안처럼
+       pl-render 가 가사를 대신 그릴 때는 잠깐 흰색으로 바꿔 그린다 (다른 화면은 그대로) */
+    const drawBase = (t) => {
+      const lyEl = st.els && st.els.lyrics;
+      const autoWas = !!lyEl && lyEl.color === LY_AUTO;
+      if (autoWas) lyEl.color = LY_AUTO_REST;
+      try { baseDraw.call(R(), t); }
+      finally { if (autoWas) lyEl.color = LY_AUTO; }
+    };
     R().draw = function (t) {
       syncEqRGB();
       const style = st.eq ? st.eq.style : null;   // null = 아무것도 고르지 않은 처음 상태 (안 그린다)
@@ -4342,7 +4351,7 @@
       /* 그릴 이퀄이 없거나(처음) 직접 그리는 그림이면 pl-render 쪽 이퀄은 잠깐 꺼 둔다 */
       const hideBaseEq = style == null || !!paint;
       if (!paint && !ownLyrics && !hideBaseEq) {
-        baseDraw.call(R(), t);
+        drawBase(t);
         drawGuides();
         return;
       }
@@ -4351,7 +4360,7 @@
       /* pl-render 가 자기 이퀄라이저·가사를 안 그리게 잠깐 꺼 둔다 */
       if (hideBaseEq) st.eq.style = 'off';
       if (ownLyrics) R().editingId = 'lyrics';
-      try { baseDraw.call(R(), t); }
+      try { drawBase(t); }
       finally { st.eq.style = eqWas; R().editingId = editWas; }
       if (paint) {
         let box = null;
