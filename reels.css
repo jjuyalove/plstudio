@@ -1251,9 +1251,24 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .big-btn.ai:active { background: linear-gradient(180deg, rgba(96, 77, 190, .46), rgba(30, 35, 48, .98)); }
 .big-btn.ai .ai-ico { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .big-btn.ai .ai-studio { display: block; }
-/* 가사 색은 가사가 올라온 뒤에만 보여 준다 */
+/* 가사 색 — 2026-12-10 부터는 글꼴·색상의 '가사' 탭 안에 늘 보인다 (가사를 올리기 전에도 미리 맞출 수 있게) */
 .ly-color-section[hidden] { display: none !important; }
 .ly-color-section { margin-top: 4px; }
+/* 글꼴·색상 안의 두 갈래 (글꼴 | 가사) — 음악 메뉴와 같은 단추 모양 */
+.style-pane[hidden] { display: none !important; }
+.style-hint, .style-note {
+  margin: 2px 2px 9px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #8D99AA;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.style-note { margin: 8px 2px 2px; }
+/* 320px 폭에서도 슬라이더 줄이 5px 넘치지 않게 (값 칸은 그대로, 슬라이더만 줄어든다) */
+.panel-style .ly-size-section .pm-range { min-width: 0; }
+/* '기본' 색 칩 — 노랑/흰색 두 색이 자동으로 나뉜다는 것을 한 눈에 */
+.color-chip i.c-auto { background: linear-gradient(135deg, #FDE047 0 50%, #FFFFFF 50% 100%); }
 
 /* 가사 메뉴 맨 위 — 가사파일 업로드 / 가사 직접쓰기 (2열, 색을 넣어 한눈에) */
 .ly-actions {
@@ -2334,6 +2349,7 @@ body.sheet-open .reels-sheet, .reels-sheet {
 .modal-card::-webkit-scrollbar-thumb,
 .reels-sheet .prompt-area::-webkit-scrollbar-thumb { background: #D1D5DB; }
 .reels-sheet .gallery-empty p, .reels-sheet .music-tip, .reels-sheet .opt-label { color: #6B7280; }
+.reels-sheet .style-hint, .reels-sheet .style-note { color: #6B7280; }
 .reels-sheet .btn-ghost, .modal-card .btn-ghost {
   background: #F3F4F6;
   border: 1px solid #E5E7EB;

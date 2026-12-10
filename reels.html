@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261210v';
+  window.PLREELS_BUILD = '20261210w';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Playfair+Display:ital,wght@0,700;1,700&family=Caveat:wght@400;600&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261210v" />
+<link rel="stylesheet" href="reels.css?v=20261210w" />
 </head>
 <body>
 
@@ -661,38 +661,12 @@
 
           <!-- 올린 가사가 있으면 바로 알린다 (파일 이름 + 줄 수) -->
           <div class="lyric-status" id="lyricStatus" hidden></div>
-          <!-- 가사가 있으면 여기서 바로 고친다 — 꾸미기(크기·애니메이션)보다 먼저 -->
+          <!-- 가사가 있으면 여기서 바로 고친다 -->
           <button type="button" class="big-btn edit" id="btnLyricEdit" hidden>
             <span class="bb-ico">✏️</span>
             <span class="bb-text"><span class="bb-title">가사 수정</span></span>
           </button>
-          <!-- 가사가 있을 때만 — 가사 글자 크기 (한국어·영어를 따로) -->
-          <div class="ly-size-section" id="lySizeSection" hidden>
-            <div class="opt-label">가사 글자 크기</div>
-            <div class="p-slider-row">
-              <span class="p-slider-label">한국어</span>
-              <input type="range" class="pm-range" id="lyKoRange" min="11" max="28" step="1" value="15" aria-label="한국어 가사 글자 크기" />
-              <span class="p-slider-val" id="lyKoVal">15</span>
-            </div>
-            <div class="p-slider-row">
-              <span class="p-slider-label">영어</span>
-              <input type="range" class="pm-range" id="lyEnRange" min="11" max="28" step="1" value="15" aria-label="영어 가사 글자 크기" />
-              <span class="p-slider-val" id="lyEnVal">15</span>
-            </div>
-          </div>
-          <!-- 가사가 있을 때만 — 가사 애니메이션 (꾸미기·저장에서 이리로 옴) -->
-          <div class="ly-anim-section" id="animSection" hidden>
-            <div class="opt-label">가사 애니메이션</div>
-            <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="가사 애니메이션">
-              <button type="button" class="eq-chip" data-anim="scrollup" title="새 가사가 올라오고 이전 가사는 위로 작아져요">위로 스크롤</button>
-              <button type="button" class="eq-chip is-on" data-anim="slideup" title="짧게 올라오며 살짝 나타나요">위로 슬라이드</button>
-              <button type="button" class="eq-chip" data-anim="karaoke" title="부르는 대로 채워져요">노래방 자막</button>
-              <button type="button" class="eq-chip" data-anim="fade">페이드</button>
-              <button type="button" class="eq-chip" data-anim="none">없음</button>
-            </div>
-          </div>
-
-
+          <!-- 가사 글자 크기·색·자막 스타일은 오른쪽 메뉴 '글꼴·색상'(AA) 안의 '가사' 탭으로 옮겼다 -->
         </div>
         <div class="view-foot">
           <button type="button" class="btn-confirm" id="btnLyricsOk">확인</button>
@@ -865,60 +839,121 @@
         </div>
       </div>
 
-      <!-- 6. 글꼴 · 색상 (가사 색 · 글꼴) -->
+      <!-- 6. 글꼴 · 색상 (글꼴 / 가사 두 갈래) -->
       <div id="view-style" class="panel panel-style">
         <div class="view-head">
           <button type="button" class="btn-back" id="btnStyleBack">◀ 뒤로</button>
           <span class="head-slot" id="styleTitle"></span>
         </div>
+
+        <!-- 2026-12-10 — 음악 메뉴와 같은 모양의 메뉴 단추 2개 (글꼴 | 가사).
+             가사 글자 크기·색·자막 스타일을 모두 이 안의 '가사' 탭으로 모았다 -->
+        <div class="music-tabs style-tabs" id="styleTabs" role="tablist" aria-label="글꼴 · 가사">
+          <button type="button" class="m-tab is-on" data-stab="font" role="tab" aria-selected="true">글꼴</button>
+          <button type="button" class="m-tab" data-stab="lyric" role="tab" aria-selected="false">가사</button>
+        </div>
+
         <div class="view-body">
-          <!-- 가사가 있을 때만 — 그 아래 가사 색 (기본 흰색과 노란주황) -->
-          <div class="ly-color-section" id="lyColorSection" hidden>
-            <div class="opt-label">가사 색상</div>
-            <!-- 첫째 줄 / 둘째 줄 색을 따로 고른다 (둘째 줄은 '첫째 줄과 같게'가 기본) -->
-            <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
-              <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
-              <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
-            </div>
-            <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
-              <button type="button" class="color-chip is-on" data-lycolor="#FFFFFF" aria-pressed="true"><i style="background:#FFFFFF"></i>흰색</button>
-              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
-            </div>
-            <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
-              <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
-              <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
-              <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
-              <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
-              <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
-              <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
-              <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+          <!-- 글꼴 탭 -->
+          <div class="style-pane" id="paneStyleFont">
+            <div class="opt-label">글꼴</div>
+            <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
+              <button type="button" class="font-chip" data-font="pretendard"><span class="fc-sample font-pretendard">가나다</span><span class="fc-name font-pretendard">프리텐다드</span></button>
+              <button type="button" class="font-chip" data-font="paperlogy"><span class="fc-sample font-paperlogy">가나다</span><span class="fc-name font-paperlogy">페이퍼로지</span></button>
+              <button type="button" class="font-chip" data-font="neujoh"><span class="fc-sample font-neujoh">가나다</span><span class="fc-name font-neujoh">느좋체</span></button>
+              <button type="button" class="font-chip" data-font="memoment"><span class="fc-sample font-memoment">가나다</span><span class="fc-name font-memoment">메모먼트 꾹꾹체</span></button>
+              <button type="button" class="font-chip" data-font="gamdasal"><span class="fc-sample font-gamdasal">가나다</span><span class="fc-name font-gamdasal">감다살체</span></button>
+              <button type="button" class="font-chip" data-font="maruburi"><span class="fc-sample font-maruburi">가나다</span><span class="fc-name font-maruburi">마루부리</span></button>
+              <button type="button" class="font-chip" data-font="heejoy"><span class="fc-sample font-heejoy">가나다</span><span class="fc-name font-heejoy">히조이</span></button>
+              <button type="button" class="font-chip" data-font="bookk"><span class="fc-sample font-bookk">가나다</span><span class="fc-name font-bookk">부크크명조</span></button>
+              <button type="button" class="font-chip" data-font="chosungs"><span class="fc-sample font-chosungs">가나다</span><span class="fc-name font-chosungs">조선궁서체</span></button>
+              <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name font-dandi">단디체</span></button>
+              <button type="button" class="font-chip" data-font="kyobohand"><span class="fc-sample font-kyobohand">가나다</span><span class="fc-name font-kyobohand">교보손글씨2019</span></button>
+              <button type="button" class="font-chip" data-font="eulyoo"><span class="fc-sample font-eulyoo">가나다</span><span class="fc-name font-eulyoo">을유1945</span></button>
+              <!-- 템플릿용 영문 글꼴 4종 (2026-12-09) — 한글은 뒤 글꼴로 넘어간다 -->
+              <button type="button" class="font-chip" data-font="anton"><span class="fc-sample font-anton">Aa</span><span class="fc-name font-anton">앤톤</span></button>
+              <button type="button" class="font-chip" data-font="archivo"><span class="fc-sample font-archivo">Aa</span><span class="fc-name font-archivo">아키보</span></button>
+              <button type="button" class="font-chip" data-font="playfair"><span class="fc-sample font-playfair">Aa</span><span class="fc-name font-playfair">플레이페어</span></button>
+              <button type="button" class="font-chip" data-font="caveat"><span class="fc-sample font-caveat">Aa</span><span class="fc-name font-caveat">카비아</span></button>
             </div>
           </div>
-          <div class="opt-label">글꼴</div>
-          <div class="font-grid" id="fontChips" role="group" aria-label="글꼴">
-            <button type="button" class="font-chip" data-font="pretendard"><span class="fc-sample font-pretendard">가나다</span><span class="fc-name font-pretendard">프리텐다드</span></button>
-            <button type="button" class="font-chip" data-font="paperlogy"><span class="fc-sample font-paperlogy">가나다</span><span class="fc-name font-paperlogy">페이퍼로지</span></button>
-            <button type="button" class="font-chip" data-font="neujoh"><span class="fc-sample font-neujoh">가나다</span><span class="fc-name font-neujoh">느좋체</span></button>
-            <button type="button" class="font-chip" data-font="memoment"><span class="fc-sample font-memoment">가나다</span><span class="fc-name font-memoment">메모먼트 꾹꾹체</span></button>
-            <button type="button" class="font-chip" data-font="gamdasal"><span class="fc-sample font-gamdasal">가나다</span><span class="fc-name font-gamdasal">감다살체</span></button>
-            <button type="button" class="font-chip" data-font="maruburi"><span class="fc-sample font-maruburi">가나다</span><span class="fc-name font-maruburi">마루부리</span></button>
-            <button type="button" class="font-chip" data-font="heejoy"><span class="fc-sample font-heejoy">가나다</span><span class="fc-name font-heejoy">히조이</span></button>
-            <button type="button" class="font-chip" data-font="bookk"><span class="fc-sample font-bookk">가나다</span><span class="fc-name font-bookk">부크크명조</span></button>
-            <button type="button" class="font-chip" data-font="chosungs"><span class="fc-sample font-chosungs">가나다</span><span class="fc-name font-chosungs">조선궁서체</span></button>
-            <button type="button" class="font-chip is-on" data-font="dandi"><span class="fc-sample font-dandi">가나다</span><span class="fc-name font-dandi">단디체</span></button>
-            <button type="button" class="font-chip" data-font="kyobohand"><span class="fc-sample font-kyobohand">가나다</span><span class="fc-name font-kyobohand">교보손글씨2019</span></button>
-            <button type="button" class="font-chip" data-font="eulyoo"><span class="fc-sample font-eulyoo">가나다</span><span class="fc-name font-eulyoo">을유1945</span></button>
-            <!-- 템플릿용 영문 글꼴 4종 (2026-12-09) — 한글은 뒤 글꼴로 넘어간다 -->
-            <button type="button" class="font-chip" data-font="anton"><span class="fc-sample font-anton">Aa</span><span class="fc-name font-anton">앤톤</span></button>
-            <button type="button" class="font-chip" data-font="archivo"><span class="fc-sample font-archivo">Aa</span><span class="fc-name font-archivo">아키보</span></button>
-            <button type="button" class="font-chip" data-font="playfair"><span class="fc-sample font-playfair">Aa</span><span class="fc-name font-playfair">플레이페어</span></button>
-            <button type="button" class="font-chip" data-font="caveat"><span class="fc-sample font-caveat">Aa</span><span class="fc-name font-caveat">카비아</span></button>
+
+          <!-- 가사 탭 — 가사를 아직 올리지 않았어도 그대로 미리 맞춰 둘 수 있다 -->
+          <div class="style-pane" id="paneStyleLyric" hidden>
+            <p class="style-hint" id="lyricStyleHint" hidden>가사를 올리기 전에도 미리 맞춰 둘 수 있어요</p>
+
+            <!-- 가사 크기 — 한국어·영어를 따로 -->
+            <div class="ly-size-section" id="lySizeSection">
+              <div class="opt-label">가사 크기</div>
+              <div class="p-slider-row">
+                <span class="p-slider-label">한국어</span>
+                <input type="range" class="pm-range" id="lyKoRange" min="11" max="28" step="1" value="15" aria-label="한국어 가사 글자 크기" />
+                <span class="p-slider-val" id="lyKoVal">15</span>
+              </div>
+              <div class="p-slider-row">
+                <span class="p-slider-label">영어</span>
+                <input type="range" class="pm-range" id="lyEnRange" min="11" max="28" step="1" value="15" aria-label="영어 가사 글자 크기" />
+                <span class="p-slider-val" id="lyEnVal">15</span>
+              </div>
+            </div>
+
+            <!-- 가사 색상 — 첫째 줄 / 둘째 줄 (기본은 1줄 흰색, 2줄은 노랑 + 흰색) -->
+            <div class="ly-color-section" id="lyColorSection">
+              <div class="opt-label">가사 색상</div>
+              <div class="ly-color-tabs" id="lyColorTabs" role="tablist" aria-label="가사 줄">
+                <button type="button" class="ly-tab is-on" id="lyTab1" data-lyline="1" role="tab" aria-selected="true">첫째 줄</button>
+                <button type="button" class="ly-tab" id="lyTab2" data-lyline="2" role="tab" aria-selected="false">둘째 줄</button>
+              </div>
+              <div class="color-chips" id="lyricColorChips" role="group" aria-label="첫째 줄 색상">
+                <button type="button" class="color-chip is-on" data-lycolor="auto" aria-pressed="true"><i class="c-auto"></i>기본</button>
+                <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
+                <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+                <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+                <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+                <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+                <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+              </div>
+              <div class="color-chips" id="lyricColorChips2" role="group" aria-label="둘째 줄 색상" hidden>
+                <button type="button" class="color-chip is-on" data-lycolor="same" aria-pressed="true"><i class="c-same"></i>첫째 줄과 같게</button>
+                <button type="button" class="color-chip" data-lycolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
+                <button type="button" class="color-chip" data-lycolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>노랑주황</button>
+                <button type="button" class="color-chip" data-lycolor="#FFD98A" aria-pressed="false"><i style="background:#FFD98A"></i>연노랑</button>
+                <button type="button" class="color-chip" data-lycolor="#9FD8FF" aria-pressed="false"><i style="background:#9FD8FF"></i>연하늘</button>
+                <button type="button" class="color-chip" data-lycolor="#FFC2D4" aria-pressed="false"><i style="background:#FFC2D4"></i>연분홍</button>
+                <button type="button" class="color-chip" data-lycolor="#9CF5D8" aria-pressed="false"><i style="background:#9CF5D8"></i>민트</button>
+              </div>
+              <p class="style-note">기본은 1줄이면 흰색, 2줄이면 첫째 줄 노랑 · 둘째 줄 흰색이에요</p>
+            </div>
+
+            <!-- 자막 스타일 — 기본은 '없음' -->
+            <div class="ly-anim-section" id="animSection">
+              <div class="opt-label">자막 스타일</div>
+              <div class="eq-grid anim-grid" id="animChips" role="group" aria-label="자막 스타일">
+                <button type="button" class="eq-chip is-on" data-anim="none" aria-pressed="true" title="움직이지 않고 그대로 보여요">없음</button>
+                <button type="button" class="eq-chip" data-anim="scrollup" aria-pressed="false" title="새 가사가 올라오고 이전 가사는 위로 작아져요">위로 스크롤</button>
+                <button type="button" class="eq-chip" data-anim="slideup" aria-pressed="false" title="짧게 올라오며 살짝 나타나요">위로 슬라이드</button>
+                <button type="button" class="eq-chip" data-anim="karaoke" aria-pressed="false" title="부르는 대로 채워져요">노래방 자막</button>
+                <button type="button" class="eq-chip" data-anim="fade" aria-pressed="false">페이드</button>
+              </div>
+            </div>
+
+            <!-- 노래방 자막을 골랐을 때만 — 채워지는 글자 색 -->
+            <div class="ly-anim-section" id="karaokeColorSection" hidden>
+              <div class="opt-label">노래방 색상</div>
+              <div class="color-chips" id="karaokeColorChips" role="group" aria-label="노래방 자막 색상">
+                <button type="button" class="color-chip is-on" data-kcolor="#FFC93C" aria-pressed="true"><i style="background:#FFC93C"></i>노랑</button>
+                <button type="button" class="color-chip" data-kcolor="#60A5FA" aria-pressed="false"><i style="background:#60A5FA"></i>하늘</button>
+                <button type="button" class="color-chip" data-kcolor="#5EEAD4" aria-pressed="false"><i style="background:#5EEAD4"></i>민트</button>
+                <button type="button" class="color-chip" data-kcolor="#F9A8D4" aria-pressed="false"><i style="background:#F9A8D4"></i>분홍</button>
+                <button type="button" class="color-chip" data-kcolor="#FFB830" aria-pressed="false"><i style="background:#FFB830"></i>주황</button>
+                <button type="button" class="color-chip" data-kcolor="#A3E635" aria-pressed="false"><i style="background:#A3E635"></i>연두</button>
+                <button type="button" class="color-chip" data-kcolor="#FFFFFF" aria-pressed="false"><i style="background:#FFFFFF"></i>흰색</button>
+              </div>
+              <p class="style-note">노래방에서는 아직 안 부른 글자를 흐리게 보여 줘요</p>
+            </div>
           </div>
         </div>
+
         <div class="view-foot">
           <button type="button" class="btn-confirm" id="btnStyleOk">확인</button>
         </div>
@@ -1084,7 +1119,7 @@
 <script src="js/lyrics.js?v=20261210n"></script>
 <script src="js/audio.js?v=20261210n"></script>
 <script src="js/pl-render.js?v=20261210p"></script>
-<script src="js/reels-app.js?v=20261210v"></script>
+<script src="js/reels-app.js?v=20261210w"></script>
 <script>
   /* 홈 화면 설치(PWA)용 서비스 워커 등록 — 실패해도 앱은 그대로 동작한다 */
   if ('serviceWorker' in navigator) {

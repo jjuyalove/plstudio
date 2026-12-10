@@ -46,8 +46,10 @@
   const PROMPT_KEY_OLD = 'plshop.prompt.v2';
   /* 릴스 화면은 자기 설정을 따로 기억한다 (뮤직공방 설정을 덮어쓰지 않게) */
   /* v2 — 예전에 폰에 남아 있던 v1 설정(지난번 곡 제목·16:9·이퀄 등)은 읽지도 쓰지도 않고 지운다 */
-  const PREFS_KEY = 'plreels.prefs.v2';
-  const PREFS_KEY_OLD = 'plreels.prefs.v1';
+  /* v3 — 2026-12-10 기본값이 바뀌었다: 자막 스타일 없음, 가사 색 '기본'(1줄 흰색 / 2줄 노랑+흰색).
+     v2 에 남아 있던 '위로 슬라이드·흰색'이 새 기본값을 가리지 않게 키를 올리고 v2 는 지운다. */
+  const PREFS_KEY = 'plreels.prefs.v3';
+  const PREFS_KEY_OLD = 'plreels.prefs.v2';
   /* 설정도 임시 저장과 같은 10분만 산다 — 그 뒤에 열면 언제나 처음 화면에서 시작한다 */
   const PREFS_TTL_MS = 10 * 60 * 1000;
 
@@ -93,6 +95,7 @@
   let titleAuto = true;   // 예전에 '곡 이름에서 자동으로 채운 제목'인지 표시하던 값 — 이제 곡을 골라도 제목은 건드리지 않는다
   let eqChosen = false;   // 이퀄라이저 모양을 사용자가 직접 골랐는지 (처음엔 아무것도 고르지 않은 상태)
   let lyColorTab = 1;     // 가사 색 탭 — 1: 첫째 줄, 2: 둘째 줄
+  let styleTab = 'font';  // 글꼴·색상 시트의 갈래 — 'font' 글꼴 / 'lyric' 가사 (이번 화면 안에서만 기억)
   let dragFreezeT = null; // 글자를 끄는 동안 배경이 흔들리지 않게 시간을 멈춘다
   let playIdx = 0;        // 지금 재생 중인 곡 번호 (플레이리스트)
   let trackStartAt = 0;   // 곡을 튼 시각 — 곡 끝과 시간추적이 겹처 두 번 넘어가는 것을 막는다
@@ -126,7 +129,7 @@
     st.fx = { kinds: [], kind: 'none', amount: 0.6, speed: 1, size: 1 };
     st.eq = { style: null, amp: 1, color: 'white' };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
-    st.anim = 'slideup';      // 가사 애니메이션 기본값 — 위로 슬라이드
+    st.anim = 'none';         // 자막 스타일 기본값 — 없음 (사용자가 고르게 한다)
     st.saveQ = '1080';        // 저장 화질 — 유튜브에 올리는 1080p가 기본
     st.lyricPt = 15;          // (예전 이름) 가사 크기 — lyricPtKo 와 같이 맞춰 둔다
     st.lyricPtKo = 15;        // 한국어 가사 크기 15pt
@@ -137,7 +140,8 @@
       title: { text: '나의 플레이리스트', x: 0.5, y: 0.30, scale: 1, color: '#FFFFFF' },
       sub: { text: '', x: 0.5, y: 0.42, scale: 1, color: '#FFFFFF' },
       eq: { x: 0.5, y: 0.60, scale: 1 },
-      lyrics: { x: 0.5, y: 0.80, scale: 1, color: '#FFFFFF', color2: null, karaokeColor: '#FFC93C' }
+      /* 가사 색 — 'auto' 는 기본: 1줄이면 흰색, 2줄이면 첫째 줄 노랑 + 둘째 줄 흰색 */
+      lyrics: { x: 0.5, y: 0.80, scale: 1, color: 'auto', color2: null, karaokeColor: '#FFC93C' }
     };
     st.extras = [];
     st.time = 0;
@@ -283,13 +287,28 @@
        시간바를 뒤로 당겼거나 뒤쪽에서 멈춘 자리(st.time이 첫 가사 시작 이후)는
        그 시간에 걸린 가사를 그대로 보여 준다 — 예전에는 늘 첫 줄로 돌아가서
        1:30에 멈춰도 첫 가사가 떠 버렸다. */
-    if (current === 'lyrics' && !playing && st.cues && st.cues.length) {
+    if ((current === 'lyrics' || (current === 'style' && styleTab === 'lyric')) && !playing && st.cues && st.cues.length) {
       const t0 = Math.max(0, Number(st.time) || 0);
       const c0 = st.cues[0];
       const s0 = Math.max(0, Number(c0.start) || 0);
-      if (t0 >= s0) return t0;
-      const e0 = Number(c0.end) > s0 ? Number(c0.end) : s0 + 1;
-      return s0 + Math.min(0.45, Math.max(0.08, (e0 - s0) * 0.5));
+      if (t0 < s0) {
+        const e0 = Number(c0.end) > s0 ? Number(c0.end) : s0 + 1;
+        return s0 + Math.min(0.45, Math.max(0.08, (e0 - s0) * 0.5));
+      }
+      /* 가사가 막 시작되는 자리(0:00 등)에는 페이드인이 0이라 아무것도 안 보인다 —
+         조금 지난 자리로 세워 글자가 또렷하게 보이게 한다.
+         노래방은 채워지는 색까지 보이도록 그 가사의 중간 자리에 선다. */
+      const i = cueIndexAtT(t0);
+      if (i >= 0) {
+        const c = st.cues[i];
+        const s = Math.max(0, Number(c.start) || 0);
+        const e = Number(c.end) > s ? Number(c.end) : s + 1;
+        const a = lyricAnim() === 'karaoke'
+          ? s + (e - s) * 0.5
+          : s + Math.min(0.45, Math.max(0.08, (e - s) * 0.5));
+        if (t0 < a) return a;
+      }
+      return t0;
     }
     return playing ? (st.time || 0) : (visualTime || 0);
   }
@@ -640,6 +659,8 @@
       if (stl) stl.textContent = tr ? tr.name : '';
       syncLyrics();
       syncFonts();
+      syncAnim();
+      setStyleTab(styleTab);   /* 마지막에 보던 갈래(글꼴/가사) 그대로 열린다 */
     }
     if (name === 'preview') {
       const tr = activeTrack();
@@ -924,10 +945,12 @@
     const ex = (st.extras || []).length;
     setMenu('btnAddText', ex > 0, ex ? `글자 — ${ex}개` : '글자 추가');
 
-    /* 글꼴·색상 — 기본(단디체·흰색)에서 바꿔 두었으면 테두리로 알린다 */
+    /* 글꼴·색상 — 기본(단디체·기본 색)에서 바꿔 두었으면 테두리로 알린다 */
     const FONT_NAME = { pretendard: '프리텐다드', paperlogy: '페이퍼로지', neujoh: '느좋체', memoment: '메모먼트 꾹꾹체', gamdasal: '감다살체', maruburi: '마루부리', heejoy: '히조이', bookk: '부크크명조', chosungs: '조선궁서체', dandi: '단디체', kyobohand: '교보손글씨2019', eulyoo: '을유1945' };
     const lyEl = st.els.lyrics || {};
-    const colorCustom = String(lyEl.color || '#FFFFFF').toUpperCase() !== '#FFFFFF' || !!lyEl.color2;
+    const lyCol = String(lyEl.color || LY_AUTO).toUpperCase();
+    const colorCustom = (lyCol !== 'AUTO' && lyCol !== '#FFFFFF') || !!lyEl.color2
+      || (!!lyEl.karaokeColor && String(lyEl.karaokeColor).toUpperCase() !== '#FFC93C');
     const styleCustom = st.font !== 'dandi' || colorCustom;
     setMenu('card-style', styleCustom,
       '글꼴·색상' + (styleCustom ? ` — ${st.font !== 'dandi' ? (FONT_NAME[st.font] || '글꼴') : '색 바꿈'}` : ''));
@@ -1964,16 +1987,38 @@
     syncLyricColor();
   }
 
+  /* 글꼴·색상 시트의 두 갈래 — 글꼴 / 가사 (같은 크기의 시트에서 화면만 바뀐다) */
+  function setStyleTab(name) {
+    styleTab = name === 'lyric' ? 'lyric' : 'font';
+    $$('#styleTabs [data-stab]').forEach((b) => {
+      const on = b.dataset.stab === styleTab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const f = $('#paneStyleFont');
+    const l = $('#paneStyleLyric');
+    if (f) f.hidden = styleTab !== 'font';
+    if (l) l.hidden = styleTab !== 'lyric';
+    const body = $('#view-style .view-body');
+    if (body) body.scrollTop = 0;
+    /* 가사 탭에서는 미리보기에 첫 가사를 띄워 둔다 (크기·색이 바로 보이게) */
+    draw();
+  }
+
   function syncLyricColor() {
+    /* '기본'(auto) 이면 줄 수에 따라 노랑/흰색이 자동으로 갈린다 — 칩도 '기본'이 켜진다 */
+    const auto = isLyricAuto();
     const cur = String((st.els.lyrics && st.els.lyrics.color) || '#FFFFFF').toUpperCase();
     $$('#lyricColorChips [data-lycolor]').forEach((b) => {
-      const on = String(b.dataset.lycolor).toUpperCase() === cur;
+      const v = String(b.dataset.lycolor);
+      const on = v === LY_AUTO ? auto : (!auto && v.toUpperCase() === cur);
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    /* 둘째 줄 칩 — color2 가 없으면 '첫째 줄과 같게' */
+    /* 둘째 줄 칩 — color2 가 없으면 '첫째 줄과 같게'.
+       기본(auto) 에서는 둘째 줄이 언제나 흰색이라 '흰색' 칩을 켠다 */
     const raw2 = st.els.lyrics && st.els.lyrics.color2;
-    const cur2 = raw2 ? String(raw2).toUpperCase() : 'SAME';
+    const cur2 = raw2 ? String(raw2).toUpperCase() : (auto ? '#FFFFFF' : 'SAME');
     $$('#lyricColorChips2 [data-lycolor]').forEach((b) => {
       const v = String(b.dataset.lycolor);
       const on = v === 'same' ? cur2 === 'SAME' : v.toUpperCase() === cur2;
@@ -1991,34 +2036,44 @@
     if (c2) c2.hidden = lyColorTab !== 2;
   }
 
+  /* 노래방 색 — 자막 스타일에서 '노래방 자막'을 골랐을 때만 그 줄이 열린다 */
+  function syncKaraokeColor() {
+    const box = $('#karaokeColorSection');
+    const show = lyricAnim() === 'karaoke';
+    if (box) box.hidden = !show;
+    const cur = String(karaokeColor()).toUpperCase();
+    $$('#karaokeColorChips [data-kcolor]').forEach((b) => {
+      const on = String(b.dataset.kcolor).toUpperCase() === cur;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   function syncLyrics() {
     syncLyricColor();
     document.body.classList.toggle('has-lyrics', st.cues.length > 0);
     const box = $('#lyricStatus');
     const edit = $('#btnLyricEdit');
-    const colorBox = $('#lyColorSection');
-    const animBox = $('#animSection');
-    const sizeBox = $('#lySizeSection');
-    if (st.cues.length) {
+    const has = st.cues.length > 0;
+    if (has) {
       box.hidden = false;
       box.classList.add('is-on');
       box.innerHTML = `<b>✓ ${escapeHtml(st.cueName || '가사')} (${st.cues.length}줄)</b>`
-        + '<span class="ls-hint">미리보기에서 글자 색을 바로 바꿔 볼 수 있어요</span>';
-      if (colorBox) colorBox.hidden = false;
-      if (animBox) animBox.hidden = false;
-      if (sizeBox) sizeBox.hidden = false;
+        + '<span class="ls-hint">크기·색·자막 스타일은 오른쪽 글꼴·색상(AA) 메뉴에서 바꿔요</span>';
       $('#btnSrtUpload').classList.add('is-done');
       edit.hidden = false;
     } else {
       box.hidden = true;
       box.classList.remove('is-on');
       box.textContent = '';
-      if (colorBox) colorBox.hidden = true;
-      if (animBox) animBox.hidden = true;
-      if (sizeBox) sizeBox.hidden = true;
       $('#btnSrtUpload').classList.remove('is-done');
       edit.hidden = true;
     }
+    /* 크기·색·자막 스타일은 가사를 올리기 전에도 미리 맞춰 둘 수 있게 늘 그대로 둔다
+       (가사가 없을 때는 맨 위에 짧은 안내 한 줄만) */
+    const hint = $('#lyricStyleHint');
+    if (hint) hint.hidden = has;
+    syncAnim();
   }
 
   /* 가사 수정 — 줄마다 입력칸(텍스트박스)으로 보여 준다 */
@@ -2383,6 +2438,23 @@
     /* 글꼴·색상 시트 — 뒤로 / 확인 (다른 시트와 같은 방식) */
     $('#btnStyleBack').addEventListener('click', () => { showView('home', false); });
     $('#btnStyleOk').addEventListener('click', () => { syncHome(); showView('home'); });
+    /* 글꼴·색상 안의 두 갈래 — 글꼴 / 가사 (같은 시트에서 내용만 바뀐다) */
+    const styleTabs = $('#styleTabs');
+    if (styleTabs) styleTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-stab]');
+      if (!b) return;
+      setStyleTab(b.dataset.stab);
+    });
+    /* 노래방 자막 — 채워지는 글자 색 (노래방을 골랐을 때만 보인다) */
+    const kChips = $('#karaokeColorChips');
+    if (kChips) kChips.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kcolor]');
+      if (!b) return;
+      st.els.lyrics.karaokeColor = b.dataset.kcolor;
+      syncKaraokeColor();
+      draw();
+      savePrefs();
+    });
     $('#btnAddText').addEventListener('click', addExtra);
 
     /* 투명도 슬라이더는 위 오른쪽(홈)으로 옮겼다 — 아래 꾸미기 화면에는 두지 않는다 */
@@ -2409,6 +2481,11 @@
       syncAnim();
       draw();
       savePrefs();
+      /* 노래방을 고르면 방금 열린 '노래방 색상' 줄이 바로 보이게 시트 안을 스크롤한다 */
+      if (st.anim === 'karaoke') {
+        const kc = $('#karaokeColorSection');
+        if (kc && !kc.hidden) { try { kc.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) { /* ignore */ } }
+      }
     });
     /* 가사 크기 — 한국어·영어를 따로. 끌어 보면 미리보기에 바로 보이고,
        손을 떼면 저장한다 (미리보기·저장 영상이 같은 값을 쓴다) */
@@ -3808,12 +3885,24 @@
   const LYRIC_PT_MIN = 11;
   const LYRIC_PT_MAX = 28;
   const LYRIC_PT_DEF = 15;
+  /* 노래방 자막 — 아직 부르지 않은 기본 글자의 투명도 (선명한 채워지는 글자와 대비) */
+  const KARAOKE_BASE_A = 0.45;
 
   function lyricFont() { return R().FONT[st.font] || R().FONT.dandi; }
+  /* 가사 색 — 'auto'(기본)일 때는 줄 수에 따라 자동으로 정해진다:
+       1줄 → 흰색,  2줄 이상 → 첫째 줄 노랑 + 둘째 줄부터 흰색 (2026-12-10 사용자 지시)
+     다른 색을 직접 고르면(color 에 색값) 그 색이 그대로 쓰인다. */
+  const LY_AUTO = 'auto';
+  const LY_AUTO_FIRST = '#FDE047';   // 기본 2줄일 때 첫째 줄 노랑
+  const LY_AUTO_REST = '#FFFFFF';    // 기본 1줄·둘째 줄 흰색
+  function isLyricAuto() {
+    const c = st.els && st.els.lyrics && st.els.lyrics.color;
+    return !c || c === LY_AUTO;
+  }
   function lyricColor() {
     const el = st.els && st.els.lyrics;
     const c = el && el.color;
-    return (typeof c === 'string' && c) ? c : '#FFFFFF';
+    return (typeof c === 'string' && c && c !== LY_AUTO) ? c : '#FFFFFF';
   }
   /* 둘째 줄 색 — 따로 고르지 않았으면(color2 없음) 첫째 줄 색을 그대로 쓴다 */
   function lyricColor2() {
@@ -3826,8 +3915,8 @@
     const c = el && el.karaokeColor;
     return (typeof c === 'string' && c) ? c : '#FFC93C';
   }
-  function lyricAnim() { const a = st.anim; return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'slideup'); }
-  function animName(a) { return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'slideup'); }
+  function lyricAnim() { const a = st.anim; return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'none'); }
+  function animName(a) { return LYRIC_ANIMS[a] ? a : (ANIM_LEGACY[a] || 'none'); }
 
   /* 가사 글자 크기 — 한국어·영어를 따로 (pt → 캔버스 px, pl-render 와 같은 환산) */
   function lyricPtOf(v) {
@@ -3859,11 +3948,17 @@
     const f = lyricFont();
     const rows = [];
     const src = L.linesOf(cue);
+    const auto = isLyricAuto();
+    /* 기본(auto) 색 — 2줄 이상이면 첫째 줄만 노랑, 나버지는 흰색 (1줄이면 흰색) */
+    const multi = src.length > 1;
     src.forEach((ln, i) => {
       const size = linePx(ln, elScale);
+      const color = auto
+        ? ((i === 0 && multi) ? LY_AUTO_FIRST : LY_AUTO_REST)
+        : (i === 0 ? lyricColor() : lyricColor2());
       g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`;
       wrapLyric(g, ln, size, maxW).forEach((text) => {
-        rows.push({ text, size, lh: size * lyricGap(f), color: i === 0 ? lyricColor() : lyricColor2() });
+        rows.push({ text, size, lh: size * lyricGap(f), color });
       });
     });
     return rows;
@@ -3961,7 +4056,7 @@
   function lyricRowsCached(g, cue, elScale, maxW) {
     if (!cue) return null;
     const sig = `${st.font}|${lyricPtKo()}|${lyricPtEn()}|${elScale}|${Math.round(maxW)}|`
-      + `${lyricColor()}|${lyricColor2()}|${cue.start}|${cue.end}|${L.linesOf(cue).join('\u0001')}`;
+      + `${isLyricAuto()}|${lyricColor()}|${lyricColor2()}|${cue.start}|${cue.end}|${L.linesOf(cue).join('\u0001')}`;
     const hit = rowsCache.get(cue);
     if (hit && hit.sig === sig) return hit.rows;
     const rows = lyricRows(g, cue, elScale, maxW);
@@ -4160,12 +4255,14 @@
       box = drawRows(g, rows, cx, cy + rise - drift, 1, Math.min(ss((t - cue.start) / inD), outE));
     } else if (anim === 'karaoke') {
       /* 노래방 — 부르는 대로 픽셀 단위로 색이 차오르고, 끝나면 흰 글씨와
-         노란 글씨가 같은 투명도로 함께 흐려진다(노란 잔상 없음) */
+         노란 글씨가 같은 투명도로 함께 흐려진다(노란 잔상 없음).
+         2026-12-10 사용자 지시: 노래방을 골랐을 때는 **아직 안 부른 기본 자막을 흐리게**
+         (alpha 1 → 0.45) 두고, 채워지는 글자만 진하게(aCur) 그려 대비가 살아나게 한다. */
       const dur = Math.max(0.12, cue.end - cue.start);
       const inD = Math.min(0.4, Math.max(0.2, dur * 0.35));
       const outD = Math.min(0.55, Math.max(0.24, dur * 0.4));
       const aCur = Math.min(ss((t - cue.start) / inD), ss((cue.end - t) / outD));
-      box = drawRows(g, rows, cx, cy, 1, aCur);
+      box = drawRows(g, rows, cx, cy, 1, aCur * KARAOKE_BASE_A);
       if (box) karaokeFillRows(g, rows, cx, box.top, prog, aCur);
     } else if (anim === 'fade') {
       /* 페이드 — S자 곡선으로 나타나고 사라진다. 앞 가사와 사이가 좁으면
@@ -4516,7 +4613,11 @@
   }
   function syncAnim() {
     const cur = lyricAnim();
-    $$('#animChips [data-anim]').forEach((b) => b.classList.toggle('is-on', animName(b.dataset.anim) === cur));
+    $$('#animChips [data-anim]').forEach((b) => {
+      const on = animName(b.dataset.anim) === cur;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     const ko = $('#lyKoRange');
     const en = $('#lyEnRange');
     if (ko) ko.value = String(lyricPtKo());
@@ -4525,6 +4626,7 @@
     const enV = $('#lyEnVal');
     if (koV) koV.textContent = String(lyricPtKo());
     if (enV) enV.textContent = String(lyricPtEn());
+    syncKaraokeColor();
   }
 
   /* ---------- 미리보기 손짓: 한 손가락으로 끌어 옮기기 · 톡 누르면 선택 · 크게보기 · 두 번 톡 → 그 자리에서 글자 고치기
