@@ -2024,7 +2024,7 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   /* 되돌리기 단추가 들어와도 재생 알약이 넘치지 않게 간격만 줄인다 */
   .reels-ctl { gap: 4px; padding: 5px 7px 5px 6px; }
   .timer { font-size: 15.5px; }
-  .btn-undo { width: 29px; height: 28px; border-radius: 9px; }
+  .btn-undo { width: 30px; height: 30px; border-radius: 9px; }
   .btn-undo svg { width: 17px; height: 17px; }
 }
 /* ---------- 아주 좁은 화면 (320~350px) ---------- */
@@ -2044,9 +2044,9 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   .rm-ico { width: 40px; height: 38px; }
   .rm-ico svg { width: 29px; height: 29px; }
   .reels-menu { gap: 7px; }
-  /* 아주 좁은 화면 — 되돌리기·시간 글씨를 줄여 시간바가 남게 */
+  /* 아주 좁은 화면 — 시간 글씨만 줄이고 되돌리기 단추는 손가락 크기 그대로 */
   .timer { font-size: 14.5px; }
-  .btn-undo { width: 27px; height: 27px; }
+  .btn-undo { width: 30px; height: 30px; }
   .btn-undo svg { width: 16px; height: 16px; }
   .btn-sound { width: 26px; height: 26px; }
 }
