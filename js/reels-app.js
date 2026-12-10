@@ -1417,7 +1417,7 @@
     const i = st.tracks.indexOf(tr);
     const start = (S.tl.starts && S.tl.starts[i]) || 0;
     if (playing && playIdx === i) { pauseAudio(); syncMusic(); return; }
-    startPlayback(start);
+    startPlayback(start, i);
   }
 
   function syncMusic() {
@@ -1536,6 +1536,8 @@
   async function pickTrack(key) {
     const def = DEFAULT_TRACKS.find((t) => t.key === key);
     if (!def) return;
+    /* 손가락이 닿은 바로 그 순간에 소리를 열어 둔다 — 음원을 기다린 뒤에도 바로 재생되게 */
+    try { S.engine.resume(); } catch (e) { /* ignore */ }
 
     /* 이미 담은 곡을 다시 누르면 그 곡을 듣거나 멈춘다 */
     const existing = st.tracks.find((t) => t.builtin === key);
@@ -1561,10 +1563,13 @@
     const first = st.tracks.length === 0;
     addTrack(tr);
     applyTrackToLook(tr, first);
+    /* 한 번 톡 누르면 **바로 들린다.** 예전에는 담기만 하고
+       "들으려면 한 번 더 톡" 안내만 띄워, 두 번째 터치에야 소리가 났다.
+       (2026-12-10 사용자 지시 "기본음악 선택했는데 음악이 안나와서 다시 터치하니 되더라")
+       ※ 내 음원 가져오기(onImportAudio)·완성 화면은 그대로 자동재생하지 않는다. */
+    playTrack(tr);
     syncMusic(); syncHome();
-    /* 담기만 한다 — 고른 곡이 저절로 흘러나오지 않게(사용자 지시: "노래 저장하고 자동재생이 되거든 안 되게 해줘").
-       들으려면 담긴 곡을 한 번 더 톡 누르거나 무대의 ▶ 를 누른다. */
-    toast(`${tr.name} 담았어요 — 들으려면 한 번 더 톡`);
+    toast(`${tr.name} 재생할게요`);
   }
 
   /** 예전에 곡 이름으로 자동 채운 제목인지 알아보던 함수 (지금은 제목을 자동으로 바꾸지 않는다) */
@@ -1589,13 +1594,15 @@
   }
 
   /** 누른 순간 바로 소리가 나야 하니, 기다리는 동작 없이 play까지 간다.
-      from은 플레이리스트 전체 시간(초) — 그 시간이 속한 곡을 찾아 그 곡 안 위치로 튼다. */
-  function startPlayback(from) {
+      from은 플레이리스트 전체 시간(초) — 그 시간이 속한 곡을 찾아 그 곡 안 위치로 튼다.
+      preferIdx 는 그 곡 번호를 바로 튼다 (곡 길이를 아직 몰라 시작점이 모두 0일 때,
+      방금 고른 곡 대신 첫 곡이 틀어지던 것을 막는다). */
+  function startPlayback(from, preferIdx) {
     if (!st.tracks.length) return;
     S.recalc();
     const total = S.tl.total || 0;
     const t = S.clamp(from == null ? 0 : from, 0, total || 0);
-    let i = trackIndexAt(t);
+    let i = (preferIdx != null && st.tracks[preferIdx]) ? preferIdx : trackIndexAt(t);
     if (i < 0) i = 0;
     const tr = st.tracks[i];
     if (!tr) return;
@@ -3747,8 +3754,9 @@
 
   /* ============================================================
      가사 — 5가지 애니메이션을 릴스가 직접 그린다
-     1) scrollup 위로 스크롤 — 새 가사가 아래에서 곡선 감속으로 올라오며 밝아지고,
-                 이전 가사는 위로 밀려 올라가며 살짝 작아지고 서서히 투명해진다
+     1) scrollup 위로 스크롤 — 롤테이프. 이전(작게·흐리게) · 현재(정크기·선명) ·
+                 다음(작게·흐리게) 세 줄이 세로로 서 있고, 새 가사 차례가 되면
+                 한꺼번에 위로 감기며 다음 줄이 가운데로 올라온다
      2) slideup  위로 슬라이드 — 아래에서 짧게 올라오며 나타나고, 나갈 때는 살짝
                  더 위로 떠오르며 곡선으로 흐려진다
      3) karaoke  노래방 자막 — 픽셀 단위로 물 흐르듯 채워지고, 끝나면 흰 글씨와
@@ -3763,12 +3771,15 @@
   const LYRIC_ANIMS = { scrollup: 1, slideup: 1, karaoke: 1, fade: 1, none: 1 };
   /* 예전에 저장된 값은 새 이름으로 안전하게 옮긴다 (기본: 위로 슬라이드) */
   const ANIM_LEGACY = { story: 'slideup', roll: 'slideup', updown: 'slideup', slide: 'slideup', scroll: 'scrollup' };
-  const TR_SCROLL = 0.45;   // 위로 스크롤 — 이전 가사가 함께 보이는 시간
+  const TR_SCROLL = 0.82;   // 위로 스크롤 — 롤테이프 한 칸이 감기는 시간 (천천히)
   const eOut = (v) => { v = S.clamp(v, 0, 1); return 1 - (1 - v) * (1 - v) * (1 - v); };
   /* S자 곡선 — 시작과 끝이 부드러운 smoothstep (t²(3-2t)) */
   const ss = (v) => { v = S.clamp(v, 0, 1); return v * v * (3 - 2 * v); };
-  const CROSS_W = 0.15;     // 페이드 교차 — 새 가사가 들어온 뒤 앞 가사가 0이 되는 시점
-  const CROSS_GAP = 0.25;   // 두 가사 사이가 이보다 좁을 때만 교차시킨다
+  const ROLL_S = 0.74;      // 위로 스크롤 — 위·아래 칸(이전·다음) 자막 크기
+  const ROLL_A = 0.45;      // 위로 스크롤 — 위·아래 칸 자막 투명도
+  const LONG_GAP = 1.6;     // 이보다 긴 빈 자리(간주)에서는 자막을 서서히 비운다
+  const CROSS_W = 0.22;     // 페이드 교차 — 새 가사가 들어온 뒤 앞 가사가 0이 되는 시점
+  const CROSS_GAP = 0.28;   // 두 가사 사이가 이보다 좁을 때만 교차시킨다
   const LYRIC_PT_MIN = 11;
   const LYRIC_PT_MAX = 28;
   const LYRIC_PT_DEF = 15;
@@ -3888,19 +3899,27 @@
 
 
   /* ---------- 5종 그리기 ---------- */
-  /* 가사 한 마디의 인/아웃 시간 — 길이에 비례하되 짧은 가사에서 너무 급하지 않게 */
+  /* 가사 한 마디의 인/아웃 시간 — 길이에 비례하되 짧은 가사에서 너무 급하지 않게.
+     (2026-12-10 사용자 요청 "다음 자막 속도가 좀 빠른것같아 천천히 변화되도록 / 페이드도 서서히"
+      → 0.12~0.32초이던 것을 0.24~0.65초로 늘려 서서히 피어오르고 서서히 사라지게 했다) */
   function fadeDurs(cue) {
     const dur = Math.max(0.12, cue.end - cue.start);
-    const d = Math.max(0.12, Math.min(0.32, dur * 0.35));
+    const d = Math.max(0.24, Math.min(0.65, dur * 0.45));
     return { inD: d, outD: d };
   }
   /* 페이드 알파 — S자 곡선. 다음 가사와 사이가 좁으면 꺼지는 끝을 새 가사가
-     들어온 뒤(CROSS_W)까지 늦춰 두 가사가 겹쳐 부드럽게 교차하게 한다. */
+     들어온 뒤(CROSS_W)까지 늦춰 두 가사가 겹쳐 부드럽게 교차하게 한다.
+     앞 가사는 빠르게 흐려지고 새 가사는 천천히 떠오르므로, 두 글자가 같은 자리에
+     진하게 겹쳐 뭉개지지는 않는다(합쳐도 0.7 안팎). */
   function fadeAlpha(cue, next, t) {
     const { inD, outD } = fadeDurs(cue);
     const gap = next ? next.start - cue.end : 99;
-    const cut = (next && gap >= -0.05 && gap <= CROSS_GAP) ? next.start + CROSS_W : cue.end;
-    return Math.min(ss((t - cue.start) / inD), ss((cut - t) / outD));
+    /* 아주 짧은 가사(0.8초 미만)는 교차시키지 않는다 — 둘 다 진한 채로 겹쳐 뭉개진다 */
+    const near = !!next && gap >= -0.05 && gap <= CROSS_GAP && (cue.end - cue.start) >= 0.8;
+    const cut = near ? next.start + CROSS_W : cue.end;
+    /* 나가는 시간도 충분히 길게 — 다만 가사가 아주 짧으면 시작하자마자 흐려지지 않게 */
+    const outSpan = Math.min(outD, Math.max(0.2, cut - (cue.start + inD * 0.4)));
+    return Math.min(ss((t - cue.start) / inD), ss((cut - t) / outSpan));
   }
   /* 그 시간에 마지막으로 시작한 가사 줄 번호 (가사 사이 빈 자리에서 앞 가사를 찾는다) */
   function lastStartedIdx(t) {
@@ -3908,6 +3927,144 @@
     let j = -1;
     for (let i = 0; i < cues.length; i++) { if (cues[i].start <= t) j = i; else break; }
     return j;
+  }
+
+  /* ---------- 위로 스크롤(롤테이프) ---------- */
+  /* 한 큐의 줄 묶음을 기억해 둔다 — 롤은 한 화면에 3~4개를 그리므로 매 프레임 다시 재지 않는다.
+     (WeakMap 이라 큐가 사라지면 저절로 정리되고, 임시 저장에도 딸려 가지 않는다) */
+  const rowsCache = new WeakMap();
+  function lyricRowsCached(g, cue, elScale, maxW) {
+    if (!cue) return null;
+    const sig = `${st.font}|${lyricPtKo()}|${lyricPtEn()}|${elScale}|${Math.round(maxW)}|`
+      + `${lyricColor()}|${lyricColor2()}|${cue.start}|${cue.end}|${L.linesOf(cue).join('\u0001')}`;
+    const hit = rowsCache.get(cue);
+    if (hit && hit.sig === sig) return hit.rows;
+    const rows = lyricRows(g, cue, elScale, maxW);
+    rowsCache.set(cue, { sig, rows });
+    return rows;
+  }
+
+  /* 자막 블록 사이 세로 간격 — 2줄·3줄처럼 줄이 많을수록(그리고 글자가 클수록) 넉넉히 띄운다
+     (2026-12-10 사용자 요청 "자막이 두줄이면 간격을 조정해") */
+  function stackGap(a, b) {
+    const rowsA = a || [];
+    const rowsB = b || [];
+    const lines = Math.max(rowsA.length, rowsB.length, 1);
+    let size = 0;
+    rowsA.concat(rowsB).forEach((r) => { if (r.size > size) size = r.size; });
+    return Math.max(10, Math.max(10, size) * (0.42 + 0.26 * (lines - 1)));
+  }
+
+  /* 롤 한 칸 — 새 가사(k)가 아래 칸에서 가운데로 감겨 올라오는 구간.
+     가사가 짧으면 비례해 줄이고, 앞 가사가 끝난 자리에서 시작한다. */
+  function rollWin(k) {
+    const cues = st.cues || [];
+    const c = cues[k];
+    if (!c) return null;
+    const dur = Math.max(0.12, c.end - c.start);
+    const trD = Math.max(0.34, Math.min(TR_SCROLL, dur * 0.62));
+    let t0 = c.start - trD * 0.3;
+    const prev = cues[k - 1];
+    if (prev) t0 = Math.max(t0, Math.min(prev.end, c.start) - 0.04);
+    return { t0, trD };
+  }
+
+  /* 지금 어느 칸이 감기고 있는지 — k: 가운데로 올라올(또는 올라온) 가사, u: 0→1 */
+  function rollAt(t) {
+    const cues = st.cues || [];
+    let k = -1;
+    for (let i = 0; i < cues.length; i++) {
+      const w = rollWin(i);
+      if (w && t >= w.t0) k = i;
+      else if (w) break;
+    }
+    if (k < 0) return null;
+    const w = rollWin(k);
+    return { k, u: S.clamp((t - w.t0) / w.trD, 0, 1) };
+  }
+
+  /* 긴 간주 — 가사가 끝나고 한참 비면 그 자막을 서서히 비운다 (짧은 틈은 다음 가사를 기다린다) */
+  function tailFade(i, t) {
+    const cues = st.cues || [];
+    const c = cues[i];
+    if (!c) return 0;
+    if (t <= c.end) return 1;
+    const n = cues[i + 1];
+    const gap = n ? n.start - c.end : 99;
+    if (gap <= LONG_GAP) return 1;
+    return ss((c.end + 0.5 + 0.55 - t) / 0.55);
+  }
+
+  /* 위로 스크롤 = 롤테이프.
+     화면에 [이전 가사(작게·흐리게)] · [현재 가사(정크기·선명)] · [다음 가사(작게·흐리게)]
+     세 줄이 세로로 서 있고, 새 가사 차례가 되면 세 줄이 한꺼번에 위로 감긴다.
+       · 아래 칸의 다음 가사   → 가운데로 감겨 올라오며 정크기·선명으로
+       · 가운데의 현재 가사   → 위 칸으로 밀려 올라가며 작게(0.74)·흐리게(0.45)로
+       · 그 위의 지은 가사    → 더 위로 올라가며 0.45 → 0 으로 사라짐
+       · 아래에 새 다음 가사   → 아래에서 올라오며 0 → 0.45 로 나타남
+     위치도 크기도 모두 같은 S자 곡선(ss)으로 움직여 롤테이프가 천천히 감기듯 보인다. */
+  function paintScrollRoll(g, t, cx, cy, elScale, maxW) {
+    const cues = st.cues || [];
+    const now = rollAt(t);
+    if (!now) return null;
+    const k = now.k;
+    const eu = ss(now.u);
+    const mix = (a, b, v) => a + (b - a) * v;
+    const rowsOf = (i) => (cues[i] ? lyricRowsCached(g, cues[i], elScale, maxW) : null);
+    const hOf = (i) => { const r = rowsOf(i); return r && r.length ? rowsHeight(r) : 0; };
+    const gapOf = (i, j) => stackGap(rowsOf(i), rowsOf(j));
+
+    /* m 이 가운데일 때 n 번째 가사가 놀 자리 (cy 기준 위아래 거리, 위가 −) */
+    const slotY = (m, n) => {
+      if (n === m) return 0;
+      let y = 0;
+      if (n < m) {
+        y = -(hOf(m) / 2 + gapOf(m, m - 1) + hOf(m - 1) * ROLL_S / 2);
+        for (let i = m - 1; i > n; i--) y -= (hOf(i) * ROLL_S / 2 + gapOf(i, i - 1) + hOf(i - 1) * ROLL_S / 2);
+      } else {
+        y = hOf(m) / 2 + gapOf(m, m + 1) + hOf(m + 1) * ROLL_S / 2;
+        for (let i = m + 1; i < n; i++) y += (hOf(i) * ROLL_S / 2 + gapOf(i, i + 1) + hOf(i + 1) * ROLL_S / 2);
+      }
+      return y;
+    };
+
+    const m = k - 1;                    // 지금 가운데에 있는 가사 (첫 가사면 없음)
+    const hasM = m >= 0 && !!cues[m];
+    /* 감기기 전(A: 가운데가 k-1) → 감긴 뒤(B: 가운데가 k) */
+    const posA = (n) => (hasM ? slotY(m, n) : slotY(k, n) + (n === k ? hOf(k) * 0.55 : 0));
+    const yOf = (n) => mix(posA(n), slotY(k, n), eu);
+
+    /* 감기기 직전 아래 칸에 있던 밝기 — 긴 간주 뒤에는 이미 사라져 있어 0 에서 올라온다 */
+    const w0 = rollWin(k);
+    const prevA0 = hasM ? ROLL_A * tailFade(m, w0 ? w0.t0 : t) : 0;
+    /* 지금 가운데 가사가 긴 간주로 흐려지는 중이면 위·아래 칸도 같이 비운다 */
+    const dimAll = tailFade(k, t);
+    /* 다음 가사가 한참 뒤면 아래 칸에 미리 띄우지 않는다 */
+    const nextCue = cues[k + 1];
+    const gapNext = nextCue ? nextCue.start - cues[k].end : 99;
+    const nextVis = !nextCue ? 0 : (gapNext <= LONG_GAP ? 1 : ss((LONG_GAP + 0.9 - gapNext) / 0.9));
+    const plan = [
+      /* i, 크기, 투명도 — 뒤에 있는 것부터 그리고 가운데를 맨 마지막에 얹는다 */
+      /* 새 다음 가사는 롤이 반쯤 감긴 뒤부터 아래 칸에 나타난다 (감기기 전 빈 자리에
+         먼저 나타나 위·아래 칸이 겹쳐 보이지 않게) */
+      [k + 1, ROLL_S, ROLL_A * ss((eu - 0.4) / 0.6) * nextVis],
+      [k - 2, ROLL_S, ROLL_A * (1 - eu) * dimAll],
+      [k - 1, mix(1, ROLL_S, eu), mix(hasM ? 1 : 0, ROLL_A, eu) * dimAll],
+      [k, mix(ROLL_S, 1, eu), mix(prevA0, dimAll, eu)]
+    ];
+
+    let box = null;
+    let best = Infinity;
+    plan.forEach(([i, sc, al]) => {
+      if (i < 0 || i >= cues.length || al <= 0.004) return;
+      const rows = rowsOf(i);
+      if (!rows || !rows.length) return;
+      const y = yOf(i);
+      const b = drawRows(g, rows, cx, cy + y, sc, al);
+      /* 선택 틀·손으로 옮기기는 가운데에 가장 가까운 자막을 따른다 */
+      if (b && Math.abs(y) < best) { best = Math.abs(y); box = b; }
+    });
+    return box;
   }
 
   function paintLyricsOwn(g, t) {
@@ -3926,6 +4083,20 @@
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
+    /* 위로 스크롤(롤테이프) — 가사 사이 빈 자리에서도 롤이 끊기지 않아야 해서 먼저 그린다 */
+    if (anim === 'scrollup') {
+      const box = paintScrollRoll(g, t, cx, cy, elScale, maxW);
+      g.restore();
+      if (!box) return null;
+      const pad = Math.max(8, Math.min(W, H) * 0.02);
+      return {
+        x0: cx - box.widest / 2 - pad,
+        x1: cx + box.widest / 2 + pad,
+        y0: box.top - pad,
+        y1: box.bottom + pad
+      };
+    }
+
     /* 간주·전주 — 가사가 없는 자리. 페이드만, 앞 가사가 새 가사와 교차 중이면 이어 그린다 */
     if (idx < 0) {
       if (anim === 'fade') {
@@ -3935,7 +4106,7 @@
         if (a && b && b.start - a.end <= CROSS_GAP) {
           const aPrev = fadeAlpha(a, b, t);
           if (aPrev > 0.004) {
-            const pRows = lyricRows(g, a, elScale, maxW);
+            const pRows = lyricRowsCached(g, a, elScale, maxW);
             if (pRows.length) drawRows(g, pRows, cx, cy, 1, aPrev);
           }
         }
@@ -3952,42 +4123,22 @@
     const prog = S.clamp((t - cue.start) / span, 0, 1);
     let box = null;
 
-    if (anim === 'scrollup') {
-      /* 위로 스크롤 — 들어오는 가사는 아래에서 곡선 감속으로 올라오며 0 → 1로
-         밝아지고, 밀려나는 가사는 위로 올라가며 1 → 0.78배로 작아지면서
-         1 → 0으로 서서히 투명해진다 (끝에서 픽 하고 사라지던 자리를 없앴다). */
-      const trD = Math.min(TR_SCROLL, Math.max(0.2, (cue.end - cue.start) * 0.6));
-      const sIn = eOut((t - cue.start) / trD);
-      const aIn = ss((t - cue.start) / trD);
-      const gap = Math.max(blockH * 0.12, 10);
-      const cyCur = cy + (1 - sIn) * (blockH + gap);
-      const prev = cues[idx - 1];
-      if (prev && sIn < 0.999) {
-        const pRows = lyricRows(g, prev, elScale, maxW);
-        if (pRows.length) {
-          const s = 1 - 0.22 * sIn;               // 1 → 0.78배
-          const pH = rowsHeight(pRows) * s;
-          const pCy = cyCur - blockH / 2 - gap * (1 + 0.9 * sIn) - pH / 2;
-          drawRows(g, pRows, cx, pCy, s, 1 - aIn);
-        }
-      }
-      box = drawRows(g, rows, cx, cyCur, 1, aIn);
-    } else if (anim === 'slideup') {
-      /* 위로 슬라이드 — 아래에서 짧게 올라오며 나타나고, 나갈 때는 살짝 더 위로
-         떠오르며(-blockH*0.18) 곡선으로 흐려진다. 짧은 가사는 시간도 짧게. */
+    if (anim === 'slideup') {
+      /* 위로 슬라이드 — 아래에서 천천히 올라오며 나타나고, 나갈 때는 살짝 더 위로
+         떠오르며 곡선으로 흐려진다. 짧은 가사는 시간도 짧게 (2026-12-10: 0.12~0.3초 → 0.26~0.62초) */
       const dur = Math.max(0.12, cue.end - cue.start);
-      const inD = Math.min(0.3, Math.max(0.12, dur * 0.4));
-      const outD = Math.min(0.32, Math.max(0.12, dur * 0.45));
-      const rise = (1 - eOut((t - cue.start) / inD)) * blockH * 0.35;
+      const inD = Math.min(0.62, Math.max(0.26, dur * 0.45));
+      const outD = Math.min(0.66, Math.max(0.28, dur * 0.45));
+      const rise = (1 - eOut((t - cue.start) / inD)) * blockH * 0.3;
       const outE = ss((cue.end - t) / outD);
-      const drift = (1 - outE) * blockH * 0.18;      // 나갈 때 살짝 위로
+      const drift = (1 - outE) * blockH * 0.16;      // 나갈 때 살짝 위로
       box = drawRows(g, rows, cx, cy + rise - drift, 1, Math.min(ss((t - cue.start) / inD), outE));
     } else if (anim === 'karaoke') {
       /* 노래방 — 부르는 대로 픽셀 단위로 색이 차오르고, 끝나면 흰 글씨와
          노란 글씨가 같은 투명도로 함께 흐려진다(노란 잔상 없음) */
       const dur = Math.max(0.12, cue.end - cue.start);
-      const inD = Math.min(0.2, Math.max(0.1, dur * 0.35));
-      const outD = Math.min(0.3, Math.max(0.12, dur * 0.4));
+      const inD = Math.min(0.4, Math.max(0.2, dur * 0.35));
+      const outD = Math.min(0.55, Math.max(0.24, dur * 0.4));
       const aCur = Math.min(ss((t - cue.start) / inD), ss((cue.end - t) / outD));
       box = drawRows(g, rows, cx, cy, 1, aCur);
       if (box) karaokeFillRows(g, rows, cx, box.top, prog, aCur);
@@ -3998,7 +4149,7 @@
       if (prev && cue.start - prev.end <= CROSS_GAP) {
         const aPrev = fadeAlpha(prev, cue, t);
         if (aPrev > 0.004) {
-          const pRows = lyricRows(g, prev, elScale, maxW);
+          const pRows = lyricRowsCached(g, prev, elScale, maxW);
           if (pRows.length) drawRows(g, pRows, cx, cy, 1, aPrev);
         }
       }
