@@ -1546,19 +1546,23 @@
     let tr = builtinCache.get(key);
     if (!tr) {
       if (avail[key] === false) { toast('이 곡의 음원 파일이 아직 없어요', 'err'); return; }
-      try {
-        const got = await warmTrack(key);
-        const url = (got && got.url) || trackSrc[key] || def.src;
-        tr = { id: 'd-' + key, name: def.name, builtin: key, url, duration: 0 };
-        builtinCache.set(key, tr);
-        avail[key] = true;
-      } catch (e) {
-        console.warn('[plshop] track load failed', e);
-        avail[key] = false;
-        syncMusic();
-        toast('음원을 불러오지 못했어요. 파일이 있는지 확인해 주세요.', 'err');
-        return;
+      /* 음원 주소만 알면 바로 틀 수 있다 — 다섯 장짜리 파일을 다 받을 때까지
+         기다리던 것을 없앴다(그 기다림에 첫 터치가 묵음이 됐다).
+         소리는 <audio> 가 주소에서 바로 흘려 받는다. */
+      let url = trackSrc[key] || '';
+      if (!url) {
+        try {
+          url = await Promise.race([
+            resolveTrackSrc(def).catch(() => null),
+            new Promise((res) => setTimeout(() => res(def.src), 1200))
+          ]) || def.src;
+        } catch (e) {
+          url = def.src;
+        }
       }
+      trackSrc[key] = url;
+      tr = { id: 'd-' + key, name: def.name, builtin: key, url, duration: 0 };
+      builtinCache.set(key, tr);
     }
     const first = st.tracks.length === 0;
     addTrack(tr);
