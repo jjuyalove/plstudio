@@ -685,6 +685,29 @@ body.sheet-open .reels-top .rt-pz-pop { pointer-events: auto; }
   border: 1px solid rgba(255, 255, 255, .18);
   font-size: 11px;
 }
+/* 되돌리기 — 재생 알약 오른쪽 끝. 되돌릴 작업이 없으면 흐리게(disabled) 둔다 */
+.btn-undo {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: rgba(255, 255, 255, .92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity .16s ease, background .16s ease, border-color .16s ease, color .16s ease;
+}
+.btn-undo svg { width: 19px; height: 19px; display: block; }
+.btn-undo:active { transform: scale(.94); }
+.btn-undo:disabled { opacity: .32; }
+/* 되돌릴 작업이 있으면 파란 테두리로 알린다 */
+.btn-undo.is-ready {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: #93C5FD;
+}
 .timer {
   font-size: 17px;
   font-weight: 800;
@@ -1344,6 +1367,19 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   text-decoration: none;
 }
 .track-dl.is-off { opacity: .32; }
+/* 이미 담은 기본곡 — 담기 취소. 재생/멈춤(곡 카드)과 분리된 작은 빨간 알약 */
+.track-cancel {
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, .10);
+  border: 1px solid rgba(220, 38, 38, .42);
+  color: #B91C1C;
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
 
 /* 내 음원 */
 .btn-import {
@@ -1985,6 +2021,11 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   .rm-ico { width: 44px; height: 41px; }
   .rm-ico svg { width: 32px; height: 32px; }
   .reels-caption { right: 68px; }
+  /* 되돌리기 단추가 들어와도 재생 알약이 넘치지 않게 간격만 줄인다 */
+  .reels-ctl { gap: 4px; padding: 5px 7px 5px 6px; }
+  .timer { font-size: 15.5px; }
+  .btn-undo { width: 29px; height: 28px; border-radius: 9px; }
+  .btn-undo svg { width: 17px; height: 17px; }
 }
 /* ---------- 아주 좁은 화면 (320~350px) ---------- */
 @media (max-width: 350px) {
@@ -2003,6 +2044,11 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
   .rm-ico { width: 40px; height: 38px; }
   .rm-ico svg { width: 29px; height: 29px; }
   .reels-menu { gap: 7px; }
+  /* 아주 좁은 화면 — 되돌리기·시간 글씨를 줄여 시간바가 남게 */
+  .timer { font-size: 14.5px; }
+  .btn-undo { width: 27px; height: 27px; }
+  .btn-undo svg { width: 16px; height: 16px; }
+  .btn-sound { width: 26px; height: 26px; }
 }
 
 /* 가로로 눕혔을 때 (미리보기가 낮아도 시트는 그대로) */

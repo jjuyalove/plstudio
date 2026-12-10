@@ -186,6 +186,7 @@
       bindSelBox();
       bindSave();
       bindHistory();
+      bindUndoWatch();
       restorePrefs();
 
       syncAspect();
@@ -216,11 +217,12 @@
       setInterval(clockTick, 250);
       checkTrackFiles();
       warmFirstTrackSoon();
+      undoReset();   /* 첫 화면을 '되돌리기 0단계'로 잡아 둔다 */
 
       /* 10분 안에 나갔다 들어오면 사진·음악·가사까지 그대로 되살린다 */
       restoreDraftOnStart().then((back) => {
         if (back) toast('하던 작업을 그대로 불러왔어요');
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => undoReset());
       /* 홈으로 나가거나 탭을 내릴 때도 남긴다 (모바일 뒤로 가기 대비) */
       const flushDraft = () => {
         try { savePrefs(); } catch (e) { /* ignore */ }
@@ -1133,6 +1135,8 @@
     st.bg.photos.splice(i, 1);
     const rec = S.images.get(id);
     if (rec && rec.url) { try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ } }
+    /* 주소를 회수한 사진 — 되돌리기가 죽은 주소를 되살리지 않게 표시해 둔다 */
+    if (rec) rec.dead = true;
     S.images.delete(id);
     if (st.bg.view) delete st.bg.view[id];
     draftPhotoBlobs.delete(id);
@@ -1468,6 +1472,7 @@
           <span class="track-name">${t.name}</span>
           <span class="track-state">${state}</span>
         </button>
+        ${tr ? `<button type="button" class="track-cancel" data-cancel="${t.key}" aria-label="${t.name} 담기 취소">취소</button>` : ''}
         <a class="track-dl${has ? '' : ' is-off'}" href="${trackSrc[t.key] || t.src}" download="${t.name}.mp3" aria-label="${t.name} 내려받기">⬇</a>`;
       wrap.appendChild(row);
     });
@@ -1499,6 +1504,21 @@
 
   function bindTrackClicks() {
     $('#trackList').addEventListener('click', async (e) => {
+      /* 담기 취소 — 이미 담은 기본곡 카드 오른쪽의 '취소' 단추.
+         곡 카드(재생/멈춤)와 분리돼 있어 소리는 그대로 두고 목록에서만 뺀다. */
+      const cx = e.target.closest('[data-cancel]');
+      if (cx) {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = cx.dataset.cancel;
+        const tr = st.tracks.find((x) => x.builtin === key);
+        if (tr) {
+          const nm = tr.name;
+          removeTrack(tr.id);
+          toast(`${nm} 뺐어요 — 되돌리기로 다시 담을 수 있어요`);
+        }
+        return;
+      }
       const dl = e.target.closest('.track-dl');
       if (dl) {
         if (dl.classList.contains('is-off')) {
@@ -5990,6 +6010,279 @@
     updateTimer();
     fitStage();
     draw();
+  }
+
+  /* ============================================================
+     되돌리기 (↶) — 방금 한 편집을 한 걸음씩 되돌린다
+     ------------------------------------------------------------
+     · 편집이 끝난 뒤(손을 뗀 뒤 · 입력이 멈춘 뒤) 그때의 상태를 떠서
+       '바뀌기 전 상태'를 최대 30단계 쌓아 둔다 (UNDO_MAX).
+     · 담는 값은 저장되는 편집값뿐이다 — 글자·가사·음악·효과·이퀄·비율·
+       배치·팬줌·투명도·템플릿. '재생 중인지'·'재생 위치'는 담지 않는다.
+       그래서 되돌리기가 든던 소리를 끄거나 재생 시간을 흔들지 않는다.
+     ============================================================ */
+  const UNDO_MAX = 30;
+  const undo = { stack: [], base: null, sig: '', timer: 0, pending: false, ready: false, busy: false, down: false };
+
+  function undoPlain(v) {
+    try { return JSON.parse(JSON.stringify(v == null ? null : v)); } catch (e) { return null; }
+  }
+
+  /** 지금 화면의 편집 상태 — 저장되는 값만 골라 담는다 (사진 그림은 '참조'만) */
+  function undoSnap() {
+    const photos = [];
+    const recs = {};
+    (st.bg.photos || []).forEach((id) => {
+      photos.push(id);
+      const rec = S.images.get(id);
+      if (rec) recs[id] = rec;
+    });
+    return {
+      aspect: st.aspect,
+      font: st.font,
+      anim: st.anim,
+      ko: st.lyricPtKo,
+      en: st.lyricPtEn,
+      template: st.template || null,
+      eq: { style: st.eq.style == null ? null : st.eq.style, amp: st.eq.amp, color: st.eq.color },
+      eqChosen: !!eqChosen,
+      fx: { kinds: (st.fx.kinds || []).slice(), kind: st.fx.kind, amount: st.fx.amount, speed: st.fx.speed, size: st.fx.size },
+      fit: st.bg.fit,
+      bgKind: st.bg.bgKind,
+      opacity: st.bg.opacity,
+      photoDur: st.bg.photoDur,
+      panMode: st.bg.panMode,
+      view: undoPlain(st.bg.view || {}),
+      photos: photos,
+      recs: recs,
+      els: undoPlain(st.els),
+      extras: undoPlain(st.extras || []),
+      cues: undoPlain(st.cues || []),
+      cueName: st.cueName || '',
+      tracks: (st.tracks || []).map((t) => ({
+        id: t.id, name: t.name, builtin: t.builtin || null, url: t.url,
+        objectUrl: !!t.objectUrl, file: t.file || null, duration: Number(t.duration) || 0
+      })),
+      activeId: st.activeId || null
+    };
+  }
+
+  /* 두 상태가 '같은지' 가리는 지문 — 곡 길이(duration)와 파일 주소는 뺀다
+     (길이는 나중에 채워지므로 그것만으로 한 단계가 생기면 안 된다) */
+  function undoSig(s) {
+    return JSON.stringify({
+      a: s.aspect, f: s.font, an: s.anim, ko: s.ko, en: s.en, tp: s.template,
+      eq: s.eq, eqc: s.eqChosen, fx: s.fx, fit: s.fit, bk: s.bgKind, op: s.opacity,
+      pd: s.photoDur, pz: s.panMode, vw: s.view, ph: s.photos, el: s.els,
+      ex: s.extras, cu: s.cues, cn: s.cueName,
+      tr: s.tracks.map((t) => (t.builtin ? 'b:' + t.builtin : t.id))
+    });
+  }
+
+  function undoBtn() {
+    const b = $('#btnUndo');
+    if (!b) return;
+    const can = undo.stack.length > 0 || undo.pending;
+    b.disabled = !can;
+    b.classList.toggle('is-ready', undo.stack.length > 0);
+    b.setAttribute('aria-disabled', can ? 'false' : 'true');
+  }
+
+  /** 바뀜을 한 걸음으로 남긴다. 바뀐 게 없으면 아무것도 쌓지 않는다 */
+  function undoCommit() {
+    if (!undo.ready || undo.busy) return false;
+    const s = undoSnap();
+    const sig = undoSig(s);
+    undo.pending = false;
+    if (sig === undo.sig) { undo.base = s; undoBtn(); return false; }
+    if (undo.base) {
+      undo.stack.push(undo.base);
+      if (undo.stack.length > UNDO_MAX) undo.stack.shift();
+    }
+    undo.base = s;
+    undo.sig = sig;
+    undoBtn();
+    return true;
+  }
+
+  /* 조금 뒤에 한 걸음 남긴다 (드래그·연속 입력이 끝난 뒤 한 번만) */
+  function undoLater(delay) {
+    if (!undo.ready || undo.busy) return;
+    if (undo.timer) clearTimeout(undo.timer);
+    undo.timer = setTimeout(() => { undo.timer = 0; undoCommit(); }, delay);
+  }
+
+  /* 글자를 치는 중 — 당장 바뀌고 있으니 단추는 바로 켜 두고, 입력이 멈추면 한 걸음 */
+  function undoSoon(delay) {
+    if (!undo.ready || undo.busy) return;
+    if (!undo.pending) { undo.pending = true; undoBtn(); }
+    undoLater(delay);
+  }
+
+  function undoFlush() {
+    if (undo.timer) { clearTimeout(undo.timer); undo.timer = 0; }
+    return undoCommit();
+  }
+
+  /** 처음 화면·임시 저장 복원이 끝난 자리 — 여기서부터 세기 시작한다 */
+  function undoReset() {
+    undo.stack = [];
+    undo.pending = false;
+    undo.busy = false;
+    undo.ready = true;
+    undo.base = undoSnap();
+    undo.sig = undoSig(undo.base);
+    undoBtn();
+  }
+
+  /** 사용자가 하는 편집을 놓치지 않게 — 손을 뗀 뒤·입력이 멈춘 뒤 한 걸음 남긴다
+      (드래그·슬라이더처럼 여러 번 바뀌는 동안은 쌓지 않고, 끝난 뒤 한 번만.
+       그래서 슬라이더를 끌어도 30단계가 한 번에 차지 않는다) */
+  function bindUndoWatch() {
+    const btn = $('#btnUndo');
+    if (btn) btn.addEventListener('click', undoNow);
+
+    const isTyping = (el) => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA'
+      || (el.tagName === 'INPUT' && /^(text|search|number|email|url|tel)?$/i.test(el.type || '')));
+
+    /* 손을 뗀 순간 — 드래그·슬라이더의 결과를 바로 한 걸음으로 남긴다.
+       이어서 일어나는 click 핸들러(칩·단추)가 바꾼 값은 조금 뒤 한 번 더 남긴다. */
+    document.addEventListener('pointerdown', () => { undo.down = true; }, true);
+    document.addEventListener('pointerup', () => {
+      undo.down = false;
+      if (!undo.ready || undo.busy) return;
+      undoCommit();
+      undoLater(160);
+    }, true);
+    document.addEventListener('pointercancel', () => { undo.down = false; }, true);
+    document.addEventListener('change', () => { if (undo.ready && !undo.busy) undoCommit(); }, true);
+    document.addEventListener('input', (e) => { if (isTyping(e.target)) undoSoon(900); }, true);
+    document.addEventListener('keyup', (e) => { if (isTyping(e.target)) undoSoon(900); }, true);
+    /* 음원·사진처럼 시간이 걸려 끝나는 일도 있다 — 가만히 있어도 놓친 바뀜을 한 번씩 줍는다
+       (손으로 끌고 있는 동안에는 줍지 않는다 — 중간 상태가 한 걸음으로 쌓이지 않게) */
+    setInterval(() => { if (!undo.down) undoCommit(); }, 1500);
+  }
+
+  /** 되돌리기 실행 — 바로 앞 상태로 돌아간다 */
+  function undoNow() {
+    if (!undo.ready || undo.busy) return;
+    undoFlush();
+    if (!undo.stack.length) { toast('되돌릴 작업이 없어요'); undoBtn(); return; }
+    const target = undo.stack.pop();
+    undo.busy = true;
+    let ok = true;
+    try {
+      undoApply(target);
+    } catch (e) {
+      ok = false;
+      console.warn('[plshop] 되돌리기 실패', e);
+      toast('되돌리지 못했어요', 'err');
+    }
+    undo.busy = false;
+    if (ok) {
+      undo.pending = false;
+      undo.base = undoSnap();
+      undo.sig = undoSig(undo.base);
+      savePrefs();
+      toast('방금 작업을 되돌렸어요');
+    }
+    undoBtn();
+  }
+
+  /** 스냅숏 하나를 화면에 되살린다 */
+  function undoApply(s) {
+    if (!s) return;
+    /* 재생 중이던 곡 — 곡 목록이 바뀌어도 같은 곡을 계속 듣게 자리를 다시 잡는다 */
+    const playingId = playing && st.tracks[playIdx] ? st.tracks[playIdx].id : null;
+
+    if (ASPECTS[s.aspect]) st.aspect = s.aspect;
+    if (s.font && R().FONT[s.font]) st.font = s.font;
+    st.anim = animName(s.anim);
+    st.lyricPtKo = lyricPtOf(s.ko);
+    st.lyricPtEn = lyricPtOf(s.en);
+    st.lyricPt = st.lyricPtKo;
+    st.template = s.template || null;
+
+    st.eq.style = normEq(s.eq && s.eq.style);
+    eqChosen = !!s.eqChosen;
+    if (s.eq) {
+      st.eq.amp = S.clamp(Number(s.eq.amp) || 1, 0.4, 2);
+      if (EQ_COLORS[s.eq.color]) st.eq.color = s.eq.color;
+    }
+
+    if (s.fx) {
+      const kinds = Array.isArray(s.fx.kinds) ? s.fx.kinds.filter((k) => FX_KEYS.indexOf(k) >= 0) : [];
+      st.fx.kinds = kinds;
+      st.fx.kind = (s.fx.kind && kinds.indexOf(s.fx.kind) >= 0) ? s.fx.kind : (kinds[0] || 'none');
+      st.fx.amount = S.clamp(Number(s.fx.amount) || 0, 0, 1);
+      st.fx.speed = S.clamp(Number(s.fx.speed) || 1, 0.3, 2.5);
+      st.fx.size = S.clamp(Number(s.fx.size) || 1, 0.4, 2.2);
+    }
+
+    /* 사진 — 지운 사진(rec.dead)은 되살리지 않는다.
+       '새로 시작'처럼 목록만 비운 경우는 그 사진 그대로 돌아온다 */
+    if (Array.isArray(s.photos)) {
+      st.bg.photos = s.photos.filter((id) => {
+        const live = S.images.get(id);
+        if (live) return !live.dead;
+        const rec = s.recs && s.recs[id];
+        if (!rec || rec.dead) return false;
+        S.images.set(id, rec);
+        return true;
+      });
+    }
+    st.bg.view = undoPlain(s.view) || {};
+    if (FITS.indexOf(s.fit) >= 0) st.bg.fit = s.fit;
+    if (BGS.indexOf(s.bgKind) >= 0) st.bg.bgKind = s.bgKind;
+    st.bg.opacity = S.clamp(Number(s.opacity) || 1, 0.2, 1);
+    st.bg.photoDur = Number(s.photoDur) || 4;
+    if (PZ_MODES.indexOf(s.panMode) >= 0) { st.bg.panMode = s.panMode; panZoom = s.panMode !== 'off'; }
+
+    if (s.els) {
+      ['title', 'sub', 'lyrics', 'eq'].forEach((k) => {
+        const src = s.els[k];
+        if (!src || !st.els[k]) return;
+        Object.keys(src).forEach((key) => { st.els[k][key] = src[key]; });
+      });
+    }
+    st.extras = (undoPlain(s.extras) || []).filter((x) => x && x.id);
+    st.cues = undoPlain(s.cues) || [];
+    st.cueName = s.cueName || '';
+
+    /* 음악 — 담아 둔 곡 목록을 그대로 돌려놓는다 */
+    st.tracks = (s.tracks || []).map((t) => {
+      const tr = { id: t.id, name: t.name, builtin: t.builtin || null, duration: Number(t.duration) || 0 };
+      if (t.builtin) {
+        tr.url = trackSrc[t.builtin] || t.url;
+        builtinCache.set(t.builtin, tr);
+      } else if (t.objectUrl && t.file) {
+        /* 뺄 때 회수했던 주소는 파일에서 다시 만든다 */
+        try { tr.url = URL.createObjectURL(t.file); } catch (e) { tr.url = t.url; }
+        tr.objectUrl = true;
+        tr.file = t.file;
+      } else {
+        tr.url = t.url;
+      }
+      return tr;
+    });
+    customTrack = st.tracks.filter((t) => !t.builtin).pop() || null;
+    st.activeId = (s.activeId && st.tracks.some((t) => t.id === s.activeId)) ? s.activeId : (st.tracks[0] ? st.tracks[0].id : null);
+
+    if (playingId) {
+      const ni = st.tracks.findIndex((t) => t.id === playingId);
+      if (ni >= 0) playIdx = ni;
+      else stopAudio();
+    } else if (playIdx > st.tracks.length - 1) {
+      playIdx = Math.max(0, st.tracks.length - 1);
+    }
+
+    S.recalc();
+    st.tracks.forEach((tr) => { if (!(tr.duration > 0)) ensureDuration(tr); });
+    R().resize();
+    setSel(null);
+    syncAspect(); syncFit(); syncGallery(); syncHome(); syncMusic(); syncLyrics();
+    syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTemplates(); syncTextFields();
+    syncSoundBtn(); syncOpacity(); syncPanZoom(); updateSaveUI(); updateTimer(); fitStage(); draw();
   }
 
   /* ============================================================
