@@ -1294,7 +1294,9 @@
     return null;
   }
 
-  /* 기본 곡은 화면에 들어오는 순간 미리 받아 둔다 → 누르면 바로 들린다 */
+  /* 기본 곡은 화면에 들어오는 순간 **주소만** 확인해 둔다 → 누르면 바로 들린다.
+     (예전에는 4~11MB짜리 음원을 통째로 받아 두었는데, 그 버퍼는 쓰이지 않으면서
+      회선을 다 잡아먹어 첫 터치가 늦었다. 이제는 <audio> 가 주소에서 바로 흘려 받는다) */
   function warmTrack(key) {
     if (warmCache.has(key)) return warmCache.get(key);
     const def = DEFAULT_TRACKS.find((t) => t.key === key);
@@ -1303,9 +1305,8 @@
       const url = trackSrc[key] || (await resolveTrackSrc(def));
       if (!url) return null;
       trackSrc[key] = url;
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      return { url, ab: await res.arrayBuffer() };
+      avail[key] = true;
+      return { url };
     })().catch(() => null);
     warmCache.set(key, p);
     return p;
