@@ -3949,7 +3949,7 @@
     const rows = [];
     const src = L.linesOf(cue);
     const auto = isLyricAuto();
-    /* 기본(auto) 색 — 2줄 이상이면 첫째 줄만 노랑, 나버지는 흰색 (1줄이면 흰색) */
+    /* 기본(auto) 색 — 2줄 이상이면 첫째 줄만 노랑, 나머지는 흰색 (1줄이면 흰색) */
     const multi = src.length > 1;
     src.forEach((ln, i) => {
       const size = linePx(ln, elScale);
