@@ -858,11 +858,11 @@
     builtinCache.clear();
     warmCache.clear();
     if (customTrack && customTrack.objectUrl && customTrack.url) {
-      try { URL.revokeObjectURL(customTrack.url); } catch (e) { /* ignore */ }
+      revokeFileUrl(customTrack.file, customTrack.url);
     }
     st.tracks.forEach((t) => {
       if (t.objectUrl && t.url && (!customTrack || t.url !== customTrack.url)) {
-        try { URL.revokeObjectURL(t.url); } catch (e) { /* ignore */ }
+        revokeFileUrl(t.file, t.url);
       }
     });
     customTrack = null;
@@ -1157,12 +1157,11 @@
     if (i < 0) return;
     st.bg.photos.splice(i, 1);
     const rec = S.images.get(id);
-    if (rec && rec.url) { try { URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ } }
-    /* 주소를 회수한 사진 — 되돌리기가 죽은 주소를 되살리지 않게 표시해 둔다 */
-    if (rec) rec.dead = true;
+    /* 지운 사진의 blob 주소는 여기서 회수하지 않는다 — 돌리기(↶)로 되살리려면 주소가 살아 있어야 한다.
+       주소는 돌리기 기록이 이 사진을 놓아줄 때(photoGraveSweep) 회수한다 */
+    if (rec) { rec.removed = true; photoGrave.add(rec); }
     S.images.delete(id);
     if (st.bg.view) delete st.bg.view[id];
-    draftPhotoBlobs.delete(id);
     /* 지우던 사진을 잡고 있었으면 옆 사진으로 넘긴다 */
     if (gallerySelId === id) {
       const next = st.bg.photos[Math.min(i, st.bg.photos.length - 1)] || null;
@@ -1174,6 +1173,7 @@
     syncHome();
     draw();
     savePrefs();
+    photoGraveSweep();
   }
 
   /* 꾹 눌러 순서 바꾸기 */
@@ -1396,7 +1396,7 @@
     if (wasPlaying) stopAudio();
     /* 내가 가져온 곡을 빼면 그 파일 주소를 돌려준다 (메모리·저장공간 누수 방지) */
     if (gone && gone.objectUrl && gone.url) {
-      try { URL.revokeObjectURL(gone.url); } catch (e) { /* ignore */ }
+      revokeFileUrl(gone.file, gone.url);
     }
     if (st.tracks.length && !st.tracks.some((t) => t.id === st.activeId)) st.activeId = st.tracks[0].id;
     if (!st.tracks.length) { st.activeId = null; stopAudio(); }
@@ -1685,6 +1685,25 @@
     ensureDuration(tr);
   }
 
+  /* 내가 가져온 음원의 blob 주소 — 같은 파일은 한 번만 만들어 계속 쓴다.
+     (되돌리기를 여러 번 해도 같은 곡에 blob 주소가 새로 쌓이지 않는다) */
+  const fileUrlCache = new WeakMap();
+  function fileUrlOf(file) {
+    if (!file) return null;
+    const hit = fileUrlCache.get(file);
+    if (hit) return hit;
+    let url = null;
+    try { url = URL.createObjectURL(file); } catch (e) { return null; }
+    fileUrlCache.set(file, url);
+    return url;
+  }
+  /* 주소를 돌려줄 때는 기억도 같이 지운다 — 다음에 같은 파일을 다시 쓸 때 새 주소를 만들 수 있게 */
+  function revokeFileUrl(file, url) {
+    if (file && fileUrlCache.get(file) === url) fileUrlCache.delete(file);
+    if (!url) return;
+    try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+  }
+
   /** 곡 길이를 확실히 알아 둔다 (모르면 전체 길이가 0이 되어 다음 곡에서 멈춘다) */
   function ensureDuration(tr) {
     if (!tr || !tr.url) return Promise.resolve(0);
@@ -1779,7 +1798,8 @@
       if (!/^audio\//.test(file.type) && !/\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name)) continue;
       try { await S.engine.resume(); } catch (err) { /* ignore */ }
       try {
-        const url = URL.createObjectURL(file);
+        const url = fileUrlOf(file);
+        if (!url) { toast('이 음원은 열 수 없어요 — 파일을 확인해 주세요', 'err'); continue; }
         const tr = { id: 'c-' + S.uid(), name: S.prettyName(file.name), builtin: null, url, objectUrl: true, duration: 0, file };
         const first = st.tracks.length === 0;
         customTrack = tr;
@@ -1787,8 +1807,15 @@
         applyTrackToLook(tr, first);
         syncMusic(); syncHome();
         draw();
-        /* 곡 길이는 듣는 중인 소리를 건드리지 않고 따로 알아본다 */
-        ensureDuration(tr);
+        /* 곡 길이는 듣는 중인 소리를 건드리지 않고 따로 알아본다.
+           열 수 없는(깨진) 파일은 길이가 0으로 나온다 — 목록에서 빼고 알린다 */
+        const dur = await ensureDuration(tr);
+        if (!(dur > 0)) {
+          removeTrack(tr.id);
+          syncMusic(); syncHome(); draw();
+          toast('이 음원은 열 수 없어요 — 파일을 확인해 주세요', 'err');
+          continue;
+        }
         if (!firstTr) firstTr = tr;
         added++;
       } catch (err) {
@@ -2346,12 +2373,13 @@
     warmTemplateFonts(tpl);
     setTemplateEl(st.els.title, tpl.title);
     setTemplateEl(st.els.sub, tpl.sub);
-    /* 추가 글자 — 템플릿이 정한 줄로 새로 채운다 (이전 템플릿의 글자는 지운다) */
-    st.extras = (tpl.extras || []).map((src) => {
-      const ex = { id: S.uid(), text: '', x: 0.5, y: 0.5, scale: 1, color: '#FFFFFF' };
+    /* 추가 글자 — 앞서 템플릿이 넣은 줄만 걸어 내고, 사용자가 T+ 로 직접 넣은 글자·직접 고쳐 쓴 글자는 그대로 둔다 */
+    const mine = (st.extras || []).filter((x) => x && !x.fromTpl);
+    st.extras = mine.concat((tpl.extras || []).map((src) => {
+      const ex = { id: S.uid(), text: '', x: 0.5, y: 0.5, scale: 1, color: '#FFFFFF', fromTpl: tpl.key };
       setTemplateEl(ex, src);
       return ex;
-    });
+    }));
     /* 이퀄라이저 — 모양·색·위치·크기 */
     if (tpl.eq) {
       st.eq.style = tpl.eq.style;
@@ -2373,7 +2401,9 @@
     draw();
     savePrefs();
     preloadFontsSoon();
-    toast(`‘${tpl.name}’ 템플릿을 넣었어요`);
+    toast(mine.length
+      ? `‘${tpl.name}’ 템플릿을 넣었어요 · 직접 넣은 글자 ${mine.length}개는 그대로 뒀어요`
+      : `‘${tpl.name}’ 템플릿을 넣었어요`);
   }
 
   function syncTemplates() {
@@ -4576,6 +4606,8 @@
     const ta = $('#textEditArea');
     const v = ta ? String(ta.value || '').trim() : '';
     ex.text = v || '글자를 입력하세요';
+    /* 직접 고쳐 쓴 글자는 사용자 글로 본다 — 다음에 템플릿을 눌러도 지우지 않는다 */
+    delete ex.fromTpl;
     draw();
     savePrefsSoon();
     preloadFontsSoon();
@@ -5135,6 +5167,7 @@
     if (job) {
       job.cancelled = true;
       if (job.timer) { try { clearInterval(job.timer); } catch (e) { /* ignore */ } }
+      if (job.guard) { try { clearTimeout(job.guard); } catch (e) { /* ignore */ } job.guard = 0; }
       if (job.rec && job.rec.state && job.rec.state !== 'inactive') {
         try { job.rec.stop(); } catch (e) { /* ignore */ }
       }
@@ -5172,7 +5205,7 @@
     if (S.tl.total < 1) { toast('노래가 너무 짧아요', 'err'); return; }
     pauseAudio();
     st.time = 0;
-    const job = { cancelled: false, rec: null, timer: null };
+    const job = { cancelled: false, rec: null, timer: null, guard: 0 };
     exporting = job;
     showView('saving', false);
     setProgress({ pct: 1, note: '시작하는 중…' });
@@ -5184,7 +5217,7 @@
         if (!out || !out.blob) {
           showView('preview', false);
           setProgress(null);
-          toast('영상을 만들지 못했어요. 다시 한 번 눌러 주세요.', 'err');
+          toast((out && out.error) || '영상을 만들지 못했어요. 다시 한 번 눌러 주세요.', 'err');
           return;
         }
         lastOut = out;
@@ -5773,8 +5806,13 @@
       catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { resolve(null); return; } }
 
       const chunks = [];
+      let stalled = false;      // 영상 길이 + 15초가 지나도 녹화가 안 끝나 강제로 멈춘 경우
+      let settled = false;      // onstop 이 와서 정리됐는지
+      let guard = 0;
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
+        settled = true;
+        if (guard) { clearTimeout(guard); guard = 0; }
         try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
         stopAudio();
         R().setFullRes(false);
@@ -5785,8 +5823,15 @@
           if (job.timer) { try { clearInterval(job.timer); } catch (e) { /* ignore */ } job.timer = null; }
           job.rec = null;
         }
-        if (exporting === job) exporting = null;
-        if (cancelled) { resolve(null); return; }
+        /* 여기서 exporting 을 비우면 startSave 의 .then 이 결과를 버린다(98%에서 화면이 멈춤).
+           비우는 일은 저장을 시작한 startSave 가 한다 — 취소로 끝났을 때만 여기서 비운다 */
+        if (cancelled) {
+          if (exporting === job) exporting = null;
+          resolve(null);
+          return;
+        }
+        /* 강제로 멈춘 저장 — 잘린 영상을 완성본으로 보여 주지 않고 실패를 알린다 */
+        if (stalled) { resolve({ error: '녹화 저장이 끝나지 않아 멈췄어요 — 다시 한 번 눌러 주세요' }); return; }
         const blob = new Blob(chunks, { type: chosen.mime || 'video/webm' });
         resolve(blob.size > 800 ? { blob, filename: exportFileName().replace(/\.mp4$/, '.' + chosen.ext) } : null);
       };
@@ -5798,9 +5843,33 @@
       const timer = setInterval(() => {
         const t = Math.min(total, (performance.now() - startedAt) / 1000);
         setProgress({ pct: (t / total) * 98, note: '영상 녹화하는 중… 이 화면을 닫지 마세요' });
-        if (t >= total) clearInterval(timer);
+        if (t >= total) {
+          /* 영상 길이에 닿았다 — 타이머만 멈추면 녹화는 계속 돌아 onstop 이 오지 않고
+             98%에서 영원히 멈춘다. 여기서 녹화를 끝내야 onstop → resolve 로 저장이 마무리된다 */
+          clearInterval(timer);
+          try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }
+        }
       }, 250);
-      if (job) { job.rec = rec; job.timer = timer; }
+      /* 안전장치 — 영상 길이 + 15초가 지나도 녹화가 돌고 있으면 강제로 끝내고 실패를 알린다 */
+      guard = setTimeout(() => {
+        guard = 0;
+        if (rec.state !== 'recording') return;
+        stalled = true;
+        try { rec.stop(); } catch (e) { /* ignore */ }
+        /* stop() 조차 먹히지 않는 기기까지 — 잠시 뒤에도 안 끝났으면 실패로 정리한다 */
+        setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+          stopAudio();
+          R().setFullRes(false);
+          R().showSel = !!selId && isStageView(current);
+          fitStage(); draw();
+          if (job) { if (job.timer) { try { clearInterval(job.timer); } catch (e) { /* ignore */ } job.timer = null; } job.rec = null; }
+          resolve({ error: '녹화 저장이 끝나지 않아 멈췄어요 — 다시 한 번 눌러 주세요' });
+        }, 1500);
+      }, Math.round(total * 1000) + 15000);
+      if (job) { job.rec = rec; job.timer = timer; job.guard = guard; }
       rec.start(1000);
     });
   }
@@ -6056,7 +6125,7 @@
           try {
             const name = t.name || '내 음악';
             const file = new File([t.blob], name + '.mp3', { type: t.blob.type || 'audio/mpeg' });
-            const tr = { id: 'c-' + S.uid(), name, builtin: null, url: URL.createObjectURL(file), objectUrl: true, duration: Number(t.duration) || 0, file };
+            const tr = { id: 'c-' + S.uid(), name, builtin: null, url: fileUrlOf(file), objectUrl: true, duration: Number(t.duration) || 0, file };
             customTrack = tr;
             st.tracks.push(tr);
           } catch (e) { /* skip */ }
@@ -6134,9 +6203,34 @@
      ============================================================ */
   const UNDO_MAX = 30;
   const undo = { stack: [], base: null, sig: '', timer: 0, pending: false, ready: false, busy: false, down: false };
+  /* 지운 사진 — 돌리기 기록이 들고 있는 동안 blob 주소를 살려 둔다 (아래 photoGraveSweep) */
+  const photoGrave = new Set();
 
   function undoPlain(v) {
     try { return JSON.parse(JSON.stringify(v == null ? null : v)); } catch (e) { return null; }
+  }
+
+  /** 지운 사진의 blob 주소를 회수할 때가 됐는지 본다 —
+      돌리기 기록(스택·현재 상태)이 그 사진을 더 이상 들고 있지 않으면 주소와 임시저장 blob 을 놓아준다.
+      되살릴 수 있는 동안에는 주소를 살려 두므로 ↶ 가 사진을 실제로 되살리고, 그 기간이 지나면 누수 없이 회수된다 */
+  function photoGraveSweep() {
+    if (!photoGrave.size) return;
+    const held = new Set();
+    const mark = (s) => {
+      if (!s) return;
+      const recs = s.recs || {};
+      (s.photos || []).forEach((id) => { const r = recs[id]; if (r) held.add(r); });
+    };
+    mark(undo.base);
+    undo.stack.forEach(mark);
+    photoGrave.forEach((rec) => {
+      if (held.has(rec)) return;
+      if (S.images.get(rec.id) === rec) { rec.removed = false; photoGrave.delete(rec); return; }
+      try { if (rec.url) URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
+      rec.revoked = true;
+      draftPhotoBlobs.delete(rec.id);
+      photoGrave.delete(rec);
+    });
   }
 
   /** 지금 화면의 편집 상태 — 저장되는 값만 골라 담는다 (사진 그림은 '참조'만) */
@@ -6209,6 +6303,7 @@
     if (undo.base) {
       undo.stack.push(undo.base);
       if (undo.stack.length > UNDO_MAX) undo.stack.shift();
+      photoGraveSweep();
     }
     undo.base = s;
     undo.sig = sig;
@@ -6243,6 +6338,7 @@
     undo.ready = true;
     undo.base = undoSnap();
     undo.sig = undoSig(undo.base);
+    photoGraveSweep();
     undoBtn();
   }
 
@@ -6295,6 +6391,7 @@
       undo.base = undoSnap();
       undo.sig = undoSig(undo.base);
       savePrefs();
+      photoGraveSweep();
       toast('방금 작업을 되돌렸어요');
     }
     undoBtn();
@@ -6330,14 +6427,16 @@
       st.fx.size = S.clamp(Number(s.fx.size) || 1, 0.4, 2.2);
     }
 
-    /* 사진 — 지운 사진(rec.dead)은 되살리지 않는다.
-       '새로 시작'처럼 목록만 비운 경우는 그 사진 그대로 돌아온다 */
+    /* 사진 — 지운 사진의 주소가 아직 살아 있으면(돌리기 기록이 들고 있는 동안) 실제로 되살린다.
+       이미 회수된 주소(rec.revoked)만 되살리지 못한다 */
     if (Array.isArray(s.photos)) {
       st.bg.photos = s.photos.filter((id) => {
         const live = S.images.get(id);
-        if (live) return !live.dead;
+        if (live) return !live.revoked;
         const rec = s.recs && s.recs[id];
-        if (!rec || rec.dead) return false;
+        if (!rec || rec.revoked) return false;
+        rec.removed = false;
+        photoGrave.delete(rec);
         S.images.set(id, rec);
         return true;
       });
@@ -6368,7 +6467,7 @@
         builtinCache.set(t.builtin, tr);
       } else if (t.objectUrl && t.file) {
         /* 뺄 때 회수했던 주소는 파일에서 다시 만든다 */
-        try { tr.url = URL.createObjectURL(t.file); } catch (e) { tr.url = t.url; }
+        try { tr.url = fileUrlOf(t.file) || t.url; } catch (e) { tr.url = t.url; }
         tr.objectUrl = true;
         tr.file = t.file;
       } else {
@@ -6394,6 +6493,7 @@
     syncAspect(); syncFit(); syncGallery(); syncHome(); syncMusic(); syncLyrics();
     syncEffect(); syncFonts(); syncEq(); syncAnim(); syncTemplates(); syncTextFields();
     syncSoundBtn(); syncOpacity(); syncPanZoom(); updateSaveUI(); updateTimer(); fitStage(); draw();
+    photoGraveSweep();
   }
 
   /* ============================================================
