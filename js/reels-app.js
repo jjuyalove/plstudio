@@ -1843,23 +1843,6 @@
     $('#btnLyricsOk').addEventListener('click', () => { syncHome(); showView('home'); });
     $('#srtInput').addEventListener('change', onSrtFile);
 
-    /* 2. 음악 맨 위 — 가사 붙여넣기 */
-    const closePaste = () => closeModal('pasteModal');
-    $('#btnPasteLyrics').addEventListener('click', openPaste);
-    $('#btnPasteClose').addEventListener('click', closePaste);
-    $('#btnPasteCancel').addEventListener('click', closePaste);
-    $('#btnPasteApply').addEventListener('click', applyPaste);
-    $('#btnPasteClip').addEventListener('click', async () => {
-      const ta = $('#pasteArea');
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text) { toast('클립보드가 비어 있어요', 'err'); return; }
-        ta.value = text;
-        toast('클립보드에서 가져왔어요');
-      } catch (e) {
-        toast('클립보드를 읽을 수 없어요. 칸에 직접 붙여넣어 주세요', 'err');
-      }
-    });
     $('#btnAiPrompt').addEventListener('click', openAi);
 
     /* 가사 색 — 흰색(기본)·노랑주황 등. 한 줄이든 두 줄이든, 저장 영상에도 그대로 */
@@ -1954,42 +1937,6 @@
         })));
       } catch (e) { /* ignore */ }
     }, 400);
-  }
-
-  function openPaste() {
-    const ta = $('#pasteArea');
-    if (ta) ta.value = '';
-    openModal('pasteModal');
-    setTimeout(() => { try { if (ta) ta.focus(); } catch (e) { /* ignore */ } }, 80);
-  }
-
-  /* 붙여넣은 가사 — SRT 코드면 그 시간을, 그냥 가사면 노래 길이에 맞춰 줄마다 나눈다 */
-  function applyPaste() {
-    const ta = $('#pasteArea');
-    const text = ta ? String(ta.value || '') : '';
-    if (!text.trim()) { toast('붙여넣을 가사를 넣어 주세요', 'err'); return; }
-    let cues = [];
-    let name = '붙여넣은 가사';
-    if (/-->/.test(text)) {
-      cues = L.cuesFromSRT(text);
-      name = '붙여넣은 SRT';
-    }
-    if (!cues.length) {
-      const lines = L.splitLines(text);
-      const dur = S.tl.total || (activeTrack() && activeTrack().duration) || 0;
-      if (!lines.length) { toast('가사를 읽지 못했어요', 'err'); return; }
-      if (!dur) { toast('노래를 먼저 골라 주세요 — 가사 시간을 맞출 수 없어요', 'err'); return; }
-      cues = L.autoDistribute(lines, [], dur);
-    }
-    if (!cues.length) { toast('가사를 읽지 못했어요', 'err'); return; }
-    st.cues = cues;
-    st.cueName = name;
-    closeModal('pasteModal');
-    syncLyrics();
-    syncHome();
-    draw();
-    savePrefs();
-    toast(`${cues.length}줄 가사를 넣었어요`);
   }
 
   async function onSrtFile(e) {

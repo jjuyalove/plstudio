@@ -1270,30 +1270,24 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 /* '기본' 색 칩 — 노랑/흰색 두 색이 자동으로 나뉜다는 것을 한 눈에 */
 .color-chip i.c-auto { background: linear-gradient(135deg, #FDE047 0 50%, #FFFFFF 50% 100%); }
 
-/* 가사 메뉴 맨 위 — 가사파일 업로드 / 가사 직접쓰기 (2열, 색을 넣어 한눈에) */
+/* 가사 메뉴 맨 위 — 가사파일 업로드 (한 줄 가득) */
 .ly-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-bottom: 2px;
 }
 .ly-actions .big-btn {
   margin-bottom: 0;
-  min-height: 78px;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  padding: 12px 8px;
+  min-height: 60px;
+  padding: 12px 16px;
   border-radius: 14px;
-  text-align: center;
 }
-.ly-actions .bb-ico { font-size: 23px; line-height: 1; }
-.ly-actions .bb-text { align-items: center; }
+.ly-actions .bb-ico { font-size: 24px; line-height: 1; }
 .ly-actions .bb-title {
-  font-size: 16.5px;
+  font-size: 19px;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 /* 파일로 올리기 — 빈티지 블루 */
@@ -1305,14 +1299,6 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .ly-btn.up .bb-title { color: #FFFFFF; }
 .ly-btn.up:active { background: linear-gradient(180deg, var(--vb), var(--vb-deep)); }
 .ly-btn.up.is-done { box-shadow: inset 0 0 0 2px var(--vb-hi), 0 3px 12px rgba(0, 0, 0, .38); }
-/* 직접 쓰기 — 노랑주황(주요 단추) */
-.ly-btn.write {
-  background: linear-gradient(180deg, var(--sun-bright), var(--sun-deep));
-  border-color: rgba(253, 224, 71, .55);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .24);
-}
-.ly-btn.write .bb-title { color: #2A1B02; }
-.ly-btn.write:active { background: linear-gradient(180deg, var(--sun), var(--sun-deep)); }
 
 /* 플레이리스트 */
 .pl-box {
@@ -2388,17 +2374,12 @@ body.sheet-open .reels-sheet, .reels-sheet {
 .reels-sheet .effect-card.is-on .ef-name,
 .reels-sheet .font-chip.is-on .fc-name { color: #1D4ED8; }
 .reels-sheet .eq-chip.is-on b { color: #B45309; }
-/* 가사파일 업로드(파랑)·직접쓰기(노랑) 단추는 원래 색을 지킨다 */
+/* 가사파일 업로드(파랑) 단추는 원래 색을 지킨다 */
 .reels-sheet .big-btn.up {
   background: linear-gradient(180deg, var(--vb-lt), var(--vb-deep));
   border-color: var(--vb-hi);
 }
 .reels-sheet .big-btn.up .bb-title { color: #FFFFFF; }
-.reels-sheet .big-btn.write {
-  background: linear-gradient(180deg, var(--sun-bright), var(--sun-deep));
-  border-color: rgba(253, 224, 71, .55);
-}
-.reels-sheet .big-btn.write .bb-title { color: #2A1B02; }
 /* 가운데 팝업 — 흰 바탕 위에서 읽히게 (프롬프트 이름·닫기 단추) */
 .modal-card .apc-name, .modal-card .apc-head .apc-name { color: #111827; }
 .modal-card .apc-no { background: var(--vb); color: #FFFFFF; }
