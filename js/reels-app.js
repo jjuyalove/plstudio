@@ -193,6 +193,7 @@
       bindTemplate();
       bindPreview();
       bindGestures();
+      bindStageZoom();
       bindSelBox();
       bindSave();
       bindHistory();
@@ -625,6 +626,8 @@
   function showView(name, push) {
     if (inlineEdit) commitInlineEdit(true);
     if (pzOpen) togglePzPop(false);   // 메뉴를 열면 팬줌 팝업은 닫는다
+    /* 저장 화면으로 넘어가면 미리보기 확대는 풀어 둔다 (다음에 돌아왔을 때 1배로) */
+    if (name === 'saving' || name === 'complete') resetStageZoom();
     const prevName = current;
     $$('.panel, .overlay-view').forEach((v) => v.classList.toggle('is-open', v.id === 'view-' + name));
     current = name;
@@ -902,6 +905,7 @@
     const ta = $('#textEditArea');
     if (ta) ta.value = '';
     syncOpacity();
+    resetStageZoom();   /* '새로 시작'하면 미리보기 확대도 1배로 돌아간다 */
     fitStage();
     draw();
     toast('처음 상태로 돌아갔어요');
@@ -1000,6 +1004,7 @@
   function setAspect(a) {
     if (!ASPECTS[a]) return;
     st.aspect = a;
+    resetStageZoom();   /* 비율을 바꾸면 미리보기 확대도 풀린다 */
     R().resize();
     syncAspect();
     syncGallery();
@@ -2989,6 +2994,8 @@
     }
     box.style.width = Math.max(48, Math.floor(w)) + 'px';
     box.style.height = Math.max(48, Math.floor(h)) + 'px';
+    /* 확대해 둔 채로 무대 크기가 바뀌어도(시트 열기·회전) 옮긴 범위가 넘치지 않게 */
+    applyStageZoom();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     R().setDisplayScale(Math.min(1, Math.max(0.3, (w * dpr) / A.w)));
     updateSelHandles();
@@ -4768,17 +4775,90 @@
     syncKaraokeColor();
   }
 
+  /* ============================================================
+     미리보기 확대·이동 (2026-12-14)
+     · 브라우저 확대(user-scalable=no)는 그대로 두고, 오직 미리보기(#frameBox)만
+       두 손가락 핀치로 1.0× ~ 4.0× 키우고 확대한 상태에서 한 손가락으로 옮긴다.
+     · #frameBox 에 transform 을 주면 box.getBoundingClientRect() 가 확대된 실제 화면
+       좌표를 돌려주므로 toCanvas()·hit()·글자 드래그·모서리 점이 그대로 맞는다.
+     · 사진 메뉴(gallery)에서는 예전처럼 사진 자체의 확대·이동이 먼저다.
+     ============================================================ */
+  const stageZoom = { s: 1, x: 0, y: 0 };
+  const ZOOM_MAX = 4;        // 가장 크게
+  const ZOOM_SNAP = 1.04;    // 이보다 작아지면 손을 뗄 때 곧바로 1배로
+  const ZOOM_ON = 1.02;      // 이보다 크면 '확대한 상태'로 본다
+
+  function stageZoomed() { return stageZoom.s > ZOOM_ON; }
+
+  /** 확대 배율·이동값을 #frameBox 에 반영하고 배지를 맞춘다 */
+  function applyStageZoom() {
+    const box = $('#frameBox');
+    if (!box) return;
+    const fw = Math.max(1, box.clientWidth);
+    const fh = Math.max(1, box.clientHeight);
+    /* 확대한 만큼만 움직인다 — 미리보기가 무대 밖으로 완전히 밀려나지 않게 */
+    const mx = Math.max(0, (fw * (stageZoom.s - 1)) / 2);
+    const my = Math.max(0, (fh * (stageZoom.s - 1)) / 2);
+    stageZoom.x = S.clamp(stageZoom.x, -mx, mx);
+    stageZoom.y = S.clamp(stageZoom.y, -my, my);
+    if (stageZoom.s < 1 || Math.abs(stageZoom.s - 1) < 0.001) {
+      stageZoom.s = 1; stageZoom.x = 0; stageZoom.y = 0;
+    }
+    if (stageZoom.s === 1) {
+      box.style.transform = '';
+      box.classList.remove('is-zoomed');
+    } else {
+      box.style.transform = `translate3d(${stageZoom.x.toFixed(2)}px, ${stageZoom.y.toFixed(2)}px, 0) scale(${stageZoom.s.toFixed(4)})`;
+      box.classList.add('is-zoomed');
+    }
+    syncZoomBadge();
+  }
+
+  function syncZoomBadge() {
+    const b = $('#stageZoomBadge');
+    if (!b) return;
+    if (!stageZoomed()) { if (!b.hidden) b.hidden = true; return; }
+    if (b.hidden) b.hidden = false;
+    const txt = stageZoom.s.toFixed(1) + '×';
+    const v = $('#stageZoomVal');
+    if (v && v.textContent !== txt) v.textContent = txt;
+    const al = `미리보기 ${stageZoom.s.toFixed(1)}배 — 눌러서 원래 크기로`;
+    if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
+  }
+
+  /** 1배로 되돌린다 */
+  function resetStageZoom() {
+    const was = stageZoom.s !== 1 || stageZoom.x !== 0 || stageZoom.y !== 0;
+    stageZoom.s = 1; stageZoom.x = 0; stageZoom.y = 0;
+    if (was) applyStageZoom();
+    else syncZoomBadge();
+  }
+
+  function bindStageZoom() {
+    const b = $('#stageZoomBadge');
+    if (!b) return;
+    b.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resetStageZoom();
+    });
+  }
+
   /* ---------- 미리보기 손짓: 한 손가락으로 끌어 옮기기 · 톡 누르면 선택 · 크게보기 · 두 번 톡 → 그 자리에서 글자 고치기
-     (두 손가락으로 크기를 바꾸던 핀치 기능은 뺐다 — 글자 크기는 모서리 점으로만 바꾼다) ---------- */
+     (글자 크기는 모서리 점으로만 바꾼다. 2026-12-14 — 두 손가락은 미리보기 자체를 키우고 옮긴다) ---------- */
   function bindGestures() {
     const box = $('#frameBox');
     const layer = $('#gestureLayer');
     if (!box || !layer) return;
     const pts = new Map();
+    const cpts = new Map();  // 손가락 위치(화면 좌표) — 미리보기 확대·이동에 쓴다
     let drag = null;
     let tap = null;
     let swipe = null;   // 글자를 잡지 않은 손가락의 왼쪽 밀기 (뒷 배경 바꾸기)
     let pinch = null;   // 사진 메뉴에서 두 손가락으로 키우고 줄이는 중
+    let stagePinch = null;   // 두 손가락으로 미리보기 자체를 키우고 줄이는 중
+    let pan = null;          // 확대한 상태에서 한 손가락으로 미리보기를 옮기는 중
 
     const toCanvas = (clientX, clientY) => {
       const r = box.getBoundingClientRect();
@@ -4811,17 +4891,21 @@
       try { layer.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
+      cpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       /* 사진 메뉴에서만 — 고른 사진을 한 손가락으로 옮기고 두 손가락으로 키운다 */
       const inGallery = current === 'gallery' && sheetName === 'gallery';
       const photo = inGallery ? galleryView(gallerySelId) : null;
 
       if (pts.size > 1) {
-        /* 두 손가락: 사진 메뉴에서는 키우기·줄이기, 다른 화면에서는 아무것도 하지 않는다 */
+        /* 두 손가락: 사진 메뉴에서는 사진 키우기·줄이기,
+           다른 화면에서는 미리보기 자체를 키우기·줄이기 */
         tap = null;
         drag = null;
         swipe = null;
+        pan = null;
         pinch = null;
+        stagePinch = null;
         if (photo && pts.size === 2) {
           const [a, b] = Array.from(pts.values());
           pinch = {
@@ -4831,6 +4915,18 @@
             startS: photo.view.s || 1,
             startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
             startView: { x: photo.view.x || 0, y: photo.view.y || 0 }
+          };
+        } else if (!inGallery && pts.size === 2) {
+          /* 미리보기 확대 — 두 손가락 가운데 점이 그대로 따라오게 옮기면서 키운다 */
+          const [a, b] = Array.from(cpts.values());
+          const r = box.getBoundingClientRect();
+          stagePinch = {
+            startDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+            startS: stageZoom.s,
+            startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+            startView: { x: stageZoom.x, y: stageZoom.y },
+            /* 변하지 않는 미리보기 한가운데(화면 좌표) — 지금 옮겨 둔 값은 빼고 잡는다 */
+            center: { x: r.left + r.width / 2 - stageZoom.x, y: r.top + r.height / 2 - stageZoom.y }
           };
         }
         return;
@@ -4851,7 +4947,12 @@
         }
         setSel(id || null);
         draw();
-        if (!id) { drag = null; return; }
+        if (!id) {
+          /* 빈 곳을 잡았다 — 확대한 상태에서는 끌면 미리보기 자체가 움직인다 */
+          drag = null;
+          if (stageZoomed()) pan = { last: { x: e.clientX, y: e.clientY } };
+          return;
+        }
         const el = elFor(id);
         drag = el ? { mode: 'move', id, start: p, startPos: { x: el.x, y: el.y } } : null;
         if (drag) dragFreezeT = nowT();
@@ -4864,6 +4965,7 @@
       if (inlineEdit) return;
       const p = toCanvas(e.clientX, e.clientY);
       pts.set(e.pointerId, p);
+      cpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size > 1) {
         /* 두 손가락 — 사진 메뉴에서 핀치(확대·축소)와 함께 두 손가락 사이를 따라 이동 */
         if (pinch && pinch.view && pts.size === 2) {
@@ -4880,6 +4982,19 @@
           pinch.view.x = S.clamp(pinch.startView.x + (mid.x - pinch.startMid.x) / W, -lx, lx);
           pinch.view.y = S.clamp(pinch.startView.y + (mid.y - pinch.startMid.y) / H, -ly, ly);
           draw();
+        } else if (stagePinch && pts.size === 2) {
+          /* 미리보기 자체를 키우기·줄이기 — 두 손가락 가운데 점을 따라 같이 옮긴다 */
+          e.preventDefault();
+          const [a, b] = Array.from(cpts.values());
+          const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const s = Math.round(S.clamp(stagePinch.startS * (dist / stagePinch.startDist), 1, ZOOM_MAX) * 1000) / 1000;
+          const k = s / Math.max(0.0001, stagePinch.startS);
+          const c = stagePinch.center;
+          stageZoom.s = s;
+          stageZoom.x = (mid.x - c.x) - (stagePinch.startMid.x - c.x - stagePinch.startView.x) * k;
+          stageZoom.y = (mid.y - c.y) - (stagePinch.startMid.y - c.y - stagePinch.startView.y) * k;
+          applyStageZoom();
         }
         return;
       }
@@ -4887,8 +5002,18 @@
         if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap.moved = true;
         if (tap.moved) e.preventDefault();
       }
-      /* 글자를 잡지 않은 채 왼쪽으로 밀면 뒷 배경 — 끼우기·가운데일 때만 (플릭 한 번에 한 단계) */
-      if (!drag && swipe && !swipe.used && current !== 'gallery' && st.bg.fit !== 'cover') {
+      /* 확대한 상태에서 빈 배경을 끌면 — 미리보기 화면을 옮긴다 */
+      if (pan) {
+        e.preventDefault();
+        stageZoom.x += e.clientX - pan.last.x;
+        stageZoom.y += e.clientY - pan.last.y;
+        pan.last.x = e.clientX;
+        pan.last.y = e.clientY;
+        applyStageZoom();
+        return;
+      }
+      /* 글자를 잡지 않은 채 왼쪽으로 밀면 뒷 배경 — 끼우기·가운데일 때만, 1배일 때만 (플릭 한 번에 한 단계) */
+      if (!drag && swipe && !swipe.used && current !== 'gallery' && !stageZoomed() && st.bg.fit !== 'cover') {
         const dx = e.clientX - swipe.x;
         const dy = e.clientY - swipe.y;
         if (dx < -40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
@@ -4933,9 +5058,19 @@
       const alreadySelected = !!tapId && selAtDown === tapId;
       const wasSelectedAtDown = !!selAtDown;
       pts.delete(e.pointerId);
-      if (pts.size < 2) pinch = null;
+      cpts.delete(e.pointerId);
+      if (pts.size < 2) {
+        pinch = null;
+        if (stagePinch) {
+          /* 두 손가락을 떼면 — 올린 값을 그대로 두거나(1배 넘게 키웠을 때) 곧바로 1배로 되돌린다 */
+          stagePinch = null;
+          if (stageZoom.s <= ZOOM_SNAP) resetStageZoom();
+          else applyStageZoom();
+        }
+      }
       if (pts.size === 0) {
         drag = null;
+        pan = null;
         dragFreezeT = null;
         if (guideOn.x || guideOn.y) { guideOn.x = false; guideOn.y = false; }
         if (tapped) {
@@ -5034,12 +5169,16 @@
     const { W, H } = R().size();
     const fw = Math.max(1, fb.clientWidth);
     const fh = Math.max(1, fb.clientHeight);
-    const x0 = (rect.x0 / W) * fw;
-    const x1 = (rect.x1 / W) * fw;
-    const y0 = (rect.y0 / H) * fh;
-    const y1 = (rect.y1 / H) * fh;
-    const wPx = Math.min(fw - 10, Math.max(150, (x1 - x0) + 24));
-    const fsPx = Math.round(Math.max(13, Math.min(28, fh * 0.055 + 12, (y1 - y0) / Math.max(1, value.split('\n').length) * 0.62)));
+    /* 확대해 둔 상태면 화면에 보이는 크기(배율을 곱한 값)로 자리를 잡는다 */
+    const zs = stageZoomed() ? stageZoom.s : 1;
+    const fwV = fw * zs;
+    const fhV = fh * zs;
+    const x0 = (rect.x0 / W) * fw * zs;
+    const x1 = (rect.x1 / W) * fw * zs;
+    const y0 = (rect.y0 / H) * fh * zs;
+    const y1 = (rect.y1 / H) * fh * zs;
+    const wPx = Math.min(fwV - 10, Math.max(150, (x1 - x0) + 24));
+    const fsPx = Math.round(Math.max(13, Math.min(28, fhV * 0.055 + 12, (y1 - y0) / Math.max(1, value.split('\n').length) * 0.62)));
 
     /* 캔버스에 보이는 글꼴 그대로 고치도록 */
     const f = R().FONT[st.font] || R().FONT.dandi;
@@ -5048,10 +5187,24 @@
     inp.style.fontWeight = String(f.weight);
     inp.style.fontSize = fsPx + 'px';
     inp.style.width = Math.round(wPx) + 'px';
-    inp.style.left = Math.round(Math.max(4, Math.min(fw - wPx - 4, (x0 + x1) / 2 - wPx / 2))) + 'px';
     inlineFsPx = fsPx;
-    inlineTop = Math.round(Math.max(26, Math.min(fh - 60, y0)));
-    inp.style.top = inlineTop + 'px';
+    inlineLeftV = Math.round(Math.max(4, Math.min(fwV - wPx - 4, (x0 + x1) / 2 - wPx / 2)));
+    inlineTopV = Math.round(Math.max(26, Math.min(fhV - 60, y0)));
+    inlineZoomOn = zs > 1;
+    inlineZoomS = zs;
+    inlineWV = Math.round(wPx);
+    inlineTop = Math.round(inlineTopV / zs);
+    if (zs > 1) {
+      inp.style.left = Math.round(inlineLeftV / zs) + 'px';
+      inp.style.top = inlineTop + 'px';
+    } else {
+      /* 1배 — 예전과 똑같이 (확대하다 남은 변환이 있으면 지운다) */
+      inp.style.transform = '';
+      inp.style.transformOrigin = '';
+      if (done) { done.style.transform = ''; done.style.transformOrigin = ''; }
+      inp.style.left = inlineLeftV + 'px';
+      inp.style.top = inlineTopV + 'px';
+    }
     /* 먼저 보이게 해야 글 높이(scrollHeight)를 잴 수 있다 —
        숨어 있을 때 재면 늘 0 이라 칸이 한 줄로 쪼그라들었다 */
     inp.hidden = false;
@@ -5082,10 +5235,17 @@
   const INLINE_MIN_LINES = 4;
   let inlineFsPx = 15;
   let inlineTop = 26;
+  /* 확대한 상태에서 고칠 때 쓰는 자리(화면 기준 px) */
+  let inlineZoomOn = false;
+  let inlineZoomS = 1;
+  let inlineLeftV = 0;
+  let inlineTopV = 0;
+  let inlineWV = 150;
 
   function inlineLineH(fsPx) { return Math.max(15, Math.round(fsPx * 1.28)); }
 
   function placeInlineEditor() {
+    if (inlineZoomOn) { placeInlineEditorZoomed(); return; }
     const inp = $('#inlineText');
     const done = $('#inlineDone');
     const fb = $('#frameBox');
@@ -5134,6 +5294,69 @@
       const inLeft = parseFloat(inp.style.left || '0') || 0;
       const inW = parseFloat(inp.style.width || '0') || 0;
       done.style.left = Math.round(Math.max(6, Math.min(fw - 62, inLeft + inW - 54))) + 'px';
+    }
+  }
+
+  /* 확대해 둔 미리보기 위에서 글자를 고칠 때 —
+     칸은 화면에서 원래 크기(1배)로 보이게 되돌리고(scale(1/s)), 자리만 확대된 글자에 맞춘다.
+     (칸까지 2.5배로 커지면 화면을 다 덮고 완료 단추가 밖으로 나간다) */
+  function placeInlineEditorZoomed() {
+    const inp = $('#inlineText');
+    const done = $('#inlineDone');
+    const fb = $('#frameBox');
+    if (!inp || !fb || inp.hidden) return;
+    const zs = inlineZoomS > 1 ? inlineZoomS : 1;
+    const lineH = inlineLineH(inlineFsPx);
+    const btnH = 28;
+    const gap = 6;
+    const br = fb.getBoundingClientRect();
+    const fwV = Math.max(1, br.width);
+    const fhV = Math.max(1, br.height);
+
+    /* 지금 화면에 실제로 보이는 아래 끝 — 무대(stage-host) 안·키보드 위까지 */
+    let bottomV = fhV;
+    try {
+      const host = fb.closest('.stage-host');
+      if (host) {
+        const hr = host.getBoundingClientRect();
+        bottomV = Math.min(bottomV, hr.bottom - br.top);
+      }
+      const vv = window.visualViewport;
+      if (vv && vv.height) {
+        const vis = vv.height + (vv.offsetTop || 0) - br.top;
+        if (vis >= lineH * 3) bottomV = Math.min(bottomV, vis);
+      }
+      bottomV = Math.max(lineH * 3 + btnH + gap + 10, bottomV);
+    } catch (e) { /* ignore */ }
+
+    const limit = bottomV - btnH - gap - 4;
+    const maxH = Math.max(lineH * 2 + 12, Math.min(fhV * 0.62, limit - 2));
+    let contentH = 0;
+    try { contentH = inp.scrollHeight || 0; } catch (e) { contentH = 0; }
+    const wantH = Math.max(lineH * INLINE_MIN_LINES + 12, contentH + 4);
+    const h0 = Math.round(Math.min(maxH, wantH));
+
+    let top = Math.round(Math.max(2, Math.min(Math.max(2, limit - h0), inlineTopV)));
+    if (limit - (top + h0) < 0) top = Math.round(Math.max(2, limit - h0));
+    let h = h0;
+    if (limit - (top + h) < 0) h = Math.round(Math.max(lineH * 2 + 12, limit - top));
+
+    inp.style.left = Math.round(inlineLeftV / zs) + 'px';
+    inp.style.top = Math.round(top / zs) + 'px';
+    inp.style.width = Math.round(inlineWV) + 'px';
+    inp.style.height = h + 'px';
+    inp.style.transform = `scale(${(1 / zs).toFixed(5)})`;
+    inp.style.transformOrigin = '0 0';
+
+    if (done && !done.hidden) {
+      let dTop = top + h + gap;
+      if (dTop + btnH > bottomV - 2) dTop = top - btnH - gap;
+      dTop = Math.max(2, Math.min(fhV - btnH - 2, dTop));
+      const dLeft = Math.max(6, Math.min(fwV - 62, inlineLeftV + inlineWV - 54));
+      done.style.left = Math.round(dLeft / zs) + 'px';
+      done.style.top = Math.round(dTop / zs) + 'px';
+      done.style.transform = `scale(${(1 / zs).toFixed(5)})`;
+      done.style.transformOrigin = '0 0';
     }
   }
 
