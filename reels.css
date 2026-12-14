@@ -58,6 +58,12 @@
   --vb-lt: #4A7BA7;
   --vb-hi: #7FB4DA;
   --vb-ink: #CFE3F4;
+  /* AI 가사파일(.srt) 만들기 단추 — 흰 시트 위에서도 또렷한 남보라→보라 그라데이션
+     (첨부한 AI 스튜디오 로고의 색과 어울리되, 빈티지 블루 옆에서 균형이 잡히도록) */
+  --ai-top: #3A2F8F;
+  --ai-mid: #4B37AC;
+  --ai-bot: #6A3FBC;
+  --ai-line: #8E7BF0;
   --accent: var(--sun);
   --accent-deep: var(--sun-deep);
   --accent-ink: #FBBF24;   /* 검정 화면 위에 쓰는 밝은 노랑 글자 */
@@ -1241,16 +1247,17 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .big-btn .bb-text { display: flex; flex-direction: column; gap: 1px; }
 .big-btn .bb-title { font-size: 19px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
 .big-btn.is-done { border-color: var(--vb-lt); background: rgba(59, 110, 156, .22); }
-/* AI가사파일만들기 — 2열 단추 바로 아래, AI 스튜디오 픽토그램과 함께 */
+/* AI 가사파일(.srt) 만들기 — 가사 메뉴 맨 위, AI 스튜디오 로고와 함께.
+   진한 남보라→보라 그라데이션 + 흰 글자(대비 7:1 이상) — 흰 시트·검정 무대 어디서나 같은 색 */
 .big-btn.ai {
-  margin-top: 9px;
-  border-color: rgba(147, 112, 255, .45);
-  background: linear-gradient(180deg, rgba(84, 66, 168, .32), rgba(23, 27, 38, .96));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 3px 12px rgba(0, 0, 0, .30);
+  border-color: var(--ai-line);
+  background: linear-gradient(160deg, var(--ai-top) 0%, var(--ai-mid) 55%, var(--ai-bot) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 4px 14px rgba(74, 50, 160, .38);
 }
-.big-btn.ai:active { background: linear-gradient(180deg, rgba(96, 77, 190, .46), rgba(30, 35, 48, .98)); }
+.big-btn.ai:active { background: linear-gradient(160deg, var(--ai-mid) 0%, var(--ai-bot) 55%, #7C4CCD 100%); }
+.big-btn.ai .bb-title { color: #FFFFFF; }
 .big-btn.ai .ai-ico { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
-.big-btn.ai .ai-studio { display: block; }
+.big-btn.ai .ai-studio { display: block; width: 26px; height: 26px; }
 /* 가사 색 — 2026-12-10 부터는 글꼴·색상의 '가사' 탭 안에 늘 보인다 (가사를 올리기 전에도 미리 맞출 수 있게) */
 .ly-color-section[hidden] { display: none !important; }
 .ly-color-section { margin-top: 4px; }
@@ -1274,9 +1281,10 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 .ly-actions {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 2px;
 }
+.ly-actions .big-btn.ai { margin-top: 0; }
 .ly-actions .big-btn {
   margin-bottom: 0;
   min-height: 60px;
@@ -2276,11 +2284,14 @@ body.sheet-open .reels-sheet, .reels-sheet {
 .reels-sheet .big-btn:active { background: #F3F4F6; }
 .reels-sheet .big-btn .bb-title { color: #111827; }
 .reels-sheet .big-btn .bb-sub { color: #6B7280; }
+/* AI 가사파일(.srt) 만들기 — 흰 시트에서도 연보라로 흐려지지 않게 진한 남보라 그대로 */
 .reels-sheet .big-btn.ai {
-  background: linear-gradient(180deg, #F5F3FF, #EDE9FE);
-  border-color: rgba(124, 92, 229, .40);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 6px rgba(17, 24, 39, .06);
+  background: linear-gradient(160deg, var(--ai-top) 0%, var(--ai-mid) 55%, var(--ai-bot) 100%);
+  border-color: var(--ai-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 4px 14px rgba(74, 50, 160, .34);
 }
+.reels-sheet .big-btn.ai:active { background: linear-gradient(160deg, var(--ai-mid) 0%, var(--ai-bot) 100%); }
+.reels-sheet .big-btn.ai .bb-title { color: #FFFFFF; }
 .reels-sheet .pl-box, .reels-sheet .btn-import {
   background: #F9FAFB;
   border: 1px solid #E5E7EB;
