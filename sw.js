@@ -9,7 +9,7 @@
  * 조용히 복사해 두었다가, 그 요청이 실패했을 때만 꺼내 쓴다. 문서(HTML)와
  * 음악·영상 파일은 캐시하지 않는다(용량·최신성 때문).
  */
-const CACHE = 'plshop-v1';
+const CACHE = 'plshop-v2';
 const CACHEABLE = ['script', 'style', 'image', 'font', 'manifest'];
 
 self.addEventListener('install', () => {

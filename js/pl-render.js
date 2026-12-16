@@ -598,23 +598,11 @@
   }
 
   /* 사진을 아직 고르지 않았을 때의 바탕.
-     화면에서는 영상 칸(9:16·16:9·1:1)이 어두운 앱 바탕과 또렷이 갈리도록 회색으로 칠하고,
-     저장 영상은 예전 그대로 어두운 남색 바탕을 쓴다
-     (회색은 '여기 사진이 들어간다'를 보여 주는 화면용 표시이지 작품의 배경이 아니다). */
-  function paintEmptyBg(bg) {
-    const gray = bg.emptyColor && !exportSize ? bg.emptyColor : null;
-    if (gray) {
-      if (typeof gray === 'string') {
-        ctx.fillStyle = gray;
-      } else {
-        const gg = ctx.createLinearGradient(0, 0, 0, H);
-        gg.addColorStop(0, gray.top || '#7C7C7C');
-        gg.addColorStop(1, gray.bottom || gray.top || '#7C7C7C');
-        ctx.fillStyle = gg;
-      }
-      ctx.fillRect(0, 0, W, H);
-      return;
-    }
+     2026-12-17 — 미리보기와 완성 영상의 바탕이 달라 보이던 것을 하나로 맞췄다.
+     예전에는 미리보기(화면)에만 회색을 칠하고 저장 영상은 남색 그라데이션을 썼는데,
+     본 대로 저장되지 않는 것처럼 느껴졌다(템플릿 썸네일·완성 영상은 남색).
+     이제 미리보기·저장 모두 같은 남색 그라데이션이다. */
+  function paintEmptyBg() {
     const g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, '#1B2440');
     g.addColorStop(0.55, '#2B2145');
@@ -632,7 +620,7 @@
     const bg = st.bg || {};
     const list = photoList();
     if (!list) {
-      paintEmptyBg(bg);
+      paintEmptyBg();
       return false;
     }
     const dur = Math.max(1.5, Number(bg.photoDur) || 4);

@@ -126,9 +126,9 @@
     st.activeId = null;
     st.crossfade = 0;
     st.imageFallback = null;
-    /* emptyColor — 사진을 아직 고르지 않았을 때 캔버스를 채우는 회색 (영상 칸이 화면과 구분되게).
-       pl-render 는 이 값이 있을 때만 회색을 쓰므로 senior.html·index.html 은 그대로다. */
-    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false, panMode: 'off', emptyColor: { top: '#7C7C7C', bottom: '#6A6A6A' } };
+    /* 사진이 없을 때의 바탕은 미리보기·저장 모두 pl-render 의 같은 남색 그라데이션을 쓴다
+       (2026-12-17 — 예전 화면 전용 회색 emptyColor 는 없앴다) */
+    st.bg = { photos: [], photoDur: 4, fade: 0.7, view: {}, fit: 'cover', bgKind: 'black', opacity: 1, imageId: null, kenBurns: false, panMode: 'off' };
     st.fx = { kinds: [], kind: 'none', amount: 0.6, speed: 1, size: 1 };
     st.eq = { style: null, amp: 1, color: 'white' };   // 처음에는 아무 모양도 고르지 않는다 (칩 강조·그림 없음)
     st.font = 'dandi';
@@ -1149,14 +1149,50 @@
     savePrefs();
   }
 
+  /* 사진을 불러올 때 긴 변을 이 값 안팎으로 줄여 보관한다 (2026-12-17)
+     — 폰 카메라 원본(4000×3000 ≈ 디코딩 후 48MB)을 그대로 들고 있지 않게 해
+       메모리·발열·저장 속도를 함께 줄인다. 핀치 확대 4배·1080p 저장 화질은 충분히 남는다. */
+  const PHOTO_LOAD_MAX = 2160;
   function loadImage(file, keepId) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
         const id = keepId || ('p' + (++photoSeq) + S.uid());
-        S.images.set(id, { id, name: file.name, url, img, w: img.naturalWidth, h: img.naturalHeight });
-        resolve(S.images.get(id));
+        const put = (u, im) => {
+          S.images.set(id, { id, name: file.name, url: u, img: im, w: im.naturalWidth, h: im.naturalHeight });
+          resolve(S.images.get(id));
+        };
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        const longSide = Math.max(iw, ih);
+        /* 2160px 이하 사진은 늘리지 않고 원본 그대로. 움직이는 GIF 도 건드리지 않는다 */
+        if (longSide <= PHOTO_LOAD_MAX || /^image\/gif/i.test(file.type || '')) { put(url, img); return; }
+        try {
+          const s = PHOTO_LOAD_MAX / longSide;
+          const cw = Math.max(1, Math.round(iw * s));
+          const ch = Math.max(1, Math.round(ih * s));
+          const c = document.createElement('canvas');
+          c.width = cw; c.height = ch;
+          const g = c.getContext('2d');
+          if (!g) { put(url, img); return; }
+          g.imageSmoothingEnabled = true;
+          if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';
+          g.drawImage(img, 0, 0, cw, ch);
+          c.toBlob((blob) => {
+            if (!blob) { put(url, img); return; }
+            const nurl = URL.createObjectURL(blob);
+            const nimg = new Image();
+            nimg.onload = () => {
+              /* 원본 blob 주소는 놓아준다 — rec.url 은 줄인 사진의 주소를 쓴다 */
+              URL.revokeObjectURL(url);
+              put(nurl, nimg);
+            };
+            nimg.onerror = () => { URL.revokeObjectURL(nurl); put(url, img); };
+            nimg.src = nurl;
+          }, 'image/webp', 0.93);
+        } catch (e) {
+          put(url, img);   /* 줄이지 못하면 예전처럼 원본 그대로 */
+        }
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image load')); };
       img.src = url;
@@ -4671,9 +4707,42 @@
     }
   }
 
+  /* 추가 글자 기본 크기 배율 — 완성 영상에서도 잘 읽히게 키웠다 (2026-12-17).
+     템플릿의 추가 글자는 각자 scale 값을 쓰므로 이 값과 상관없이 그대로다. */
+  const EXTRA_DEFAULT_SCALE = 1.4;
+  /* 처음 놓일 자리 — 지금 화면의 제목·소제목·가사·이퀄·다른 글자와 겹치지 않는 빈 자리를 고른다.
+     실제로 한 프레임 그려 R.rects 로 잰 글자 상자를 견줘 보므로 글꼴·비율·템플릿이 달라도 겹치지 않는다. */
+  function placeExtraFree(ex) {
+    const Rr = R();
+    const self = 'x-' + ex.id;
+    const sz = Rr.size();
+    const gap = Math.min(sz.W, sz.H) * 0.018;
+    const cands = [0.62, 0.56, 0.68, 0.50, 0.72, 0.38, 0.44, 0.30, 0.76, 0.24, 0.84];
+    const blocked = (r, rects) => {
+      if (!r) return false;
+      if (r.x0 < sz.W * 0.02 || r.x1 > sz.W * 0.98 || r.y0 < sz.H * 0.02 || r.y1 > sz.H * 0.98) return true;
+      for (const k of Object.keys(rects)) {
+        if (k === self) continue;
+        const o = rects[k];
+        if (!o) continue;
+        if (r.x0 < o.x1 + gap && r.x1 > o.x0 - gap && r.y0 < o.y1 + gap && r.y1 > o.y0 - gap) return true;
+      }
+      return false;
+    };
+    for (const y of cands) {
+      ex.y = y;
+      draw();
+      const rects = Rr.rects || {};
+      if (rects[self] && !blocked(rects[self], rects)) return;
+    }
+    ex.y = 0.62;   /* 빈 자리를 못 찾으면 가운데 아래쪽에 둔다 */
+    draw();
+  }
+
   function addExtra() {
-    const ex = { id: S.uid(), text: '글자를 입력하세요', x: 0.5, y: 0.50, scale: 1, color: '#FFFFFF' };
+    const ex = { id: S.uid(), text: '글자를 입력하세요', x: 0.5, y: 0.62, scale: EXTRA_DEFAULT_SCALE, color: '#FFFFFF' };
     st.extras.push(ex);
+    placeExtraFree(ex);
     setSel('x-' + ex.id);
     syncTextFields();
     syncHome();
@@ -6019,7 +6088,7 @@
         for (let i = firstFrame; i < lastFrame; i++) {
           if (!exporting || exporting.cancelled || encErr) break;
           let guard = 0;
-          while (venc.encodeQueueSize >= 4 && !exporting.cancelled && !encErr && guard < 4000) {
+          while (venc.encodeQueueSize >= 8 && !exporting.cancelled && !encErr && guard < 4000) {
             await nextTask(); guard++;
           }
           if (!exporting || exporting.cancelled || encErr) break;
@@ -6031,7 +6100,7 @@
           const tD1 = PROF ? performance.now() : 0;
           const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
           const tF0 = PROF ? performance.now() : 0;
-          try { venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); }
+          try { venc.encode(frame, { keyFrame: i % (FPS * 5) === 0 }); }
           finally { frame.close(); }
           if (PROF) {
             addT('draw', tD1 - tD0);
