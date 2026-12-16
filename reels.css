@@ -1996,8 +1996,10 @@ body.sheet-open .reels-sheet { transform: translateY(0); }
 
 /* ---------- 폰 화면 — 위 막대를 두 줄 격자로 ----------
    브랜드·팬줌·＋가 첫 줄, 비율·투명도가 둘째 줄에 놓인다.
-   글자를 키워도 ＋(새로 시작)가 화면 밖으로 밀리지 않는다. */
-@media (max-width: 600px) {
+   글자를 키워도 ＋(새로 시작)가 화면 밖으로 밀리지 않는다.
+   2026-12-17: 태블릿·PC 에서도 무대(.phone-stage)가 600px 폭 기둥으로 서므로
+   같은 두 줄 격자를 쓴다 (아래 넓은 화면 규칙과 같은 조건). */
+@media (max-width: 600px), (min-width: 720px) and (min-height: 600px) {
   .reels-top {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -2482,4 +2484,43 @@ body.sheet-open .reels-sheet, .reels-sheet {
   .reels-menu { gap: 5px; }
   .rm-ico { width: 39px; height: 34px; }
   .rm-ico svg { width: 26px; height: 26px; }
+}
+
+/* ============================================================
+   2026-12-17 · 태블릿·PC (넓은 화면) — 앱을 가운데 한 기둥으로
+   — 폰과 같은 600px 폭의 무대를 화면 가운데에 세우고 바깥은 은은한
+     남색 바탕으로 둔다. 위 막대·아래 띠·오른쪽 메뉴·시트·팝업이 모두
+     .phone-stage 를 기준으로 놓이므로 이 기둥 안에서 폰과 똑같이 앉는다.
+   — 폰(폭 719px 이하)이나 낮은 가로 화면(높이 599px 이하, 폰 눕힘 등)에는
+     이 규칙이 아예 걸리지 않아 지금 모습 그대로다.
+   ============================================================ */
+@media (min-width: 720px) and (min-height: 600px) {
+  html, body { background-color: #080A10; }
+  body {
+    /* 기둥 뒤로 은은하게 번지는 빈티지 블루 — 검정 여백이 허전하지 않게 */
+    background-image:
+      radial-gradient(1100px 640px at 50% -10%, rgba(74, 123, 167, .26), rgba(8, 10, 16, 0) 68%),
+      radial-gradient(760px 540px at 50% 110%, rgba(59, 110, 156, .18), rgba(8, 10, 16, 0) 70%);
+    background-repeat: no-repeat;
+  }
+  /* 앱 전체를 가운데 기둥으로 — 위아래는 화면 끝까지, 좌우만 600px */
+  .phone-stage {
+    width: min(600px, 100vw);
+    margin-left: auto;
+    margin-right: auto;
+    border-radius: 26px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 26px 70px rgba(0, 0, 0, .60);
+  }
+  /* 미리보기는 위 막대 아래 ~ 아래 흰 띠 위(폰 세로와 같은 규칙).
+     가로·세로 어느 쪽이든 상·하단 바와 겹치지 않는다. */
+  body:not(.sheet-open) .reels-stage {
+    padding: var(--stage-top) 0 var(--stage-bot);
+  }
+  /* 알림은 기둥 안에서만 뜨게 (화면 끝까지 벌어지지 않게) */
+  #toast-wrap {
+    left: 50%;
+    right: auto;
+    width: min(600px, 100vw);
+    transform: translateX(-50%);
+  }
 }
