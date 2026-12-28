@@ -125,6 +125,8 @@
     st.tracks = [];
     st.activeId = null;
     st.crossfade = 0;
+    /* 음악 구간 — start/end 초(플레이리스트 전체 시간). end 0 은 '끝까지'(전곡) */
+    st.seg = { start: 0, end: 0 };
     st.imageFallback = null;
     /* 사진이 없을 때의 바탕은 미리보기·저장 모두 pl-render 의 같은 남색 그라데이션을 쓴다
        (2026-12-17 — 예전 화면 전용 회색 emptyColor 는 없앴다) */
@@ -425,6 +427,13 @@
     if (name === 'eq') {
       const base = updateSheetBaseHeight();
       setSheetHeight(Math.min(Math.round(base + 250), sheetMaxHeight()), base);
+    }
+    /* 음악 — 곡이 담겨 있으면 구간 고르기 카드가 한눈에 들어오게 시트를 넓게 연다 */
+    if (name === 'music' && st.tracks.length) segGrowMusicSheet();
+    /* 꾸미기·저장 — '저장 구간' 줄까지 잘리지 않고 한 번에 보이도록 조금 더 크게 (24px 넘침 + 여유) */
+    if (name === 'preview') {
+      const baseP = updateSheetBaseHeight();
+      setSheetHeight(Math.min(Math.round(baseP + 46), sheetMaxHeight()), baseP);
     }
     applySheetOffset(0);
     measureStageInsets();   /* 시트가 열리면 위 막대 높이가 달라져 미리보기 자리를 다시 잰다 */
@@ -1326,6 +1335,294 @@
       const b = e.target.closest('[data-mtab]');
       if (b) setMusicTab(b.dataset.mtab);
     });
+    bindSeg();
+  }
+
+  /* ============================================================
+     음악 구간 — 프레임공방처럼 곡 전체가 아니라 고른 구간만 미리듣고 저장한다
+     ------------------------------------------------------------
+     · 구간은 플레이리스트 전체 시간(초) 기준 [start, end).  st.seg.end = 0 은 '끝까지'.
+     · 자막(SRT)·사진·이퀄·재생바는 모두 **실제 음악 시각**(전체 시간)을 그대로 쓴다.
+       그래서 0:45~1:45 를 고르면 0:45 의 그림·가사가 그대로 나오고,
+       저장은 0:45~1:45 구간만(정확히 그 길이) 잘려 나간다.
+     · 미리듣기: 음악 메뉴 안에서는 고른 구간을 되풀이해 들려주고,
+       무대(첫 화면·꾸미기)에서는 구간 끝에서 멈춘다. 다시 누르면 구간 처음부터.
+     ============================================================ */
+  function segMinFor(total) {
+    if (!(total > 0)) return 0;
+    return Math.min(total, total >= 20 ? 5 : 3);
+  }
+  /** 지금 유효한 음악 구간 — 곡 길이가 바뀌었으면 그 안으로 다듬어 돌려준다 */
+  function segRange() {
+    const total = Math.max(0, S.tl.total || 0);
+    if (!(total > 0.05)) return { total: 0, minSeg: 0, start: 0, end: 0, length: 0, full: true };
+    const minSeg = segMinFor(total);
+    const rawEnd = Number(st.seg && st.seg.end) || 0;
+    let start = Math.round(Number(st.seg && st.seg.start) || 0);
+    let end = rawEnd > 0 ? Math.round(rawEnd) : total;
+    start = Math.max(0, Math.min(start, Math.floor(total - minSeg)));
+    end = Math.min(total, Math.max(end, start + minSeg));
+    if (end - start < minSeg) start = Math.max(0, Math.min(start, end - minSeg));
+    if (end <= start) end = Math.min(total, start + minSeg);
+    const full = start <= 0 && (rawEnd <= 0 || end >= total - 0.001);
+    return { total, minSeg, start, end, length: Math.max(0, end - start), full };
+  }
+  /** 다듬은 구간을 st.seg 에 되돌려 둔다 (끝이 곡 끝이면 0 = '끝까지'로 보관) */
+  function segNormalize() {
+    const r = segRange();
+    if (r.total > 0) st.seg = { start: r.start, end: (r.end >= r.total - 0.001) ? 0 : r.end };
+    else st.seg = { start: 0, end: 0 };
+    return segRange();
+  }
+  /** 짧은 길이 이름 (60 → '1분', 71 → '1분 11초') */
+  function segKoShort(sec) {
+    const t = Math.max(1, Math.round(sec || 0));
+    const m = Math.floor(t / 60), s = t % 60;
+    if (m === 0) return `${s}초`;
+    if (s === 0) return `${m}분`;
+    return `${m}분 ${s}초`;
+  }
+  function segSetChip(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle('is-on', !!on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  /** 곡이 담겼을 때 음악 시트를 넓혀 구간 카드가 보이게 (한 번만, 사용자가 내려 둔 것을 두 번에는 건드리지 않는다) */
+  function segGrowMusicSheet() {
+    const sheet = $('#reelsSheet');
+    if (!sheet) return;
+    const base = updateSheetBaseHeight();
+    const want = Math.min(Math.round(base + 380), sheetMaxHeight());
+    if (want > sheetH() + 10) {
+      setSheetHeight(want, base);
+      applySheetOffset(0);
+      measureStageInsets();
+      animateFit();
+    }
+  }
+
+  /** 음악 메뉴 안 구간 카드의 숫자·손잡이·버튼을 지금 구간에 맞춘다 */
+  function refreshSegUI() {
+    const card = $('#segCard');
+    if (!card) return;
+    const r = segNormalize();
+    const has = st.tracks.length > 0 && r.total > 0.05;
+    const wasHidden = card.hidden;
+    card.hidden = !has;
+    /* 곡을 막 담아 카드가 처음 보일 때 — 시트를 잡아 펴고 카드를 화면 안으로 가져온다 */
+    if (has && wasHidden && current === 'music') {
+      segGrowMusicSheet();
+      requestAnimationFrame(() => {
+        try { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) { try { card.scrollIntoView(); } catch (e2) { /* ignore */ } }
+      });
+    }
+    if (!has) {
+      /* 곡이 하나도 없으면 구간도 처음(전곡)으로 — 다음 곡을 담았을 때 예전 구간이 남지 않게 */
+      if (!st.tracks.length && st.seg && (st.seg.start || st.seg.end)) st.seg = { start: 0, end: 0 };
+      return;
+    }
+    const sPct = r.total > 0 ? (r.start / r.total) * 100 : 0;
+    const ePct = r.total > 0 ? (r.end / r.total) * 100 : 100;
+    const h0 = $('#segH0'), h1 = $('#segH1');
+    if (h0) {
+      h0.style.left = sPct + '%';
+      h0.setAttribute('aria-valuemin', '0');
+      h0.setAttribute('aria-valuemax', String(Math.max(0, Math.floor(r.total - r.minSeg))));
+      h0.setAttribute('aria-valuenow', String(r.start));
+      h0.setAttribute('aria-valuetext', segKoShort(r.start) + ' 지점');
+    }
+    if (h1) {
+      h1.style.left = ePct + '%';
+      h1.setAttribute('aria-valuemin', String(Math.ceil(r.minSeg)));
+      h1.setAttribute('aria-valuemax', String(Math.round(r.total)));
+      h1.setAttribute('aria-valuenow', String(Math.round(r.end)));
+      h1.setAttribute('aria-valuetext', segKoShort(r.end) + ' 지점');
+    }
+    const hi = $('#segHi');
+    if (hi) { hi.style.left = sPct + '%'; hi.style.width = Math.max(0.8, ePct - sPct) + '%'; }
+    const num = $('#segLenNum');
+    if (num) num.textContent = String(Math.round(r.length));
+    const det = $('#segLenDetail');
+    if (det) det.textContent = `${clock(r.start)} ~ ${clock(r.end)}`;
+    const tot = $('#segTotal');
+    if (tot) tot.textContent = `총 ${clock(r.total)}`;
+    const sl = $('#segStartLbl'); if (sl) sl.textContent = clock(r.start);
+    const el = $('#segEndLbl'); if (el) el.textContent = clock(r.end);
+    const badge = $('#segBadge');
+    if (badge) badge.classList.toggle('is-dragging', Boolean(segDrag.active));
+    const summary = $('#segSummary');
+    if (summary) summary.textContent = `선택 구간: ${clock(r.start)} ~ ${clock(r.end)} (${Math.round(r.length)}초)`;
+    /* 빠른 선택 — 지금 구간과 맞는 단추에 불을 켠다 */
+    const chorusStart = Math.max(0, Math.min(Math.floor(r.total - r.minSeg), Math.round(r.total * 0.32)));
+    const chorusEnd = Math.min(r.total, chorusStart + 60);
+    const isFull = r.full;
+    const isChorus = !isFull && Math.abs(r.start - chorusStart) <= 1 && Math.abs(r.end - chorusEnd) <= 1;
+    const isOne = !isFull && !isChorus && Math.abs(r.length - Math.min(60, r.total)) <= 1;
+    segSetChip($('#btnSegFull'), isFull);
+    segSetChip($('#btnSegClip'), isOne);
+    segSetChip($('#btnSegChorus'), isChorus);
+    /* 듣기 단추 — 음악 메뉴에서 듣고 있으면 '멈춤' */
+    const pb = $('#btnSegPlay');
+    if (pb) pb.textContent = (playing && current === 'music') ? '❚❚ 멈춤' : '▶ 듣기';
+    /* 저장 화면의 '저장 구간' 줄도 같이 맞춘다 */
+    syncSaveSegInfo();
+  }
+
+  /** 구간이 바뀌었을 때 — 멈춰 있으면 미리보기를 구간 시작 자리로 옮긴다 (가사·그림이 그 시각 그대로) */
+  function segSyncPreview() {
+    if (playing) return;
+    const r = segRange();
+    if (!(r.total > 0)) return;
+    st.time = r.start;
+    visualTime = r.start;
+    dragFreezeT = null;
+    updateTimer();
+    draw();
+  }
+
+  /** 구간을 직접 지정한다 (null 이면 끝까지) */
+  function segSet(startSec, endSec, opts) {
+    const total = Math.max(0, S.tl.total || 0);
+    if (!(total > 0.05)) return;
+    const minSeg = segMinFor(total);
+    let start = Math.round(Number(startSec) || 0);
+    start = Math.max(0, Math.min(start, Math.floor(total - minSeg)));
+    let end;
+    if (endSec == null) end = total;
+    else end = Math.max(start + minSeg, Math.min(Math.round(Number(endSec) || 0), total));
+    if (end - start < minSeg) start = Math.max(0, Math.min(start, end - minSeg));
+    st.seg = { start, end: (end >= total - 0.001) ? 0 : end };
+    refreshSegUI();
+    segSyncPreview();
+    updateSaveUI();
+    if (opts && opts.play) segPlayFromStart();
+  }
+
+  /** 손잡이 하나만 움직인다 — 반대쪽 손잡이를 넘어가면 최소 구간만큼 떨어져 멈춘다 */
+  function segMoveHandle(which, sec) {
+    const total = Math.max(0, S.tl.total || 0);
+    if (!(total > 0.05)) return;
+    const minSeg = segMinFor(total);
+    const r = segRange();
+    if (which === 'start') {
+      const start = Math.max(0, Math.min(Math.round(sec), Math.floor(r.end - minSeg)));
+      st.seg = { start, end: r.end >= total - 0.001 ? 0 : r.end };
+    } else {
+      const end = Math.max(r.start + minSeg, Math.min(Math.round(sec), total));
+      st.seg = { start: r.start, end: end >= total - 0.001 ? 0 : end };
+    }
+    refreshSegUI();
+    segSyncPreview();
+    updateSaveUI();
+  }
+
+  /** 구간 전체를 5초씩 옆으로 옮긴다 (길이는 그대로) */
+  function segShift(delta) {
+    const r = segRange();
+    if (!(r.total > 0)) return;
+    const start = Math.max(0, Math.min(Math.floor(r.total - r.length), r.start + delta));
+    segSet(start, Math.min(r.total, start + r.length), { play: true });
+  }
+
+  /** 고른 구간을 처음부터 들려준다 (음악 메뉴 안에서는 끝나면 다시 처음으로 돌아와 되풀이) */
+  function segPlayFromStart() {
+    S.recalc();
+    const r = segRange();
+    if (!st.tracks.length || !(r.total > 0.05)) return;
+    startPlayback(r.start);
+  }
+
+  const segDrag = { active: false, which: null };
+  function segSecFromX(clientX) {
+    const area = $('#segTrackArea');
+    if (!area) return 0;
+    const rect = area.getBoundingClientRect();
+    if (!rect.width) return 0;
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return Math.round(pct * segRange().total);
+  }
+  function attachSegHandle(el, which) {
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      /* 끄는 동안은 화면(구간 시작 자리)만 따라오게 — 손을 떼면 그 구간을 들려준다 */
+      if (playing) pauseAudio();
+      segDrag.active = true;
+      segDrag.which = which;
+      el.classList.add('is-dragging');
+      try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* ignore */ }
+      segMoveHandle(which, segSecFromX(e.clientX));
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!segDrag.active || segDrag.which !== which) return;
+      segMoveHandle(which, segSecFromX(e.clientX));
+    });
+    const finish = (e) => {
+      if (!segDrag.active || segDrag.which !== which) return;
+      segDrag.active = false;
+      segDrag.which = null;
+      el.classList.remove('is-dragging');
+      try { el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      refreshSegUI();
+      segPlayFromStart();
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+    el.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 5 : 1;
+      const r = segRange();
+      const cur = which === 'start' ? r.start : r.end;
+      let next = cur;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = cur - step;
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = cur + step;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      /* 소리를 듣는 중에 키로 옮길 때도 손잡이를 집었을 때처럼 먼저 멈춘다 —
+         소리 위치와 화면 시각이 어긋나지 않게 (멈춘 채 새 구간 시작 자리를 보여 준다) */
+      if (playing) pauseAudio();
+      segMoveHandle(which, next);
+    });
+  }
+  function segTrackTap(e) {
+    if (e.target.closest('.seg-handle')) return;
+    if (playing) pauseAudio();
+    const sec = segSecFromX(e.clientX);
+    const r = segRange();
+    const which = Math.abs(sec - r.start) <= Math.abs(sec - r.end) ? 'start' : 'end';
+    segMoveHandle(which, sec);
+    segPlayFromStart();
+  }
+  function bindSeg() {
+    const card = $('#segCard');
+    if (!card) return;
+    attachSegHandle($('#segH0'), 'start');
+    attachSegHandle($('#segH1'), 'end');
+    const track = $('#segTrackArea');
+    if (track) track.addEventListener('pointerdown', segTrackTap);
+    $('#btnSegFull').addEventListener('click', () => segSet(0, null, { play: true }));
+    $('#btnSegClip').addEventListener('click', () => {
+      const r = segRange();
+      if (!(r.total > 0)) return;
+      const start = Math.min(r.start, Math.max(0, Math.floor(r.total - Math.min(60, r.total))));
+      segSet(start, Math.min(r.total, start + 60), { play: true });
+    });
+    $('#btnSegChorus').addEventListener('click', () => {
+      const r = segRange();
+      if (!(r.total > 0)) return;
+      const start = Math.max(0, Math.min(Math.floor(r.total - r.minSeg), Math.round(r.total * 0.32)));
+      segSet(start, Math.min(r.total, start + 60), { play: true });
+    });
+    $('#btnSegBack5').addEventListener('click', () => segShift(-5));
+    $('#btnSegFwd5').addEventListener('click', () => segShift(5));
+    $('#btnSegPlay').addEventListener('click', () => {
+      if (playing && current === 'music') pauseAudio();
+      else segPlayFromStart();
+    });
   }
 
   /* 음악 메뉴의 두 갈래 — 내 음원 가져오기(앞·기본) / 기본음악(연습용) */
@@ -1491,8 +1788,12 @@
     S.recalc();
     const i = st.tracks.indexOf(tr);
     const start = (S.tl.starts && S.tl.starts[i]) || 0;
+    /* 고른 음악 구간 밖의 곡을 눌러도 구간 밖은 틀지 않는다 — 구간 안이면 그 곡 시작부터, 밖이면 구간 시작부터 */
+    const rg = segRange();
+    const inRange = start >= rg.start - 0.01 && start < rg.end - 0.02;
     if (playing && playIdx === i) { pauseAudio(); syncMusic(); return; }
-    startPlayback(start, i);
+    if (inRange) startPlayback(start, i);
+    else startPlayback(rg.start || 0);
   }
 
   function syncMusic() {
@@ -1570,6 +1871,7 @@
     const mineEmpty = $('#mineEmpty');
     if (mineEmpty) mineEmpty.hidden = st.tracks.length > 0;
     updateSaveUI();
+    refreshSegUI();
   }
 
   function bindTrackClicks() {
@@ -1695,9 +1997,18 @@
   function startPlayback(from, preferIdx) {
     if (!st.tracks.length) return;
     S.recalc();
-    const total = S.tl.total || 0;
-    const t = S.clamp(from == null ? 0 : from, 0, total || 0);
-    let i = (preferIdx != null && st.tracks[preferIdx]) ? preferIdx : trackIndexAt(t);
+    const rgS = segRange();
+    const total = rgS.total || 0;
+    /* 시작은 늘 고른 음악 구간 안에서 — 구간 밖이거나 끝에 닿았으면 구간 처음부터 */
+    let t = from == null ? rgS.start : (Number(from) || 0);
+    if (rgS.total > 0 && (t < rgS.start - 0.01 || t >= rgS.end - 0.02)) t = rgS.start;
+    t = S.clamp(t, 0, total || 0);
+    let i = -1;
+    if (preferIdx != null && st.tracks[preferIdx]) {
+      const ps = (S.tl.starts && S.tl.starts[preferIdx]) || 0;
+      if (rgS.total <= 0 || (ps >= rgS.start - 0.01 && ps < rgS.end - 0.02)) i = preferIdx;
+    }
+    if (i < 0) i = trackIndexAt(t);
     if (i < 0) i = 0;
     const tr = st.tracks[i];
     if (!tr) return;
@@ -1772,21 +2083,27 @@
     return tr._durTrying;
   }
 
-  /** 다음 곡으로 — 곡이 끝났을 때 한 번만 넘어가게 잠금 */
+  /** 다음 곡으로 — 곡이 끝났을 때 한 번만 넘어가게 잠금.
+      고른 음악 구간의 끝에 닿으면: 음악 메뉴에서는 구간 처음으로 되돌아가 되풀이,
+      무대(첫 화면·꾸미기)에서는 구간 끝에서 멈춘다. */
   function goNextTrack() {
     if (performance.now() - trackStartAt < 320) return;
     if (!playing) return;
-    if (playIdx + 1 < st.tracks.length) {
-      startPlayback((S.tl.starts && S.tl.starts[playIdx + 1]) || 0);
+    const rg = segRange();
+    const nextStart = (S.tl.starts && S.tl.starts[playIdx + 1]);
+    if (playIdx + 1 < st.tracks.length && nextStart != null && nextStart < rg.end - 0.02) {
+      startPlayback(nextStart);
       return;
     }
-    finishPlayback();
+    if (current === 'music') { startPlayback(rg.start); return; }
+    finishPlayback(rg.end);
   }
 
-  function finishPlayback() {
+  function finishPlayback(endT) {
     playing = false;
     try { S.engine.stop(); } catch (e) { /* ignore */ }
-    st.time = S.tl.total || 0;
+    const rg = segRange();
+    st.time = (endT != null) ? endT : rg.end;
     visualTime = st.time;
     dragFreezeT = null;
     stopLoop();
@@ -1808,8 +2125,9 @@
     playing = false;
     playIdx = 0;
     trackStartAt = 0;
-    st.time = 0;
-    visualTime = 0;
+    const rg = segRange();
+    st.time = rg.start || 0;
+    visualTime = st.time;
     dragFreezeT = null;
     seekDragging = false;
     resetCenterSmooth();
@@ -2669,7 +2987,7 @@
     rafId = requestAnimationFrame(tick);
   }
 
-  /** 재생 중 시간 따라가기 — 곡이 끝나면 다음 곡으로 넘어간다 */
+  /** 재생 중 시간 따라가기 — 곡이 끝나면 다음 곡으로, 고른 구간 끝에 닿으면 되풀이/멈춤 */
   function advancePlayback() {
     /* 시간바를 손가락으로 끄는 동안에는 화면 시간을 손가락에 맡긴다
        (소리는 그대로 흐르고, 손을 떼면 그 자리로 옮긴다) */
@@ -2679,11 +2997,21 @@
     const starts = S.tl.starts || [];
     const local = Math.max(0, S.engine.currentTime() || 0);
     const dur = tr.duration || 0;
-    st.time = (starts[playIdx] || 0) + (dur ? Math.min(local, dur) : local);
+    const abs = (starts[playIdx] || 0) + (dur ? Math.min(local, dur) : local);
+    const rg = segRange();
+    /* 고른 음악 구간의 끝 — 음악 메뉴에서 듣는 중이면 구간 처음부터 되풀이 */
+    if (rg.total > 0 && abs >= rg.end - 0.03) {
+      if (current === 'music') { startPlayback(rg.start); return; }
+      finishPlayback(rg.end);
+      return;
+    }
+    st.time = Math.max(rg.start, abs);
     /* 곡 길이를 모르면(0) 끝을 판단하지 않는다 — 전체 길이 기준으로 멈춰 버리지 않게 */
     if (dur > 0 && local >= dur - 0.08) {
-      if (playIdx + 1 < st.tracks.length) { goNextTrack(); return; }
-      finishPlayback();
+      const nextStart = starts[playIdx + 1];
+      if (playIdx + 1 < st.tracks.length && nextStart != null && nextStart < rg.end - 0.02) { goNextTrack(); return; }
+      if (current === 'music') { startPlayback(rg.start); return; }
+      finishPlayback(rg.end);
       return;
     }
     visualTime = st.time;
@@ -2705,7 +3033,10 @@
   async function togglePlay() {
     if (!st.tracks.length) { toast('먼저 2. 음악에서 노래를 골라 주세요', 'err'); return; }
     if (playing) { pauseAudio(); return; }
-    startPlayback(st.time >= (S.tl.total || 0) - 0.05 ? 0 : st.time);
+    /* 고른 음악 구간의 끝에서 멈춰 있었으면 다시 구간 처음부터 */
+    const rg = segRange();
+    const t = (st.time >= rg.end - 0.05 || st.time < rg.start - 0.05) ? rg.start : st.time;
+    startPlayback(t);
   }
 
   /* 미리보기 빈 곳을 톡 — 인스타 릴스처럼 재생 ↔ 멈춤 (가운데에 잠깐 표시)
@@ -2735,7 +3066,8 @@
       const starts = S.tl.starts || [];
       const tr = st.tracks[playIdx];
       const local = Math.max(0, S.engine.currentTime() || 0);
-      st.time = (starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local);
+      const rgP = segRange();
+      st.time = S.clamp((starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local), rgP.start, rgP.end);
       try { S.engine.pause(); } catch (e) { /* ignore */ }
     } else {
       /* 화면은 ▶ 인데 소리만 살아 있는 상태(백그라운드에서 돌아온 뒤)까지 확실히 끈다 */
@@ -2788,7 +3120,8 @@
         const starts = S.tl.starts || [];
         const tr = st.tracks[playIdx];
         const local = Math.max(0, eng.currentTime() || 0);
-        st.time = (starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local);
+        const rgV = segRange();
+        st.time = S.clamp((starts[playIdx] || 0) + (tr && tr.duration > 0 ? Math.min(local, tr.duration) : local), rgV.start, rgV.end);
         try { eng.silence(); } catch (e) { /* ignore */ }
         playing = false;
         stopLoop();
@@ -2803,9 +3136,11 @@
   }
 
   function updateTimer() {
-    const total = S.tl.total || 0;
+    /* 고른 음악 구간이 있으면 끝 시간은 구간 끝 — 전곡이면 지금처럼 전체 길이 */
+    const rgT = segRange();
+    const endT = rgT.total > 0 ? rgT.end : 0;
     const t = $('#timer');
-    if (t) t.textContent = `${clock(st.time)} / ${clock(total)}`;
+    if (t) t.textContent = `${clock(st.time)} / ${clock(endT)}`;
     syncSeek();
   }
 
@@ -2838,29 +3173,37 @@
 
   function seekTotal() { return Math.max(0, S.tl.total || 0); }
 
-  /** 시간바·손잡이·채움 막대를 지금 시간에 맞춘다 (재생 중에는 30fps 로 함께 움직인다) */
+  /** 시간바·손잡이·채움 막대를 지금 시간에 맞춘다 (재생 중에는 30fps 로 함께 움직인다)
+      고른 음악 구간이 있으면 시간바 전체가 그 구간(start~end)을 가리킨다 — 실제 음악 시각 그대로 */
   function syncSeek() {
     const s = $('#seekBar');
     if (!s) return;
     const total = seekTotal();
+    const rgK = segRange();
     /* 음원이 없거나(초기화 후 포함) 길이를 아직 모를 때 — 비활성 */
     const off = !st.tracks.length || !(total > 0.25);
     if (s.disabled !== off) s.disabled = off;
-    const max = Math.max(1, Math.round(total * 10) / 10);
+    const lo = off ? 0 : rgK.start;
+    let hi = off ? 1 : rgK.end;
+    if (!(hi - lo > 0.05)) hi = lo + 1;
+    const loAttr = Math.round(lo * 10) / 10;
+    const max = Math.max(lo + 0.1, Math.round(hi * 10) / 10);
+    if (Math.abs((Number(s.min) || 0) - loAttr) > 0.01) s.min = String(loAttr);
     if (Math.abs((Number(s.max) || 0) - max) > 0.01) s.max = String(max);
-    const tt = S.clamp(Number(st.time) || 0, 0, max);
+    const tt = S.clamp(Number(st.time) || 0, lo, max);
     /* 끄는 중에는 손가락이 잡고 있는 값을 건드리지 않는다 */
     if (!seekDragging && Math.abs((Number(s.value) || 0) - tt) > 0.01) s.value = String(tt);
-    const p = off ? 0 : S.clamp(tt / total, 0, 1) * 100;
+    const p = off ? 0 : S.clamp((tt - lo) / Math.max(0.1, max - lo), 0, 1) * 100;
     s.style.setProperty('--seek-p', p.toFixed(2) + '%');
-    s.setAttribute('aria-valuetext', `${clock(tt)} / ${clock(total)}`);
+    s.setAttribute('aria-valuetext', `${clock(tt)} / ${clock(max)}`);
   }
 
   /** 끄는 동안 — 타이머·가사·미리보기만 그 시간으로 (소리는 건드리지 않는다) */
   function previewSeek(t) {
     const total = seekTotal();
     if (!st.tracks.length || !(total > 0.25)) return;
-    const tt = S.clamp(t, 0, total);
+    const rgP = segRange();
+    const tt = S.clamp(t, rgP.start, rgP.end);
     st.time = tt;
     visualTime = tt;
     dragFreezeT = tt;
@@ -2872,7 +3215,8 @@
   function commitSeek(t) {
     const total = seekTotal();
     if (!st.tracks.length || !(total > 0.25)) return;
-    const tt = S.clamp(t, 0, total);
+    const rgC = segRange();
+    const tt = S.clamp(t, rgC.start, rgC.end);
     dragFreezeT = null;
     st.time = tt;
     visualTime = tt;
@@ -2880,6 +3224,13 @@
     const again = Math.abs(tt - lastSeekCommit) < 0.02;
     lastSeekCommit = tt;
     if (!again) {
+      /* 구간 끝까지 끌면 그 자리에서 멈춘다 (재생 중이면 정지) */
+      if (tt >= rgC.end - 0.02) {
+        if (playing) { finishPlayback(rgC.end); return; }
+        updateTimer();
+        draw();
+        return;
+      }
       const i = trackIndexAt(tt);
       if (playing && i >= 0 && i !== playIdx) {
         /* 끌어서 옮긴 자리가 다른 곡이면 그 곡을 그 지점부터 튼다 */
@@ -5580,11 +5931,43 @@
     if (n) {
       btn.disabled = false;
       $('#saveLabel').textContent = '영상 저장';
-      $('#saveSub').textContent = n > 1 ? `${qTxt} · ${clock(total)} · ${n}곡 이어서` : `${qTxt} · ${clock(total)} · ${tr.name}`;
+      /* 고른 음악 구간이 있으면 저장될 길이를 그대로 보여 준다: '1080×1920 · 1분 (0:45~1:45)' */
+      const r = segRange();
+      if (r.total > 0 && !r.full) {
+        $('#saveSub').textContent = `${qTxt} · ${segKoShort(r.length)} (${clock(r.start)}~${clock(r.end)})`;
+      } else {
+        $('#saveSub').textContent = n > 1 ? `${qTxt} · ${clock(total)} · ${n}곡 이어서` : `${qTxt} · ${clock(total)} · ${tr.name}`;
+      }
     } else {
       btn.disabled = true;
       $('#saveLabel').textContent = '영상 저장';
       $('#saveSub').textContent = '노래를 먼저 골라 주세요';
+    }
+    syncSaveSegInfo();
+  }
+
+  /** 꾸미기·저장 화면의 '저장 구간' 줄 — 전곡인지 잘라 저장하는지 한눈에 */
+  function syncSaveSegInfo() {
+    const box = $('#saveSeg');
+    if (!box) return;
+    const main = $('#saveSegMain'), sub = $('#saveSegSub');
+    const n = st.tracks.length;
+    const total = n ? (S.tl.total || 0) : 0;
+    const r = segRange();
+    if (!n || !(total > 0.05) || !(r.total > 0)) {
+      box.classList.remove('is-cut');
+      if (main) main.textContent = '전곡 0:00';
+      if (sub) sub.textContent = '노래를 먼저 골라 주세요';
+      return;
+    }
+    const cut = !r.full;
+    box.classList.toggle('is-cut', cut);
+    if (cut) {
+      if (main) main.textContent = `${segKoShort(r.length)} (${clock(r.start)}~${clock(r.end)})`;
+      if (sub) sub.textContent = `전곡 ${clock(r.total)}`;
+    } else {
+      if (main) main.textContent = `전곡 ${clock(r.total)}`;
+      if (sub) sub.textContent = `${clock(r.start)} ~ ${clock(r.end)}`;
     }
   }
 
@@ -5594,7 +5977,8 @@
     S.recalc();
     if (S.tl.total < 1) { toast('노래가 너무 짧아요', 'err'); return; }
     pauseAudio();
-    st.time = 0;
+    /* 고른 음악 구간이 있으면 그 시작 자리부터 저장한다 */
+    st.time = segRange().start;
     const job = { cancelled: false, rec: null, timer: null, guard: 0 };
     exporting = job;
     showView('saving', false);
@@ -5930,7 +6314,15 @@
     setProgress({ pct: 3, note: `${qLabel} · ${OW}×${OH} 준비 중…` });
     await ensureTrackDurations();
     if (!exporting || exporting.cancelled) return null;
-    const duration = Math.max(0.1, S.tl.total || 0);
+    /* 고른 음악 구간 [clipStart, clipEnd) 만 저장한다 — 전곡이면 0 ~ 전체 길이(예전과 똑같다).
+       영상은 전체 음악 시각 clipStart ~ clipEnd 의 그림(자막·사진·이퀄 포함)을 담고,
+       저장 타임스탬프는 0 부터 다시 세며, 길이는 정확히 clipEnd - clipStart 초(프레임 수)다. */
+    const rgX = segRange();
+    const clipStart = rgX.start;
+    const clipEnd = rgX.end;
+    const fStart = Math.round(clipStart * FPS);
+    const fEnd = Math.max(fStart + 1, Math.round(clipEnd * FPS));
+    const totalFrames = fEnd - fStart;
 
     /* 음원은 한 곡씩만 풀어서 쓰고 바로 버린다 — 5곡을 한꺼번에 메모리에 올리지 않는다 */
     const SR = 48000;
@@ -6019,10 +6411,10 @@
 
     /* 첫 그림을 먼저 그려 두고, 비어 있으면 한 박자 기다렸다 다시 그린다
        (사진·글꼴이 화면에 올라오기 전에 그려지는 경우) */
-    paintOut(0);
+    paintOut(clipStart);
     if (outLooksBlank()) {
       await new Promise((r) => { try { requestAnimationFrame(() => r()); } catch (e) { setTimeout(r, 16); } });
-      paintOut(0);
+      paintOut(clipStart);
     }
     /* 예열 — 페이지를 새로 연 뒤 **첫 저장에서만** 앞부분이 검게 나오는 기기가 있었다.
        (같은 페이지에서 두 번째 저장부터는 정상) 그래서 같은 설정으로 몇 프레임 미리 돌려 보고 버린다. */
@@ -6031,15 +6423,14 @@
       warm.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
       for (let k = 0; k < 4; k++) {
         if (!exporting || exporting.cancelled) break;
-        paintOut(k / FPS);
+        paintOut(clipStart + k / FPS);
         const wf = new VideoFrame(outCv, { timestamp: k * Math.round(1000000 / FPS), duration: Math.round(1000000 / FPS) });
         try { warm.encode(wf, { keyFrame: k === 0 }); } finally { wf.close(); }
       }
       await warm.flush();
       try { warm.close(); } catch (e) { /* ignore */ }
     } catch (e) { /* 예열이 안 되면 그냥 진행한다 */ }
-    paintOut(0);
-    const totalFrames = Math.max(1, Math.round(duration * FPS));
+    paintOut(clipStart);
     let doneFrames = 0;
     const CH = 4096;
     const segTotal = Math.max(1, st.tracks.length);
@@ -6062,10 +6453,13 @@
         if (!exporting || exporting.cancelled || encErr || aErr) break;
         const tr = st.tracks[ti];
         const starts = S.tl.starts || [];
-        const segStart = Math.max(0, starts[ti] || 0);
-        const segEnd = ti + 1 < st.tracks.length
-          ? Math.min(duration, starts[ti + 1] || segStart)
-          : duration;
+        const trackStart = Math.max(0, starts[ti] || 0);
+        const trackEnd = ti + 1 < st.tracks.length
+          ? Math.min(rgX.total, starts[ti + 1] || trackStart)
+          : rgX.total;
+        /* 고른 음악 구간 [clipStart, clipEnd) 과 이 곡이 겹치는 부분만 담는다 */
+        const segStart = Math.max(trackStart, clipStart);
+        const segEnd = Math.min(trackEnd, clipEnd);
         if (segEnd - segStart < 0.001) continue;
 
         let buf = null;
@@ -6081,8 +6475,13 @@
         let localT = 0;
         S.engine.levelOverride = spec ? (() => spec.at(localT)) : null;
 
-        const firstFrame = Math.round(segStart * FPS);
-        const lastFrame = ti + 1 < st.tracks.length ? Math.min(totalFrames, Math.round(segEnd * FPS)) : totalFrames;
+        /* 전체 음악 시각의 프레임 번호(i)는 그대로 쓰고(사진·가사·이퀄 시각),
+           저장 타임스탬프와 키프레임만 clipStart 에서 0부터 다시 센다 */
+        const firstFrame = Math.max(fStart, Math.round(trackStart * FPS));
+        let lastFrame = Math.min(fEnd, Math.round(trackEnd * FPS));
+        /* 구간 끝이 이 곡 안에 있으면(마지막으로 담을 곡) 남은 프레임을 끝까지 채운다 */
+        if (clipEnd <= trackEnd + 0.001 || ti === st.tracks.length - 1) lastFrame = fEnd;
+        if (lastFrame <= firstFrame) { buf = null; continue; }
         const venc = ensureVideoEncoder();
         if (!venc) throw new Error('영상 인코더를 쓸 수 없어요');
         for (let i = firstFrame; i < lastFrame; i++) {
@@ -6094,13 +6493,14 @@
           if (!exporting || exporting.cancelled || encErr) break;
 
           const gtime = i / FPS;
-          localT = Math.max(0, gtime - segStart);
+          const outIdx = i - fStart;
+          localT = Math.max(0, gtime - trackStart);
           const tD0 = PROF ? performance.now() : 0;
           paintOut(gtime);
           const tD1 = PROF ? performance.now() : 0;
-          const frame = new VideoFrame(outCv, { timestamp: Math.round((i * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
+          const frame = new VideoFrame(outCv, { timestamp: Math.round((outIdx * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
           const tF0 = PROF ? performance.now() : 0;
-          try { venc.encode(frame, { keyFrame: i % (FPS * 5) === 0 }); }
+          try { venc.encode(frame, { keyFrame: outIdx % (FPS * 5) === 0 }); }
           finally { frame.close(); }
           if (PROF) {
             addT('draw', tD1 - tD0);
@@ -6110,21 +6510,24 @@
           }
 
           doneFrames++;
-          if (i % 15 === 0 || i === totalFrames - 1) {
+          if (outIdx % 15 === 0 || outIdx === totalFrames - 1) {
             const pct = 6 + (doneFrames / totalFrames) * 76;
             setProgress({ pct, note: `${qLabel}로 만드는 중 · ${Math.round(pct)}%` });
             await nextTask();
           }
         }
 
-        /* 이 곡의 소리를 차례로 담는다 (여러 곡이면 그대로 이어 붙는다) */
+        /* 이 곡의 소리 중 고른 구간에 들어가는 부분만 잘라 차례로 담는다 (여러 곡이면 그대로 이어 붙는다) */
         if (buf && audioEncoder) {
+          const rate = buf.sampleRate;
           const n = buf.length;
           const c0 = buf.getChannelData(0);
           const c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : c0;
-          for (let at = 0; at < n; at += CH) {
+          const at0 = Math.max(0, Math.min(n, Math.round((segStart - trackStart) * rate)));
+          const at1 = Math.max(at0, Math.min(n, Math.round((segEnd - trackStart) * rate)));
+          for (let at = at0; at < at1; at += CH) {
             if (!exporting || exporting.cancelled || aErr) break;
-            const cnt = Math.min(CH, n - at);
+            const cnt = Math.min(CH, at1 - at);
             if (cnt < 128) break;
             const planar = new Float32Array(cnt * 2);
             planar.set(c0.subarray(at, at + cnt), 0);
@@ -6132,10 +6535,10 @@
             const ad = new AudioData({
               format: 'f32-planar', sampleRate: buf.sampleRate,
               numberOfFrames: cnt, numberOfChannels: 2,
-              timestamp: Math.round((segStart + at / buf.sampleRate) * 1000000), data: planar
+              timestamp: Math.max(0, Math.round((trackStart + at / rate - clipStart) * 1000000)), data: planar
             });
             try { audioEncoder.encode(ad); } finally { ad.close(); }
-            if (at % (CH * 40) === 0) {
+            if ((at - at0) % (CH * 40) === 0) {
               setProgress({ pct: 84 + (ti / segTotal) * 12, note: '음악을 담는 중…' });
               await nextTask();
             }
@@ -6198,7 +6601,11 @@
       if (job && job.cancelled) { resolve(null); return; }
       R().showSel = false;
       R().setFullRes(true);
-      R().draw(0);
+      /* 고른 음악 구간만 녹화한다 — 첫 그림·재생 시작·녹화 시간 모두 그 구간 기준 */
+      const rgRec = segRange();
+      const clipFrom = rgRec.total > 0 ? rgRec.start : 0;
+      const clipLen = Math.max(0.1, rgRec.total > 0 ? (rgRec.end - rgRec.start) : (S.tl.total || 0));
+      R().draw(clipFrom);
       let stream;
       try { stream = cv.captureStream(30); }
       catch (e) {
@@ -6245,10 +6652,10 @@
         resolve(blob.size > 800 ? { blob, filename: exportFileName().replace(/\.mp4$/, '.' + chosen.ext) } : null);
       };
 
-      startPlayback(0);
+      startPlayback(clipFrom);
       if (!rafId) startLoop();
       const startedAt = performance.now();
-      const total = Math.max(0.1, S.tl.total);
+      const total = clipLen;
       const timer = setInterval(() => {
         const t = Math.min(total, (performance.now() - startedAt) / 1000);
         setProgress({ pct: (t / total) * 98, note: '영상 녹화하는 중… 이 화면을 닫지 마세요' });
@@ -6410,6 +6817,8 @@
       photos,
       photoDur: st.bg.photoDur,
       tracks,
+      /* 고른 음악 구간 — 예전에 저장해 둔 작업(seg 없음)은 전곡(0,0)으로 읽는다 */
+      seg: { start: Number(st.seg && st.seg.start) || 0, end: Number(st.seg && st.seg.end) || 0 },
       cues: st.cues || [],
       cueName: st.cueName || '',
       bg: { fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, view: st.bg.view || {} },
@@ -6542,6 +6951,12 @@
       }
       st.activeId = st.tracks.length ? st.tracks[0].id : null;
       st.tracks.forEach((tr) => { if (!(tr.duration > 0)) ensureDuration(tr); });
+    }
+    /* 4-1) 음악 구간 — 예전 임시 저장에는 이 값이 없으니 그때는 전곡으로 */
+    if (d.seg && typeof d.seg === 'object') {
+      st.seg = { start: Number(d.seg.start) || 0, end: Number(d.seg.end) || 0 };
+    } else {
+      st.seg = { start: 0, end: 0 };
     }
     /* 5) 가사 */
     if (Array.isArray(d.cues)) { st.cues = d.cues; st.cueName = d.cueName || ''; }
@@ -6677,6 +7092,7 @@
         id: t.id, name: t.name, builtin: t.builtin || null, url: t.url,
         objectUrl: !!t.objectUrl, file: t.file || null, duration: Number(t.duration) || 0
       })),
+      seg: { start: Number(st.seg && st.seg.start) || 0, end: Number(st.seg && st.seg.end) || 0 },
       activeId: st.activeId || null
     };
   }
@@ -6689,7 +7105,8 @@
       eq: s.eq, eqc: s.eqChosen, fx: s.fx, fit: s.fit, bk: s.bgKind, op: s.opacity,
       pd: s.photoDur, pz: s.panMode, vw: s.view, ph: s.photos, el: s.els,
       ex: s.extras, cu: s.cues, cn: s.cueName,
-      tr: s.tracks.map((t) => (t.builtin ? 'b:' + t.builtin : t.id))
+      tr: s.tracks.map((t) => (t.builtin ? 'b:' + t.builtin : t.id)),
+      sg: s.seg
     });
   }
 
@@ -6867,6 +7284,8 @@
     st.extras = (undoPlain(s.extras) || []).filter((x) => x && x.id);
     st.cues = undoPlain(s.cues) || [];
     st.cueName = s.cueName || '';
+    /* 음악 구간 — 되돌리기 전에 고르고 있던 구간으로 (기록이 없으면 전곡) */
+    st.seg = s.seg ? { start: Number(s.seg.start) || 0, end: Number(s.seg.end) || 0 } : { start: 0, end: 0 };
 
     /* 음악 — 담아 둔 곡 목록을 그대로 돌려놓는다 */
     st.tracks = (s.tracks || []).map((t) => {
@@ -6923,6 +7342,7 @@
         fx: st.fx.kind, fxAmount: st.fx.amount, fxKinds: fxKindsNow(), fxSpeed: st.fx.speed, fxSize: st.fx.size,
         anim: st.anim, lyricPtKo: lyricPtKo(), lyricPtEn: lyricPtEn(), saveQ: saveQ(),
         fit: st.bg.fit, bgKind: st.bg.bgKind, opacity: st.bg.opacity, muted: muted,
+        seg: { start: Number(st.seg && st.seg.start) || 0, end: Number(st.seg && st.seg.end) || 0 },
         els: st.els, extras: st.extras, photoDur: st.bg.photoDur, template: st.template || null
       }));
     } catch (e) { /* ignore */ }
@@ -6966,6 +7386,7 @@
         try { if (S.engine && S.engine.setMuted) S.engine.setMuted(true); } catch (e) { /* ignore */ }
       }
       if (d.photoDur) st.bg.photoDur = d.photoDur;
+      if (d.seg && typeof d.seg === 'object') st.seg = { start: Number(d.seg.start) || 0, end: Number(d.seg.end) || 0 };
       if (d.template && TEMPLATES.some((x) => x.key === d.template)) st.template = d.template;
       if (d.els) {
         ['title', 'sub', 'lyrics'].forEach((k) => {

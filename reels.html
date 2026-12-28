@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <script>
   /* 빌드 표시 — 화면에는 나오지 않는다 (콘솔·html[data-build]로만 확인) */
-  window.PLREELS_BUILD = '20261217b';
+  window.PLREELS_BUILD = '20261228a';
   document.documentElement.dataset.build = window.PLREELS_BUILD;
   try { console.info('[plshop] build', window.PLREELS_BUILD); } catch (e) { /* ignore */ }
 </script>
@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Playfair+Display:ital,wght@0,700;1,700&family=Caveat:wght@400;600&display=swap" />
 <link rel="stylesheet" href="https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css" />
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
-<link rel="stylesheet" href="reels.css?v=20261217b" />
+<link rel="stylesheet" href="reels.css?v=20261228a" />
 </head>
 <body>
 
@@ -620,6 +620,37 @@
 
             <p class="music-tip" id="mineEmpty">아직 가져온 음원이 없어요 — 위의 ‘파일 열기’를 눌러 주세요</p>
           </div>
+
+          <!-- 음악 구간 — 프레임공방처럼 곡 전체가 아니라 고른 구간만 미리듣고 저장한다.
+               곡이 담겼을 때만 보이고(JS hidden), 자막·사진·이퀄·재생바는 실제 음악 시각(start~end)을 그대로 쓴다. -->
+          <div class="seg-card" id="segCard" hidden>
+            <div class="seg-top">
+              <div class="seg-badge" id="segBadge">
+                <span class="seg-big"><b id="segLenNum">0</b><i>초</i></span>
+                <span class="seg-detail" id="segLenDetail">0:00 ~ 0:00</span>
+              </div>
+              <span class="seg-total" id="segTotal">총 0:00</span>
+            </div>
+            <div class="seg-presets" role="group" aria-label="음악 구간 빠른 선택">
+              <button type="button" class="seg-chip is-on" id="btnSegFull" aria-pressed="true">전체 음악</button>
+              <button type="button" class="seg-chip" id="btnSegClip" aria-pressed="false">1분 구간</button>
+              <button type="button" class="seg-chip" id="btnSegChorus" aria-pressed="false">후렴쯤</button>
+            </div>
+            <div class="seg-labels"><span>시작 <b id="segStartLbl">0:00</b></span><span>끝 <b id="segEndLbl">0:00</b></span></div>
+            <div class="seg-track" id="segTrack">
+              <div class="seg-track-area" id="segTrackArea">
+                <div class="seg-rail"><i id="segHi"></i></div>
+                <div class="seg-handle" id="segH0" style="left:0%;" role="slider" tabindex="0" aria-label="음악 시작 지점" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><em class="seg-knob"></em></div>
+                <div class="seg-handle" id="segH1" style="left:100%;" role="slider" tabindex="0" aria-label="음악 끝 지점" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><em class="seg-knob"></em></div>
+              </div>
+            </div>
+            <p class="sr-only" id="segSummary">선택 구간: 0:00 ~ 0:00 (0초)</p>
+            <div class="seg-actions">
+              <button type="button" class="seg-act" id="btnSegBack5">⏪ 5초</button>
+              <button type="button" class="seg-act seg-play" id="btnSegPlay">▶ 듣기</button>
+              <button type="button" class="seg-act" id="btnSegFwd5">⏩ 5초</button>
+            </div>
+          </div>
         </div>
 
         <div class="view-foot">
@@ -963,6 +994,12 @@
             <button type="button" class="eq-chip is-on" data-q="1080" title="유튜브에 올릴 1080p 화질" aria-pressed="true">1080p <b>유튜브</b></button>
             <button type="button" class="eq-chip" data-q="720" title="더 빨리 만드는 720p 화질" aria-pressed="false">720p <b>빠름</b></button>
           </div>
+          <!-- 저장될 음악 구간 — 음악 메뉴에서 고른 구간(전곡 또는 1분 등)을 저장 직전에도 분명하게 -->
+          <div class="opt-label">저장 구간</div>
+          <div class="save-seg" id="saveSeg">
+            <b class="ss-main" id="saveSegMain">전곡 0:00</b>
+            <span class="ss-sub" id="saveSegSub">0:00 ~ 0:00</span>
+          </div>
         </div>
         <div class="view-foot">
           <button type="button" class="btn-save" id="btnSave">
@@ -1089,11 +1126,11 @@
 
 <div id="toast-wrap" aria-live="polite"></div>
 
-<script src="js/core.js?v=20261217b"></script>
-<script src="js/lyrics.js?v=20261217b"></script>
-<script src="js/audio.js?v=20261217b"></script>
-<script src="js/pl-render.js?v=20261217b"></script>
-<script src="js/reels-app.js?v=20261217b"></script>
+<script src="js/core.js?v=20261228a"></script>
+<script src="js/lyrics.js?v=20261228a"></script>
+<script src="js/audio.js?v=20261228a"></script>
+<script src="js/pl-render.js?v=20261228a"></script>
+<script src="js/reels-app.js?v=20261228a"></script>
 <script>
   /* 홈 화면 설치(PWA)용 서비스 워커 등록 — 실패해도 앱은 그대로 동작한다 */
   if ('serviceWorker' in navigator) {
