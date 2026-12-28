@@ -328,25 +328,97 @@
     return out.length ? out : [src.trim()];
   }
 
+  /* ---------- 배경 사진 · 영상 (2026-12-28) ----------
+     영상도 사진과 같은 자리에 담는다. 사진은 bg.photoDur 초, 영상은 잘라 낸 길이
+     (trim.end - trim.start) 만큼 한 바퀴에서 차지한다. 영상이 하나도 없으면
+     시각 계산은 예전(photoDur 균일)과 똑같이 돈다. */
+  function isVideoRec(rec) { return !!(rec && rec.kind === 'video'); }
+  function mediaSrc(rec) { return isVideoRec(rec) ? (rec && rec.video) : (rec && rec.img); }
+  function mediaReady(rec) {
+    if (!rec) return false;
+    if (isVideoRec(rec)) return !!(rec.video && rec.video.videoWidth > 0);
+    return !!(rec.img && rec.img.naturalWidth > 0);
+  }
+  function photoDurNow() { return Math.max(1.5, Number((S.state.bg || {}).photoDur) || 4); }
+  function mediaDur(rec) {
+    if (isVideoRec(rec)) {
+      const tr = rec.trim || {};
+      const a = Math.max(0, Number(tr.start) || 0);
+      const d0 = Math.max(0, Number(rec.duration) || 0);
+      let b = Number(tr.end) > a ? Number(tr.end) : (d0 > 0 ? d0 : Number(tr.end) || 0);
+      if (d0 > 0 && b > d0) b = d0;
+      const d = b - a;
+      return Math.max(0.05, d > 0 ? d : Math.max(0.05, d0));
+    }
+    return photoDurNow();
+  }
+  function mediaAt(list, t) {
+    const n = list.length;
+    const tt = Math.max(0, t);
+    let anyVideo = false;
+    for (let k = 0; k < n; k++) { if (isVideoRec(list[k])) { anyVideo = true; break; } }
+    if (!anyVideo) {
+      const dur = photoDurNow();
+      const round = Math.floor(tt / dur);
+      return { i: round % n, local: tt - round * dur, dur, cycle: dur * n };
+    }
+    let cycle = 0;
+    for (let k = 0; k < n; k++) cycle += mediaDur(list[k]);
+    if (!(cycle > 0)) cycle = 1;
+    let p = tt % cycle;
+    for (let i = 0; i < n; i++) {
+      const d = mediaDur(list[i]);
+      if (p < d - 1e-9 || i === n - 1) return { i, local: Math.max(0, Math.min(p, d)), dur: d, cycle };
+      p -= d;
+    }
+    return { i: n - 1, local: 0, dur: mediaDur(list[n - 1]), cycle };
+  }
+
   /* ---------- 배경 사진 ---------- */
   function photoList() {
     const bg = S.state.bg || {};
     if (!Array.isArray(bg.photos) || !bg.photos.length) return null;
-    const list = bg.photos.map((id) => S.images.get(id)).filter((r) => r && r.img && r.img.naturalWidth);
+    const list = bg.photos.map((id) => S.images.get(id)).filter((r) => mediaReady(r));
     return list.length ? list : null;
   }
 
+  /** 지금 시각(t)에 화면에 나오는 미디어 — reels-app 이 영상 프레임을 맞추는 데 쓴다 */
+  R.mediaAt = function (t) {
+    const list = photoList();
+    if (!list) return null;
+    const at = mediaAt(list, t);
+    return { index: at.i, local: at.local, dur: at.dur, cycle: at.cycle, rec: list[at.i], next: list[(at.i + 1) % list.length] };
+  };
+  R.mediaList = function () { return photoList(); };
+  R.mediaDur = mediaDur;
+  R.isVideoRec = isVideoRec;
+  /** 이 미디어가 한 바퀴에서 시작하는 시각 (초) */
+  R.mediaStart = function (rec) {
+    const list = photoList();
+    if (!list || !rec) return 0;
+    let s = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] === rec) return s;
+      s += mediaDur(list[i]);
+    }
+    return s;
+  };
+
   function drawOnePhoto(rec, t, alpha, view, opts) {
-    const img = rec.img;
-    if (!img || !img.naturalWidth) return;
+    const vid = isVideoRec(rec);
+    const img = mediaSrc(rec);
+    if (!img) return;
+    const iw0 = vid ? (img.videoWidth || 0) : (img.naturalWidth || 0);
+    const ih0 = vid ? (img.videoHeight || 0) : (img.naturalHeight || 0);
+    if (!iw0 || !ih0) return;
     const bg = S.state.bg || {};
     const fit = (opts && opts.fit) || bg.fit || 'cover';
     const zoom = Math.max(0.4, (view && view.s) || 1);
-    const iw0 = img.naturalWidth, ih0 = img.naturalHeight;
 
     /* 팬·줌·전환 구간 — 미리 구워 둔 사진에서 '화면에 보이는 부분'만 잘라 붙인다.
-       원본(12MP)을 매 프레임 줄이고 늘리던 일이 사라지고, 화면에 꼭 맞는 크기라 다시 줄이지도 않는다. */
-    if (opts && opts.crop && fit === 'cover' && drawPhotoCrop(rec, alpha, view)) return;
+       원본(12MP)을 매 프레임 줄이고 늘리던 일이 사라지고, 화면에 꼭 맞는 크기라 다시 줄이지도 않는다.
+       영상은 구워 둔 사진이 없으니 늘 그 자리에서 그린다. */
+    if (!vid && opts && opts.crop && fit === 'cover' && drawPhotoCrop(rec, alpha, view)) return;
 
     let base;
     if (fit === 'contain') base = Math.min(W / iw0, H / ih0);
@@ -488,8 +560,9 @@
   function clearBlurCache() { blurCache.map.clear(); blurCache.retryAt = 0; }
 
   function blurKey(rec) {
-    const img = rec.img;
-    return `${rec.id || img.src || 'img'}|${img.naturalWidth}x${img.naturalHeight}|${W}x${H}`;
+    const img = mediaSrc(rec) || {};
+    const iw = img.naturalWidth || img.videoWidth || 0, ih = img.naturalHeight || img.videoHeight || 0;
+    return `${rec.id || img.src || 'img'}|${iw}x${ih}|${W}x${H}`;
   }
 
   /* 만든 그림이 비어 있지 않은지 가볍게 확인한다 — 비어 있으면 캐시하지 않고 그 자리에서 그린다 */
@@ -509,8 +582,9 @@
 
   /* 예전 방식 — 그 자리에서 블러를 먹인다 (캐시를 못 믿을 때만) */
   function drawBlurInline(img) {
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-    const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+    const iw0 = img.naturalWidth || img.videoWidth || 1, ih0 = img.naturalHeight || img.videoHeight || 1;
+    const scale = Math.max(W / iw0, H / ih0);
+    const iw = iw0 * scale, ih = ih0 * scale;
     const pad = Math.min(W, H) * 0.08;
     ctx.save();
     try {
@@ -524,13 +598,15 @@
   }
 
   function buildBlurCanvas(img) {
+    const iw0 = img.naturalWidth || img.videoWidth || 0, ih0 = img.naturalHeight || img.videoHeight || 0;
+    if (!iw0 || !ih0) return null;
     const c = document.createElement('canvas');
     c.width = Math.max(2, Math.round(W));
     c.height = Math.max(2, Math.round(H));
     const g = c.getContext('2d', { alpha: false });
     if (!g) return null;
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-    const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+    const scale = Math.max(W / iw0, H / ih0);
+    const iw = iw0 * scale, ih = ih0 * scale;
     const pad = Math.min(W, H) * 0.08;
     try {
       if ('filter' in g) g.filter = `blur(${Math.max(10, Math.min(W, H) * 0.035)}px)`;
@@ -553,7 +629,7 @@
     }
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
     if (now && now < blurCache.retryAt) return null;   /* 방금 비었으면 잠깐 쉰다 */
-    const c = buildBlurCanvas(rec.img);
+    const c = buildBlurCanvas(mediaSrc(rec));
     if (!c) return null;
     if (blurLooksBlank(c)) {
       blurCache.retryAt = now + 500;
@@ -583,13 +659,14 @@
       ctx.fillRect(0, 0, W, H);
       return 'ok';
     }
-    if (kind === 'blur' && rec && rec.img && rec.img.naturalWidth) {
+    const bimg = mediaSrc(rec);
+    if (kind === 'blur' && bimg && (bimg.naturalWidth || bimg.videoWidth)) {
       const e = blurBackdrop(rec);
       const src = e ? (e.bmp || e.cv) : null;
       if (src) {
         try { ctx.drawImage(src, 0, 0, W, H); return 'ok'; } catch (err) { /* 직접 그리기로 */ }
       }
-      drawBlurInline(rec.img);
+      drawBlurInline(bimg);
       return 'blur-fallback';
     }
     ctx.fillStyle = '#111418';
@@ -623,19 +700,21 @@
       paintEmptyBg();
       return false;
     }
-    const dur = Math.max(1.5, Number(bg.photoDur) || 4);
     const n = list.length;
-    const tt = Math.max(0, t);
-    const round = Math.floor(tt / dur);
-    const i = round % n;
-    const local = tt - round * dur;
-    const fade = n < 2 ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
+    const at = mediaAt(list, t);
+    const i = at.i;
+    const dur = at.dur;
+    const local = at.local;
+    const nextRec = list[(i + 1) % n];
+    /* 영상은 프레임이 계속 바뀌므로 겹쳐 보이기(페이드)를 하지 않는다 —
+       옛 프레임이 섞여 보이지 않게 사진끼리일 때만 페이드한다 */
+    const fade = (n < 2 || isVideoRec(list[i]) || isVideoRec(nextRec)) ? 0 : Math.min(dur * 0.45, Number(bg.fade) || 0.7);
     const alpha = bg.opacity == null ? 1 : S.clamp(bg.opacity, 0.2, 1);
     const inFade = fade > 0 && local > dur - fade;
 
     /* ① 사진이 가만히 있는 구간 — '사진 + 어두운 결'을 한 장으로 구워 두고 매 프레임 한 번만 붙인다.
        (매 프레임 그라데이션으로 화면을 다 칠하고, 원본 사진을 저장 크기로 줄이던 일이 없어진다) */
-    if (!inFade && !bg.kenBurns && !(bg.panMode && bg.panMode !== 'off')
+    if (!inFade && !isVideoRec(list[i]) && !bg.kenBurns && !(bg.panMode && bg.panMode !== 'off')
         && isIdentityView((bg.view && bg.view[list[i].id]) || null)) {
       const key = [
         cv.width, cv.height, W, H, recTag(list[i]), list[i].img.naturalWidth, list[i].img.naturalHeight,
@@ -668,13 +747,14 @@
     const cut = bg.fit === 'cover';
     const v0 = view(list[i]);
     drawOnePhoto(list[i], 0, alpha, mergeView(withZoom(v0, zoomCur), pv),
-      { crop: cut && isIdentityView(v0) });
+      { crop: cut && isIdentityView(v0) && !isVideoRec(list[i]) });
     if (fade > 0 && local > dur - fade) {
       const k = (local - (dur - fade)) / fade;
       const pvNext = panView(bg.panMode, 0, dur);
-      const v1 = view(list[(i + 1) % n]);
-      drawOnePhoto(list[(i + 1) % n], 0, k * alpha, mergeView(withZoom(v1, 1), pvNext),
-        { crop: cut && isIdentityView(v1) });
+      const nrec = list[(i + 1) % n];
+      const v1 = view(nrec);
+      drawOnePhoto(nrec, 0, k * alpha, mergeView(withZoom(v1, 1), pvNext),
+        { crop: cut && isIdentityView(v1) && !isVideoRec(nrec) });
     }
   }
 

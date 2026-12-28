@@ -2677,6 +2677,31 @@ body.sheet-open .reels-sheet, .reels-sheet {
   box-shadow: 0 3px 10px rgba(245, 158, 11, .35);
 }
 
+/* ============================================================
+   2026-12-28 · 영상 불러오기와 양끝 자르기(컷편집) — 사진 메뉴 안
+   목록 썸네일의 영상 배지와, 음악 구간 카드와 같은 모양의 컷편집 카드.
+   ============================================================ */
+.thumb.is-video { background: #0F1218; }
+.thumb-vid {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 30px);
+  padding: 1px 5px 2px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .72);
+  border: 1px solid rgba(255, 255, 255, .28);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.cut-card { margin-top: 2px; }
+.cut-actions { grid-template-columns: 1fr 1.25fr; }
+
 /* 저장 화면의 '저장 구간' — 전곡이면 회색, 잘라 저장하면 파랑으로 눈에 띄게 */
 .save-seg {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
