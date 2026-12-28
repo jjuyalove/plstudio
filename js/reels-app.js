@@ -85,11 +85,6 @@
   let visualTime = 0;
   let gallerySelId = null;   // 사진 메뉴에서 골라 손으로 만지는 사진
   let galleryPinT = null;    // 사진 메뉴가 열려 있는 동안 미리보기를 그 사진에 붙잡아 두는 시간
-  /* 영상 컷편집 — 고른 영상의 양끝을 자르는 동안과 미리보기 재생 상태 (2026-12-28) */
-  const cutPlay = { active: false, id: null, raf: 0, video: null };
-  const cutDrag = { active: false, which: null };
-  const DRAFT_VIDEO_MAX = 25 * 1024 * 1024;     // 임시저장에 넣는 영상 한 개 최대 크기
-  const DRAFT_VIDEO_TOTAL = 60 * 1024 * 1024;   // 임시저장에 넣는 영상 전체 최대 크기
   let exporting = null;
   let lastOut = null;
   let savedBlobUrl = null;
@@ -326,56 +321,7 @@
     }
     return playing ? (st.time || 0) : (visualTime || 0);
   }
-  function draw() {
-    const t = nowT();
-    syncPreviewVideo(t);
-    R().draw(t);
-    updateSelHandles();
-  }
-
-  /** 미리보기 시각 t 에 맞는 영상 프레임을 <video> 에 맞춰 둥다.
-      · 멈춰 있을 때는 그 프레임으로 정확히 옮기고(seeked 가 오면 다시 그림)
-      · 재생 중에는 무음으로 그 영상을 같이 틀어 자연스럽게 움직이게 한다 (소리 없음)
-      · 활자가 영상이 아닌 원소는 모두 멈춘다 */
-  function syncPreviewVideo(t) {
-    if (!S.images || !S.images.forEach || !R().mediaAt) return;
-    const at = R().mediaAt(t);
-    const active = (at && at.rec && at.rec.kind === 'video') ? at.rec : null;
-    S.images.forEach((rec) => {
-      if (!rec || rec.kind !== 'video' || !rec.video) return;
-      const v = rec.video;
-      if (rec !== active) {
-        if (!v.paused) { try { v.pause(); } catch (e) { /* ignore */ } }
-        rec._vidWant = null;
-        return;
-      }
-      if (cutPlay.active && cutPlay.id === rec.id) return;   // 컷 미리보기가 직접 재생한다
-      const tr = recTrim(rec);
-      const local = Math.max(0, Math.min(at.local, Math.max(0, at.dur - 0.001)));
-      let want = tr.start + local;
-      const vmax = Math.max(0, (Number(rec.duration) || tr.end) - 0.002);
-      want = Math.max(0, Math.min(want, vmax));
-      if (playing) {
-        if (v.paused) {
-          if (Math.abs((v.currentTime || 0) - want) > 0.06) { try { v.currentTime = want; } catch (e) { /* ignore */ } }
-          rec._vidWant = null;
-          try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
-        } else if (Math.abs((v.currentTime || 0) - want) > 0.22) {
-          try { v.currentTime = want; } catch (e) { /* ignore */ }
-        }
-        return;
-      }
-      if (!v.paused) { try { v.pause(); } catch (e) { /* ignore */ } }
-      if (v.readyState < 2 || Math.abs((v.currentTime || 0) - want) > 0.035) {
-        if (rec._vidWant !== want) {
-          rec._vidWant = want;
-          try { v.currentTime = want; } catch (e) { /* ignore */ }
-        }
-      } else {
-        rec._vidWant = null;
-      }
-    });
-  }
+  function draw() { R().draw(nowT()); updateSelHandles(); }
 
   function toast(msg, kind) { S.toast(msg, kind); }
   function clock(sec) {
@@ -926,13 +872,6 @@
     draftAgain = false;
 
     stopAudio();
-    stopCutPlay(true);
-    pauseAllVideos();
-    /* 영상의 blob 주소도 사진처럼 바로 회수하지 않는다 — 되돌리기(↶)로 되살릴 수 있게
-       돌리기 기록(photoGraveSweep)이 놓아줄 때 회수한다 */
-    if (S.images && S.images.forEach) {
-      S.images.forEach((rec) => { if (rec && rec.url) { rec.removed = true; photoGrave.add(rec); } });
-    }
     S.images.clear();
     builtinCache.clear();
     warmCache.clear();
@@ -993,9 +932,8 @@
   function syncHome() {
     const bg = $('#homeBg');    if (bg) {
       const first = st.bg.photos.length ? S.images.get(st.bg.photos[0]) : null;
-      const bgUrl = first ? (first.kind === 'video' ? (first.thumb || first.thumbMid || '') : first.url) : '';
-      if (bgUrl) {
-        bg.style.backgroundImage = `url("${bgUrl}")`;
+      if (first) {
+        bg.style.backgroundImage = `url("${first.url}")`;
         bg.classList.add('is-on');
       } else {
         bg.style.backgroundImage = '';
@@ -1070,7 +1008,6 @@
     $('#galleryGrid').addEventListener('pointermove', onThumbMove);
     $('#galleryGrid').addEventListener('pointerup', (e) => onThumbUp(e, true));
     $('#galleryGrid').addEventListener('pointercancel', (e) => onThumbUp(e, false));
-    bindCut();
   }
 
   function setAspect(a) {
@@ -1090,24 +1027,16 @@
   function galleryPinTimeFor(id) {
     const i = st.bg.photos.indexOf(id);
     if (i < 0) return null;
-    const rec = S.images.get(id);
     const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
-    const anyVideo = (st.bg.photos || []).some((pid) => { const r = S.images.get(pid); return r && r.kind === 'video'; });
-    if (rec && rec.kind === 'video') {
-      /* 영상은 잘라 낸 첫 프레임(trim.start)에서 잡아 둔다 */
-      return anyVideo && R().mediaStart ? R().mediaStart(rec) : i * dur;
-    }
-    if (anyVideo && R().mediaStart) return R().mediaStart(rec) + Math.min(dur * 0.4, dur - 0.9);
     /* 사진이 바뀌는 경계(페이드)에서 떨어진 자리에 세운다 */
     return i * dur + Math.min(dur * 0.4, dur - 0.9);
   }
 
-  /** 사진 하나의 이동·배율 값 (pl-render 가 그대로 읽는 st.bg.view[사진id])
-      영상은 양끝 자르기만 하므로 끌어 옮기기·키우기를 하지 않는다 */
+  /** 사진 하나의 이동·배율 값 (pl-render 가 그대로 읽는 st.bg.view[사진id]) */
   function galleryView(id) {
     if (!id || st.bg.photos.indexOf(id) < 0) return null;
     const rec = S.images.get(id);
-    if (!rec || rec.kind === 'video') return null;
+    if (!rec) return null;
     const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
     if (typeof view.s !== 'number' || !isFinite(view.s)) view.s = 1;
     if (typeof view.x !== 'number' || !isFinite(view.x)) view.x = 0;
@@ -1127,25 +1056,14 @@
   function selectGalleryPhoto(id, opts) {
     if (!id || st.bg.photos.indexOf(id) < 0) return;
     const changed = gallerySelId !== id;
-    if (changed) stopCutPlay(true);
     gallerySelId = id;
     galleryPinT = galleryPinTimeFor(id);
     galleryView(id);
     markGallerySel();
     setSel(null);
-    const rec = S.images.get(id);
-    const isVid = !!(rec && rec.kind === 'video');
-    if (isVid) {
-      /* 영상을 고르면 양끝 자르기 카드를 띄우고, 미리보기를 첫 프레임에 세운다 */
-      galleryPinT = R().mediaStart ? R().mediaStart(rec) : galleryPinT;
-      refreshCutUI();
-    } else {
-      refreshCutUI();
-    }
     draw();
     if (changed && (!opts || opts.silent !== true)) {
-      if (isVid) toast('영상 — 양끝 손잡이를 끌어 자를 구간을 정해요');
-      else toast(`사진 ${st.bg.photos.indexOf(id) + 1}번 — 끌어서 옮기고, 두 손가락으로 키워요`);
+      toast(`사진 ${st.bg.photos.indexOf(id) + 1}번 — 끌어서 옮기고, 두 손가락으로 키워요`);
     }
   }
 
@@ -1154,28 +1072,21 @@
     if (!st.bg.photos.length) {
       gallerySelId = null;
       galleryPinT = null;
-      refreshCutUI();
       markGallerySel();
       return;
     }
     let id = gallerySelId;
     if (!id || st.bg.photos.indexOf(id) < 0) {
-      const at = R().mediaAt ? R().mediaAt(Math.max(0, visualTime || st.time || 0)) : null;
-      if (at && at.rec) id = at.rec.id;
-      else {
-        const n = st.bg.photos.length;
-        const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
-        const idx = Math.floor(Math.max(0, visualTime || st.time || 0) / dur) % n;
-        id = st.bg.photos[idx];
-      }
+      const n = st.bg.photos.length;
+      const dur = Math.max(1.5, Number(st.bg.photoDur) || 4);
+      const idx = Math.floor(Math.max(0, visualTime || st.time || 0) / dur) % n;
+      id = st.bg.photos[idx];
     }
     selectGalleryPhoto(id, { silent: true });
   }
 
   /** 사진 메뉴를 닫을 때 — 보던 사진에서 그대로 이어지게 (재생 위치 st.time 은 건드리지 않는다) */
   function endGalleryEdit() {
-    stopCutPlay(true);
-    refreshCutUI();
     if (galleryPinT == null) return;
     visualTime = galleryPinT;
     galleryPinT = null;
@@ -1187,7 +1098,6 @@
     renderGallery();
     /* 사진 길이가 바뀌면 붙잡아 둔 자리도 다시 계산한다 */
     if (current === 'gallery' && gallerySelId) galleryPinT = galleryPinTimeFor(gallerySelId);
-    refreshCutUI();
   }
 
   function renderGallery() {
@@ -1196,17 +1106,13 @@
     st.bg.photos.forEach((id, i) => {
       const rec = S.images.get(id);
       if (!rec) return;
-      const vid = rec.kind === 'video';
       const el = document.createElement('div');
-      el.className = 'thumb' + (vid ? ' is-video' : '');
+      el.className = 'thumb';
       el.dataset.id = id;
       el.dataset.idx = String(i);
-      const src = vid ? (rec.thumb || rec.thumbMid || '') : rec.url;
-      const badge = vid ? `<span class="thumb-vid">🎬 ${videoLenLabel(rec)}</span>` : '';
-      el.innerHTML = `<img src="${src}" alt="" draggable="false" />
+      el.innerHTML = `<img src="${rec.url}" alt="" draggable="false" />
         <span class="thumb-no">${i + 1}</span>
-        ${badge}
-        <button type="button" class="thumb-del" data-del="${id}" aria-label="${vid ? '이 영상 빼기' : '이 사진 빼기'}">✕</button>`;
+        <button type="button" class="thumb-del" data-del="${id}" aria-label="이 사진 빼기">✕</button>`;
       grid.appendChild(el);
     });
     $('#galleryEmpty').style.display = st.bg.photos.length ? 'none' : 'block';
@@ -1229,31 +1135,23 @@
 
   async function addPhotos(files) {
     const room = PHOTO_MAX - st.bg.photos.length;
-    if (room <= 0) { toast(`사진·영상은 ${PHOTO_MAX}개까지 넣을 수 있어요`, 'err'); return; }
-    const list = files.filter((f) => /^image\//.test(f.type) || /^video\//.test(f.type)
-      || /\.(mp4|mov|m4v|webm|ogg|ogv|3gp|mkv)$/i.test(f.name || '')).slice(0, room);
+    if (room <= 0) { toast(`사진은 ${PHOTO_MAX}장까지 넣을 수 있어요`, 'err'); return; }
+    const list = files.filter((f) => /^image\//.test(f.type)).slice(0, room);
     if (!list.length) return;
-    let addedVideo = false;
     for (const file of list) {
-      const isVid = /^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|ogg|ogv|3gp|mkv)$/i.test(file.name || '');
       try {
-        const rec = isVid ? await loadVideo(file) : await loadImage(file);
+        const rec = await loadImage(file);
         st.bg.photos.push(rec.id);
-        if (isVid) addedVideo = true;
       } catch (e) {
-        console.warn('[plshop] media', e);
-        if (isVid) toast('이 영상은 불러올 수 없어요', 'err');
+        console.warn('[plshop] photo', e);
       }
     }
-    if (files.length > room) toast(`사진·영상은 ${PHOTO_MAX}개까지예요`);
+    if (files.length > room) toast(`사진은 ${PHOTO_MAX}장까지예요`);
     syncGallery();
     if (current === 'gallery' && st.bg.photos.length) {
-      /* 방금 넣은 것을 바로 잡아 준다 — 사진은 끌어 옮기고, 영상은 양끝을 자를 수 있게 */
-      const lastId = st.bg.photos[st.bg.photos.length - 1];
-      const lastRec = S.images.get(lastId);
-      selectGalleryPhoto(lastId, { silent: true });
-      if (lastRec && lastRec.kind === 'video') toast('영상을 넣었어요 — 양끝 손잡이를 끌어 자를 구간을 정해요');
-      else toast('사진을 끌어서 옮기고, 두 손가락으로 키워요');
+      /* 방금 넣은 사진을 바로 잡아 준다 — 끌어 옮기고 키울 수 있게 */
+      selectGalleryPhoto(st.bg.photos[st.bg.photos.length - 1], { silent: true });
+      toast('사진을 끌어서 옮기고, 두 손가락으로 키워요');
     }
     syncHome();
     draw();
@@ -1310,413 +1208,9 @@
     });
   }
 
-  /* ---------- 영상 불러오기 (2026-12-28) ----------
-     영상은 사진과 달리 리사이즈하지 않고 원본 파일을 ObjectURL 로 그대로 둔다.
-     메타데이터(길이·크기)와 첫/중간 프레임 썸네일만 뽑아 둔다.
-     <video> 는 문서에 붙이지 않고(화면 밖) 조용히 쓴다 — 기본 무음·playsInline. */
-  function onceEvent(el, name, ms) {
-    return new Promise((resolve) => {
-      let done = false;
-      const fin = (ok) => { if (done) return; done = true; el.removeEventListener(name, h); clearTimeout(tm); resolve(ok); };
-      const h = () => fin(true);
-      const tm = setTimeout(() => fin(false), ms || 4000);
-      el.addEventListener(name, h);
-    });
-  }
-  function grabVideoFrame(v, maxW) {
-    try {
-      const vw = v.videoWidth, vh = v.videoHeight;
-      if (!vw || !vh) return null;
-      const s = Math.min(1, (maxW || 400) / Math.max(vw, vh));
-      const c = document.createElement('canvas');
-      c.width = Math.max(2, Math.round(vw * s));
-      c.height = Math.max(2, Math.round(vh * s));
-      const g = c.getContext('2d');
-      if (!g) return null;
-      g.drawImage(v, 0, 0, c.width, c.height);
-      return c.toDataURL('image/jpeg', 0.82);
-    } catch (e) { return null; }
-  }
-  async function seekVideoStill(v, t) {
-    if (v.readyState < 2) await onceEvent(v, 'loadeddata', 5000);
-    if (Math.abs((v.currentTime || 0) - t) < 0.002) return true;
-    const p = onceEvent(v, 'seeked', 4000);
-    try { v.currentTime = t; } catch (e) { return false; }
-    return await p;
-  }
-  /** 영상 파일 하나 — 메타데이터·썸네일을 읽어 S.images 에 담는다 (사진과 같은 id 체계) */
-  async function loadVideo(file, keepId) {
-    const url = URL.createObjectURL(file);
-    let v = null;
-    try {
-      v = document.createElement('video');
-      v.preload = 'auto';
-      v.muted = true;
-      v.defaultMuted = true;
-      v.playsInline = true;
-      v.setAttribute('playsinline', '');
-      v.setAttribute('muted', '');
-      v.src = url;
-      const meta = await new Promise((resolve) => {
-        let done = false;
-        const ok = () => { if (done) return; done = true; clearTimeout(tm); resolve(true); };
-        const bad = () => { if (done) return; done = true; clearTimeout(tm); resolve(false); };
-        const tm = setTimeout(bad, 20000);
-        v.addEventListener('loadedmetadata', ok, { once: true });
-        v.addEventListener('error', bad, { once: true });
-        try { v.load(); } catch (e) { /* ignore */ }
-      });
-      if (!meta || !(v.videoWidth > 0)) throw new Error('video meta');
-      if (v.readyState < 2) await onceEvent(v, 'loadeddata', 6000);
-      const dur0 = Number(v.duration);
-      const d = (isFinite(dur0) && dur0 > 0.05) ? dur0 : 0.1;
-      /* 첫 프레임·중간 프레임 썸네일 (목록·홈 배경에 쓴다) */
-      let thumb = null, thumbMid = null;
-      try { thumb = grabVideoFrame(v, 400); } catch (e) { /* ignore */ }
-      if (d > 0.4) {
-        try {
-          if (await seekVideoStill(v, d / 2)) thumbMid = grabVideoFrame(v, 400);
-        } catch (e) { /* ignore */ }
-      }
-      if (!thumb) thumb = thumbMid;
-      try { v.pause(); v.currentTime = 0; } catch (e) { /* ignore */ }
-      const id = keepId || ('v' + (++photoSeq) + S.uid());
-      const rec = {
-        id, name: file.name || 'video', url, kind: 'video', video: v,
-        w: v.videoWidth, h: v.videoHeight, duration: d,
-        trim: { start: 0, end: d }, thumb, thumbMid, file, size: file.size || 0
-      };
-      /* 멈춰 있을 때 위치 이동(seek)이 끝나거나 첫 장이 올라오면 미리보기를 다시 그린다 */
-      v.addEventListener('seeked', () => {
-        if (rec.removed || exporting) return;
-        if (cutPlay.active && cutPlay.id === rec.id) return;
-        if (!playing) draw();
-      });
-      v.addEventListener('loadeddata', () => {
-        if (rec.removed || exporting) return;
-        if (!playing) draw();
-      });
-      S.images.set(id, rec);
-      return rec;
-    } catch (e) {
-      try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (err) { /* ignore */ }
-      try { URL.revokeObjectURL(url); } catch (err) { /* ignore */ }
-      throw e;
-    }
-  }
-
-  /** 영상 레코드 정리 — blob 주소 회수 + <video> 디코더 놓기 (되돌리기 기록이 놓아준 뒤에만 부름) */
-  function disposeMediaRec(rec) {
-    if (!rec) return;
-    try { if (rec.url) URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
-    if (rec.kind === 'video' && rec.video) {
-      const v = rec.video;
-      try { v.pause(); } catch (e) { /* ignore */ }
-      try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ }
-      rec.video = null;
-    }
-    rec.revoked = true;
-  }
-  /** 화면에 나와 있는 모든 영상 <video> 를 멈춘다 */
-  function pauseAllVideos() {
-    if (!S.images || !S.images.forEach) return;
-    S.images.forEach((rec) => {
-      if (rec && rec.kind === 'video' && rec.video) {
-        try { if (!rec.video.paused) rec.video.pause(); } catch (e) { /* ignore */ }
-      }
-    });
-  }
-
-  /* ---------- 영상 양끝 자르기(컷편집) ---------- */
-  function recTrim(rec) {
-    const d = Math.max(0, Number(rec && rec.duration) || 0);
-    const t = (rec && rec.trim) || {};
-    let s = S.clamp(Number(t.start) || 0, 0, d);
-    let e = Number(t.end) > s ? Math.min(Number(t.end), d) : d;
-    if (!(e - s > 0.03)) { s = 0; e = d; }
-    return { start: s, end: e };
-  }
-  function cutMinFor(dur) {
-    if (!(dur > 0)) return 0.05;
-    return dur < 2 ? Math.max(0.05, Math.min(dur, 0.5)) : 1.0;
-  }
-  function r1(x) { return Math.round((Number(x) || 0) * 10) / 10; }
-  function cutLenOf(rec) { const tr = recTrim(rec); return Math.max(0, tr.end - tr.start); }
-  function videoLenLabel(rec) {
-    const sec = Math.max(1, Math.round(cutLenOf(rec)));
-    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  }
-  function selectedVideoRec() {
-    if (!gallerySelId || current !== 'gallery') return null;
-    const rec = S.images.get(gallerySelId);
-    return rec && rec.kind === 'video' ? rec : null;
-  }
-  /** 영상을 골라 컷편집 카드가 처음 보일 때 — 사진 시트를 넓혀 카드가 다 보이게 (음악 구간 카드와 같은 방식) */
-  function growCutSheet() {
-    const sheet = $('#reelsSheet');
-    if (!sheet) return;
-    const base = updateSheetBaseHeight();
-    const want = Math.min(Math.round(base + 380), sheetMaxHeight());
-    if (want > sheetH() + 10) {
-      setSheetHeight(want, base);
-      applySheetOffset(0);
-      measureStageInsets();
-      animateFit();
-      fitStage();
-    }
-  }
-  /** 영상이 고른 상태일 때만 컷편집 카드를 띄우고 숫자·손잡이·배지를 지금 구간에 맞춘다 */
-  function refreshCutUI() {
-    const card = $('#cutCard');
-    if (!card) return;
-    const rec = selectedVideoRec();
-    const wasHidden = card.hidden;
-    card.hidden = !rec;
-    if (!rec) { if (cutPlay.active) stopCutPlay(true); return; }
-    if (wasHidden && current === 'gallery') {
-      growCutSheet();
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => { try { card.scrollIntoView({ block: 'start' }); } catch (e) { /* ignore */ } });
-      });
-    }
-    const tr = recTrim(rec);
-    const dur = Math.max(0.05, Number(rec.duration) || tr.end);
-    const len = Math.max(0, tr.end - tr.start);
-    const sp = dur > 0 ? (tr.start / dur) * 100 : 0;
-    const ep = dur > 0 ? (tr.end / dur) * 100 : 100;
-    const minLen = cutMinFor(dur);
-    const h0 = $('#cutH0'), h1 = $('#cutH1');
-    if (h0) {
-      h0.style.left = sp + '%';
-      h0.setAttribute('aria-valuemin', '0');
-      h0.setAttribute('aria-valuemax', String(Math.max(0, r1(dur - minLen))));
-      h0.setAttribute('aria-valuenow', String(r1(tr.start)));
-      h0.setAttribute('aria-valuetext', tr.start.toFixed(1) + '초');
-    }
-    if (h1) {
-      h1.style.left = ep + '%';
-      h1.setAttribute('aria-valuemin', String(Math.ceil(minLen)));
-      h1.setAttribute('aria-valuemax', String(Math.round(dur)));
-      h1.setAttribute('aria-valuenow', String(r1(tr.end)));
-      h1.setAttribute('aria-valuetext', tr.end.toFixed(1) + '초');
-    }
-    const hi = $('#cutHi');
-    if (hi) { hi.style.left = sp + '%'; hi.style.width = Math.max(0.8, ep - sp) + '%'; }
-    const num = $('#cutLenNum'); if (num) num.textContent = len.toFixed(1);
-    const det = $('#cutLenDetail'); if (det) det.textContent = `${clock(tr.start)} ~ ${clock(tr.end)}`;
-    const tot = $('#cutTotal'); if (tot) tot.textContent = `원본 ${clock(dur)}`;
-    const sl = $('#cutStartLbl'); if (sl) sl.textContent = clock(tr.start);
-    const el = $('#cutEndLbl'); if (el) el.textContent = clock(tr.end);
-    const badge = $('#cutBadge'); if (badge) badge.classList.toggle('is-dragging', !!cutDrag.active);
-    const play = $('#btnCutPlay');
-    if (play) play.textContent = (cutPlay.active && cutPlay.id === rec.id) ? '❚❚ 정지' : '▶ 재생';
-    const full = $('#btnCutFull');
-    if (full) full.classList.toggle('is-on', tr.start <= 0.001 && tr.end >= dur - 0.001);
-    /* 목록 썸네일의 길이 배지도 바로 따라간다 */
-    const tb = document.querySelector(`#galleryGrid .thumb[data-id="${rec.id}"] .thumb-vid`);
-    if (tb) tb.textContent = `🎬 ${videoLenLabel(rec)}`;
-  }
-  function cutSecondsFromX(clientX) {
-    const rec = selectedVideoRec();
-    const area = $('#cutTrackArea');
-    if (!rec || !area) return 0;
-    const rect = area.getBoundingClientRect();
-    const dur = Math.max(0.05, Number(rec.duration) || 0.05);
-    if (!rect.width) return 0;
-    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    return r1(pct * dur);
-  }
-  /** 손잡이 하나만 움직인다 — 반대쪽을 넘어가면 최소 길이만큼 떨어져 멈춘다. 미리보기도 그 프레임으로 */
-  function cutMoveHandle(which, sec) {
-    const rec = selectedVideoRec();
-    if (!rec) return;
-    const dur = Math.max(0.05, Number(rec.duration) || 0.05);
-    const minLen = cutMinFor(dur);
-    const tr = recTrim(rec);
-    let start = tr.start, end = tr.end;
-    const v = r1(S.clamp(Number(sec) || 0, 0, dur));
-    if (which === 'start') {
-      start = Math.min(v, r1(end - minLen));
-      if (start < 0) start = 0;
-      if (end - start < minLen) end = Math.min(dur, r1(start + minLen));
-    } else {
-      end = Math.max(v, r1(start + minLen));
-      if (end > dur) end = dur;
-      if (end - start < minLen) start = Math.max(0, r1(end - minLen));
-    }
-    rec.trim = { start: r1(start), end: r1(end) };
-    /* 미리보기를 손잡이 자리 프레임으로 옮긴다 */
-    const base = R().mediaStart ? R().mediaStart(rec) : 0;
-    const len = Math.max(0.05, rec.trim.end - rec.trim.start);
-    let vlocal = which === 'start' ? 0 : Math.max(0, len - 0.001);
-    vlocal = Math.max(0, Math.min(vlocal, len - 0.001));
-    galleryPinT = base + vlocal;
-    refreshCutUI();
-    draw();
-  }
-  function attachCutHandle(el, which) {
-    if (!el) return;
-    el.addEventListener('pointerdown', (e) => {
-      if (!selectedVideoRec()) return;
-      e.preventDefault();
-      e.stopPropagation();
-      stopCutPlay(false);
-      cutDrag.active = true;
-      cutDrag.which = which;
-      el.classList.add('is-dragging');
-      try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-      try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* ignore */ }
-      cutMoveHandle(which, cutSecondsFromX(e.clientX));
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!cutDrag.active || cutDrag.which !== which) return;
-      cutMoveHandle(which, cutSecondsFromX(e.clientX));
-    });
-    const finish = (e) => {
-      if (!cutDrag.active || cutDrag.which !== which) return;
-      cutDrag.active = false;
-      cutDrag.which = null;
-      el.classList.remove('is-dragging');
-      try { el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      refreshCutUI();
-      savePrefsSoon();
-      /* 손을 떼면 고른 구간을 깔끔하게 미리 보여 준다 */
-      startCutPlay();
-    };
-    el.addEventListener('pointerup', finish);
-    el.addEventListener('pointercancel', finish);
-    el.addEventListener('keydown', (e) => {
-      const step = e.shiftKey ? 1 : 0.1;
-      const rec = selectedVideoRec();
-      if (!rec) return;
-      const tr = recTrim(rec);
-      const cur = which === 'start' ? tr.start : tr.end;
-      let next = cur;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = cur - step;
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = cur + step;
-      else return;
-      e.preventDefault();
-      e.stopPropagation();
-      stopCutPlay(true);
-      cutMoveHandle(which, next);
-      savePrefsSoon();
-    });
-  }
-  /** 고른 구간 [trim.start, trim.end) 을 미리보기에서 되풀이 재생한다 (소리 없음) */
-  function startCutPlay() {
-    const rec = selectedVideoRec();
-    if (!rec || !rec.video) return;
-    stopCutPlay(false);
-    const v = rec.video;
-    const tr = recTrim(rec);
-    const len = Math.max(0.05, tr.end - tr.start);
-    if (playing) pauseAudio();
-    try { v.pause(); } catch (e) { /* ignore */ }
-    try { v.currentTime = tr.start; } catch (e) { /* ignore */ }
-    cutPlay.active = true;
-    cutPlay.id = rec.id;
-    cutPlay.video = v;
-    let viaVideo = false;
-    try {
-      v.muted = true;
-      const p = v.play();
-      viaVideo = true;
-      if (p && p.catch) p.catch(() => { /* 재생이 막히면 시각으로 위치를 옮겨 가며 보여 준다 */ });
-    } catch (e) { viaVideo = false; }
-    let startedAt = performance.now();
-    const tick = () => {
-      if (!cutPlay.active || cutPlay.id !== rec.id) return;
-      const cur = recTrim(rec);
-      const l2 = Math.max(0.05, cur.end - cur.start);
-      const usingVideo = viaVideo && !v.paused;
-      let el = usingVideo ? (v.currentTime - cur.start) : (performance.now() - startedAt) / 1000;
-      if (el < -0.05 && usingVideo) {
-        /* 아직 시작 위치로 옮기는 중 */
-        cutPlay.raf = requestAnimationFrame(tick);
-        return;
-      }
-      if (el >= l2 - 0.004 || el < -0.001) {
-        startedAt = performance.now();
-        try { v.currentTime = cur.start; } catch (e) { /* ignore */ }
-        if (usingVideo) { try { const p2 = v.play(); if (p2 && p2.catch) p2.catch(() => {}); } catch (e) { /* ignore */ } }
-        el = 0;
-      }
-      if (!usingVideo) { try { v.currentTime = cur.start + Math.max(0, Math.min(l2 - 0.001, el)); } catch (e) { /* ignore */ } }
-      const base = R().mediaStart ? R().mediaStart(rec) : 0;
-      galleryPinT = base + Math.max(0, Math.min(l2 - 0.001, el));
-      draw();
-      cutPlay.raf = requestAnimationFrame(tick);
-    };
-    refreshCutUI();
-    draw();
-    cutPlay.raf = requestAnimationFrame(tick);
-  }
-  function stopCutPlay(resetFrame) {
-    if (cutPlay.raf) { try { cancelAnimationFrame(cutPlay.raf); } catch (e) { /* ignore */ } cutPlay.raf = 0; }
-    const was = cutPlay.active;
-    const vid = cutPlay.video;
-    cutPlay.active = false;
-    cutPlay.id = null;
-    cutPlay.video = null;
-    if (vid) { try { vid.pause(); } catch (e) { /* ignore */ } }
-    if (was && resetFrame) {
-      const rec = selectedVideoRec();
-      if (rec && rec.video) {
-        const tr = recTrim(rec);
-        try { rec.video.pause(); } catch (e) { /* ignore */ }
-        try { rec.video.currentTime = tr.start; } catch (e) { /* ignore */ }
-        if (R().mediaStart) galleryPinT = R().mediaStart(rec);
-      }
-    }
-  }
-  function bindCut() {
-    const card = $('#cutCard');
-    if (!card) return;
-    attachCutHandle($('#cutH0'), 'start');
-    attachCutHandle($('#cutH1'), 'end');
-    const track = $('#cutTrackArea');
-    if (track) track.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.seg-handle')) return;
-      const rec = selectedVideoRec();
-      if (!rec) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const sec = cutSecondsFromX(e.clientX);
-      const tr = recTrim(rec);
-      const which = Math.abs(sec - tr.start) <= Math.abs(sec - tr.end) ? 'start' : 'end';
-      stopCutPlay(false);
-      cutMoveHandle(which, sec);
-      startCutPlay();
-    });
-    $('#btnCutFull').addEventListener('click', () => {
-      const rec = selectedVideoRec();
-      if (!rec) return;
-      stopCutPlay(false);
-      rec.trim = { start: 0, end: Math.max(0.05, Number(rec.duration) || 0.05) };
-      galleryPinT = R().mediaStart ? R().mediaStart(rec) : galleryPinT;
-      refreshCutUI();
-      draw();
-      savePrefsSoon();
-      startCutPlay();
-    });
-    $('#btnCutPlay').addEventListener('click', () => {
-      const rec = selectedVideoRec();
-      if (!rec) return;
-      if (cutPlay.active && cutPlay.id === rec.id) {
-        stopCutPlay(true);
-        refreshCutUI();
-        draw();
-      } else {
-        startCutPlay();
-      }
-    });
-  }
-
   function removePhoto(id) {
     const i = st.bg.photos.indexOf(id);
     if (i < 0) return;
-    if (gallerySelId === id) stopCutPlay(true);
     st.bg.photos.splice(i, 1);
     const rec = S.images.get(id);
     /* 지운 사진의 blob 주소는 여기서 회수하지 않는다 — 돌리기(↶)로 되살리려면 주소가 살아 있어야 한다.
@@ -2629,7 +2123,6 @@
   function stopAudio() {
     try { S.engine.stop(); } catch (e) { /* ignore */ }
     playing = false;
-    pauseAllVideos();
     playIdx = 0;
     trackStartAt = 0;
     const rg = segRange();
@@ -3586,7 +3079,6 @@
     seekDragging = false;
     resetCenterSmooth();
     stopLoop();
-    pauseAllVideos();
     syncPlayBtn();
     syncMusic();
     draw();
@@ -3609,8 +3101,6 @@
      ============================================================ */
   function onPageHidden() {
     if (playing) pauseAudio();
-    stopCutPlay(true);
-    pauseAllVideos();
     /* 화면은 멈춰 있는데 <audio> 가 아직 살아 있는 경우까지 확실히 끈다 */
     try { if (S.engine) S.engine.silence(); } catch (e) { /* ignore */ }
     syncPlayBtn();
@@ -6358,11 +5848,10 @@
     const n = st.bg.photos.length;
     if (!n) return null;
     const tt = dragFreezeT != null ? dragFreezeT : (visualTime || st.time || 0);
-    const at = R().mediaAt ? R().mediaAt(tt) : null;
-    if (!at || !at.rec) return null;
-    if (at.rec.kind === 'video') return null;   // 영상은 끌어 옮기거나 키우지 않는다
-    const id = at.rec.id;
-    const rec = at.rec;
+    const idx = Math.floor(Math.max(0, tt) / Math.max(1.5, Number(st.bg.photoDur) || 4)) % n;
+    const id = st.bg.photos[idx];
+    const rec = id ? S.images.get(id) : null;
+    if (!rec) return null;
     const view = (st.bg.view[id] = st.bg.view[id] || { s: 1, x: 0, y: 0 });
     return { id, rec, view };
   }
@@ -6805,49 +6294,6 @@
     return rows;
   }
 
-  /* ---------- 저장할 때 영상 프레임을 정확히 맞추기 (2026-12-28) ----------
-     WebCodecs 저장은 한 프레임씩 그리면서 바로 인코더로 넣기 때문에,
-     그리기 전에 그 시각의 영상 프레임으로 정확히 옮겨(seek) 두어야 한다 —
-     seeked(타임아웃 안전장치)를 기다린 뒤에야 캔버스에 그린다. */
-  function waitSeekEvent(v, ms) {
-    return new Promise((resolve) => {
-      let done = false;
-      const fin = (ok) => { if (done) return; done = true; v.removeEventListener('seeked', h); clearTimeout(tm); resolve(ok); };
-      const h = () => fin(true);
-      const tm = setTimeout(() => fin(false), ms || 2500);
-      v.addEventListener('seeked', h);
-    });
-  }
-  async function seekVideoExact(v, want) {
-    if (!v) return false;
-    if (v.readyState < 1) await onceEvent(v, 'loadedmetadata', 4000);
-    if (v.readyState < 2) await onceEvent(v, 'loadeddata', 4000);
-    try { v.pause(); } catch (e) { /* ignore */ }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (Math.abs((v.currentTime || 0) - want) < 0.002 && v.readyState >= 2) break;
-      const p = waitSeekEvent(v, 2500);
-      try { v.currentTime = want; } catch (e) { /* ignore */ }
-      const ok = await p;
-      if (ok && v.readyState >= 2) break;
-    }
-    /* seeked 뒤에도 디코더가 그 프레임을 올릴 한 박자를 기다린다 */
-    await new Promise((r) => { try { requestAnimationFrame(() => r()); } catch (e) { setTimeout(r, 16); } });
-    return v.readyState >= 2 && Math.abs((v.currentTime || 0) - want) < 0.12;
-  }
-  async function prepareVideoAt(t) {
-    const at = R().mediaAt ? R().mediaAt(t) : null;
-    if (!at || !at.rec || at.rec.kind !== 'video') return true;
-    const rec = at.rec;
-    const v = rec.video;
-    if (!v) return false;
-    const tr = recTrim(rec);
-    const dmax = Math.max(0, (Number(rec.duration) || tr.end) - 0.002);
-    let want = tr.start + at.local;
-    want = Math.max(0, Math.min(want, dmax, Math.max(tr.start, tr.end - 0.002)));
-    want = Math.round(want * 1000) / 1000;
-    return await seekVideoExact(v, want);
-  }
-
   async function runFastExport() {
     const dims = exportDims();
     const Q = saveQ();
@@ -6948,15 +6394,6 @@
        (화면 캔버스를 거칠 때 기기에 따라 앞부분이 빈 그림으로 잡히는 일이 있었다) */
     try { R().init(outCv); } catch (e) { /* init 이 없으면 화면 캔버스에 그대로 그린다 */ }
     const outCtx = outCv.getContext('2d');
-    /* 영상 미디어가 하나라도 있으면 프레임마다 정확히 seek 한 뒤 그린다 */
-    const hasVideo = (st.bg.photos || []).some((id) => { const r = S.images.get(id); return !!(r && r.kind === 'video'); });
-    const prepVideo = async (t) => {
-      if (!hasVideo) return true;
-      let ok = await prepareVideoAt(t);
-      if (!ok) ok = await prepareVideoAt(t);
-      if (!ok) throw new Error('영상 프레임을 정확히 읽지 못했어요');
-      return true;
-    };
     /* 방금 그린 그림이 비어 있지 않은지 가볍게 확인한다 (첫 프레임이 검게 새는 것 방지) */
     const outLooksBlank = () => {
       try {
@@ -6974,12 +6411,9 @@
 
     /* 첫 그림을 먼저 그려 두고, 비어 있으면 한 박자 기다렸다 다시 그린다
        (사진·글꼴이 화면에 올라오기 전에 그려지는 경우) */
-    await prepVideo(clipStart);
-    if (!exporting || exporting.cancelled) return null;
     paintOut(clipStart);
     if (outLooksBlank()) {
       await new Promise((r) => { try { requestAnimationFrame(() => r()); } catch (e) { setTimeout(r, 16); } });
-      await prepVideo(clipStart);
       paintOut(clipStart);
     }
     /* 예열 — 페이지를 새로 연 뒤 **첫 저장에서만** 앞부분이 검게 나오는 기기가 있었다.
@@ -6989,7 +6423,6 @@
       warm.configure({ codec, width: OW, height: OH, bitrate, framerate: FPS, avc: { format: 'avc' }, hardwareAcceleration });
       for (let k = 0; k < 4; k++) {
         if (!exporting || exporting.cancelled) break;
-        await prepVideo(clipStart + k / FPS);
         paintOut(clipStart + k / FPS);
         const wf = new VideoFrame(outCv, { timestamp: k * Math.round(1000000 / FPS), duration: Math.round(1000000 / FPS) });
         try { warm.encode(wf, { keyFrame: k === 0 }); } finally { wf.close(); }
@@ -6997,7 +6430,6 @@
       await warm.flush();
       try { warm.close(); } catch (e) { /* ignore */ }
     } catch (e) { /* 예열이 안 되면 그냥 진행한다 */ }
-    await prepVideo(clipStart);
     paintOut(clipStart);
     let doneFrames = 0;
     const CH = 4096;
@@ -7064,8 +6496,6 @@
           const outIdx = i - fStart;
           localT = Math.max(0, gtime - trackStart);
           const tD0 = PROF ? performance.now() : 0;
-          await prepVideo(gtime);
-          if (!exporting || exporting.cancelled || encErr) break;
           paintOut(gtime);
           const tD1 = PROF ? performance.now() : 0;
           const frame = new VideoFrame(outCv, { timestamp: Math.round((outIdx * 1000000) / FPS), duration: Math.round(1000000 / FPS) });
@@ -7175,7 +6605,6 @@
       const rgRec = segRange();
       const clipFrom = rgRec.total > 0 ? rgRec.start : 0;
       const clipLen = Math.max(0.1, rgRec.total > 0 ? (rgRec.end - rgRec.start) : (S.tl.total || 0));
-      syncPreviewVideo(clipFrom);
       R().draw(clipFrom);
       let stream;
       try { stream = cv.captureStream(30); }
@@ -7363,24 +6792,9 @@
 
   async function buildDraft() {
     const photos = [];
-    let videoBytes = 0;
     for (const id of st.bg.photos) {
       const rec = S.images.get(id);
       if (!rec) continue;
-      if (rec.kind === 'video') {
-        /* 영상은 원본 파일을 그대로 담는다 — 너무 큰 영상은 임시저장에서 건너뛴다 (에러 없이) */
-        const blob = draftPhotoBlobs.get(id) || rec.file;
-        const size = blob ? (blob.size || 0) : 0;
-        if (!blob || size > DRAFT_VIDEO_MAX || videoBytes + size > DRAFT_VIDEO_TOTAL) continue;
-        videoBytes += size;
-        draftPhotoBlobs.set(id, blob);
-        const tr = recTrim(rec);
-        photos.push({
-          id, name: rec.name || '', kind: 'video', blob,
-          duration: Number(rec.duration) || 0, trim: { start: tr.start, end: tr.end }
-        });
-        continue;
-      }
       let blob = draftPhotoBlobs.get(id);
       if (!blob) {
         blob = await photoToBlob(rec);
@@ -7397,7 +6811,7 @@
       }
     }
     return {
-      v: 2,
+      v: 1,
       savedAt: Date.now(),
       aspect: st.aspect,
       photos,
@@ -7489,27 +6903,13 @@
       st.aspect = d.aspect;
       R().resize();
     }
-    /* 2) 사진·영상 (순서 그대로) */
+    /* 2) 사진 (순서 그대로) */
     const photos = Array.isArray(d.photos) ? d.photos : [];
     if (photos.length) {
       st.bg.photos = [];
       for (const p of photos) {
         if (!p || !p.blob) continue;
         try {
-          if (p.kind === 'video') {
-            const file = new File([p.blob], p.name || 'video.mp4', { type: p.blob.type || 'video/mp4' });
-            const rec = await loadVideo(file, p.id || null);
-            /* 잘라 둔 구간도 그대로 돌려살린다 */
-            const d0 = Math.max(0.1, Number(p.duration) || rec.duration || 0);
-            if (p.trim && typeof p.trim === 'object') {
-              const s = S.clamp(Number(p.trim.start) || 0, 0, d0);
-              const e = Number(p.trim.end) > s ? Math.min(Number(p.trim.end), d0) : d0;
-              rec.trim = { start: s, end: Math.max(s + 0.05, e) };
-            }
-            st.bg.photos.push(rec.id);
-            draftPhotoBlobs.set(rec.id, p.blob);
-            continue;
-          }
           const file = new File([p.blob], p.name || 'photo.jpg', { type: p.blob.type || 'image/jpeg' });
           /* 사진마다 id를 그대로 살려야 st.bg.view[사진id]의 위치·배율도 그대로 돌아온다 */
           const rec = await loadImage(file, p.id || null);
@@ -7650,7 +7050,8 @@
     photoGrave.forEach((rec) => {
       if (held.has(rec)) return;
       if (S.images.get(rec.id) === rec) { rec.removed = false; photoGrave.delete(rec); return; }
-      disposeMediaRec(rec);
+      try { if (rec.url) URL.revokeObjectURL(rec.url); } catch (e) { /* ignore */ }
+      rec.revoked = true;
       draftPhotoBlobs.delete(rec.id);
       photoGrave.delete(rec);
     });
@@ -7660,14 +7061,10 @@
   function undoSnap() {
     const photos = [];
     const recs = {};
-    const trims = {};
     (st.bg.photos || []).forEach((id) => {
       photos.push(id);
       const rec = S.images.get(id);
-      if (rec) {
-        recs[id] = rec;
-        if (rec.kind === 'video') { const tr = recTrim(rec); trims[id] = { start: tr.start, end: tr.end }; }
-      }
+      if (rec) recs[id] = rec;
     });
     return {
       aspect: st.aspect,
@@ -7687,7 +7084,6 @@
       view: undoPlain(st.bg.view || {}),
       photos: photos,
       recs: recs,
-      trims: trims,
       els: undoPlain(st.els),
       extras: undoPlain(st.extras || []),
       cues: undoPlain(st.cues || []),
@@ -7707,7 +7103,7 @@
     return JSON.stringify({
       a: s.aspect, f: s.font, an: s.anim, ko: s.ko, en: s.en, tp: s.template,
       eq: s.eq, eqc: s.eqChosen, fx: s.fx, fit: s.fit, bk: s.bgKind, op: s.opacity,
-      pd: s.photoDur, pz: s.panMode, vw: s.view, ph: s.photos, tm: s.trims, el: s.els,
+      pd: s.photoDur, pz: s.panMode, vw: s.view, ph: s.photos, el: s.els,
       ex: s.extras, cu: s.cues, cn: s.cueName,
       tr: s.tracks.map((t) => (t.builtin ? 'b:' + t.builtin : t.id)),
       sg: s.seg
@@ -7872,17 +7268,6 @@
       });
     }
     st.bg.view = undoPlain(s.view) || {};
-    /* 영상 잘라 둔 구간을 그대로 돌려놓는다 */
-    if (s.trims) {
-      Object.keys(s.trims).forEach((id) => {
-        const rec = S.images.get(id);
-        const t = s.trims[id];
-        if (rec && rec.kind === 'video' && t) {
-          const d0 = Math.max(0.05, Number(rec.duration) || 0.05);
-          rec.trim = { start: S.clamp(Number(t.start) || 0, 0, d0), end: S.clamp(Number(t.end) || d0, 0, d0) };
-        }
-      });
-    }
     if (FITS.indexOf(s.fit) >= 0) st.bg.fit = s.fit;
     if (BGS.indexOf(s.bgKind) >= 0) st.bg.bgKind = s.bgKind;
     st.bg.opacity = S.clamp(Number(s.opacity) || 1, 0.2, 1);
