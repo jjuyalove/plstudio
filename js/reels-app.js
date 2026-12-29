@@ -277,6 +277,11 @@
           if (pr && pr.catch) pr.catch(() => {});
         } catch (e) { /* ignore */ }
       });
+      /* 타이핑 슬라이드의 영어 줄 — Playfair Display 600 (골드 세리프)도 미리 받아 둔다 */
+      try {
+        const pr = document.fonts.load(`600 40px "Playfair Display"`, 'Why does the sun');
+        if (pr && pr.catch) pr.catch(() => {});
+      } catch (e) { /* ignore */ }
     } catch (e) {
       console.error('[plshop] init', e);
     }
@@ -314,7 +319,10 @@
         const e = Number(c.end) > s ? Number(c.end) : s + 1;
         const a = lyricAnim() === 'karaoke'
           ? s + (e - s) * 0.5
-          : s + Math.min(0.45, Math.max(0.08, (e - s) * 0.5));
+          : lyricAnim() === 'typing'
+            /* 타이핑 슬라이드 — 다 드러난 직후, 흐려지기 전 자리에 세운다 */
+            ? s + Math.min(typeDur(c) + 0.06, Math.max(0.1, (e - s) * 0.62))
+            : s + Math.min(0.45, Math.max(0.08, (e - s) * 0.5));
         if (t0 < a) return a;
       }
       return t0;
@@ -4232,7 +4240,7 @@
   }
 
   /* ============================================================
-     가사 — 5가지 애니메이션을 릴스가 직접 그린다
+     가사 — 6가지 애니메이션을 릴스가 직접 그린다
      1) scrollup 위로 스크롤 — 롤테이프. 이전(작게·흐리게) · 현재(정크기·선명) ·
                  다음(작게·흐리게) 세 줄이 세로로 서 있고, 새 가사 차례가 되면
                  한꺼번에 위로 감기며 다음 줄이 가운데로 올라온다
@@ -4242,12 +4250,21 @@
                  노란 글씨가 같은 투명도로 함께 흐려진다
      4) fade     페이드 — S자 곡선으로 제자리에서 나타났다 사라지고, 가사 사이가
                  좁으면 앞 가사와 교차하며 깜빡이지 않는다
-     5) none     애니메이션 없이 바로 표시
+     5) typing   타이핑 슬라이드 — 왼쪽에서 오른쪽으로 타자 치듯 페더와 함께 드러나고,
+                 영어 줄은 샴페인 골드 세리프(Playfair Display) + 따뜻한 글로우로 나온다
+     6) none     애니메이션 없이 바로 표시
      줄은 **SRT에 쓴 순서 그대로** 그린다. 한국어 줄·영어 줄에 각각 따로 고른
      글자 크기(lyricPtKo·lyricPtEn)를 쓴다. 색은 첫째 줄이 기본 색, 둘째 줄부터 색2.
      (pl-render 는 건드리지 않고, 그릴 때 가사만 잠깐 꺼 두고 우리가 그린다)
      ============================================================ */
-  const LYRIC_ANIMS = { scrollup: 1, slideup: 1, karaoke: 1, fade: 1, none: 1 };
+  const LYRIC_ANIMS = { scrollup: 1, slideup: 1, karaoke: 1, fade: 1, typing: 1, none: 1 };
+  /* 타이핑 슬라이드의 영어 줄 — 참고 사진(2026-12-29)처럼 클래식 세리프 + 샴페인 골드.
+     Playfair Display 600 을 reels.html 에서 함께 받는다 (500·600·700). */
+  const GOLD_FONT = { family: '"Playfair Display", "Nanum Myeongjo", Georgia, serif', weight: 600, sizeScale: 1.08 };
+  const GOLD_TOP = '#F7E7C2';   // 윗부분 — 밝은 크림
+  const GOLD_MID = '#EAD097';   // 가운데 — 샴페인 골드
+  const GOLD_BOT = '#D8B274';   // 아랫부분 — 살짝 진한 골드
+  function typingGold() { return lyricAnim() === 'typing'; }
   /* 예전에 저장된 값은 새 이름으로 안전하게 옮긴다 (기본: 위로 슬라이드) */
   const ANIM_LEGACY = { story: 'slideup', roll: 'slideup', updown: 'slideup', slide: 'slideup', scroll: 'scrollup' };
   const TR_SCROLL = 0.82;   // 위로 스크롤 — 롤테이프 한 칸이 감기는 시간 (천천히)
@@ -4307,8 +4324,8 @@
     return (pt * (96 / 72)) * (Math.min(W, H) / 390);
   }
   /** 한 줄의 글자 크기(px) — 한글이 있으면 한국어 크기, 없으면 영어 크기 */
-  function linePx(line, elScale) {
-    const f = lyricFont();
+  function linePx(line, elScale, f) {
+    f = f || lyricFont();
     const pt = L.hasHangul(line) ? lyricPtKo() : lyricPtEn();
     return Math.max(10, ptToPx(pt) * f.sizeScale * (elScale || 1));
   }
@@ -4323,22 +4340,66 @@
 
   function lyricRows(g, cue, elScale, maxW) {
     const f = lyricFont();
+    const goldOn = typingGold();
     const rows = [];
     const src = L.linesOf(cue);
     const auto = isLyricAuto();
-    /* 기본(auto) 색 — 2줄 이상이면 첫째 줄만 노랑, 나머지는 흰색 (1줄이면 흰색) */
+    /* 기본(auto) 색 — 2줄 이상이면 첫째 줄만 노랑, 나머지는 흰색 (1줄이면 흰색).
+       타이핑 슬라이드의 기본 색은 영어 줄이 샴페인 골드, 한글 줄이 흰색이다(참고 사진).
+       직접 고른 색(color·color2)은 그대로 둔다. */
     const multi = src.length > 1;
     src.forEach((ln, i) => {
-      const size = linePx(ln, elScale);
-      const color = auto
+      const isEn = goldOn && !L.hasHangul(ln);
+      const rf = isEn ? GOLD_FONT : f;
+      const size = linePx(ln, elScale, rf);
+      let color = auto
         ? ((i === 0 && multi) ? LY_AUTO_FIRST : LY_AUTO_REST)
         : (i === 0 ? lyricColor() : lyricColor2());
-      g.font = `${f.weight} ${Math.max(8, size)}px ${f.family}`;
+      if (goldOn && auto) color = isEn ? GOLD_MID : LY_AUTO_REST;
+      g.font = `${rf.weight} ${Math.max(8, size)}px ${rf.family}`;
       wrapLyric(g, ln, size, maxW).forEach((text) => {
-        rows.push({ text, size, lh: size * lyricGap(f), color });
+        const row = { text, size, lh: size * lyricGap(f), color };
+        if (isEn) { row.gold = true; row.f = GOLD_FONT; }
+        rows.push(row);
       });
     });
     return rows;
+  }
+
+  /* 한 줄 그리기 — 일반 줄은 정한 색 + 은은한 어두운 그림자.
+     타이핑 슬라이드의 영어 줄(row.gold)은 샴페인 골드 세로 그라데이션 + 따뜻한 글로우 + 어두운 받침.
+     미리보기·저장·구운 캐시가 모두 이 함수 하나로 그린다. */
+  function paintRow(g, r, cx, yMid, size, alpha) {
+    const wa = S.clamp(alpha == null ? 1 : alpha, 0, 1);
+    if (wa <= 0.004) return;
+    g.save();
+    g.globalAlpha = wa;
+    if (r.gold) {
+      const grad = g.createLinearGradient(0, yMid - size * 0.60, 0, yMid + size * 0.62);
+      grad.addColorStop(0, GOLD_TOP);
+      grad.addColorStop(0.5, GOLD_MID);
+      grad.addColorStop(1, GOLD_BOT);
+      g.fillStyle = grad;
+      g.shadowOffsetX = 0;
+      /* 1) 어두운 받침 — 밝은 하늘·사진 위에서도 또렷하게 */
+      g.shadowColor = 'rgba(46, 24, 8, 0.55)';
+      g.shadowBlur = Math.max(0, size * 0.16);
+      g.shadowOffsetY = size * 0.06;
+      g.fillText(r.text, cx, yMid);
+      /* 2) 따뜻한 샴페인 글로우 — 사진처럼 부드럽게 번지는 느낌 */
+      g.shadowColor = 'rgba(255, 214, 148, 0.55)';
+      g.shadowBlur = Math.max(0, size * 0.42);
+      g.shadowOffsetY = 0;
+      g.fillText(r.text, cx, yMid);
+    } else {
+      g.fillStyle = r.color;
+      g.shadowColor = 'rgba(0,0,0,0.6)';
+      g.shadowBlur = Math.max(0, size * 0.3);
+      g.shadowOffsetX = 0;
+      g.shadowOffsetY = 0;
+      g.fillText(r.text, cx, yMid);
+    }
+    g.restore();
   }
 
   function rowsHeight(rows) { return rows.reduce((a, r) => a + r.lh, 0); }
@@ -4360,15 +4421,12 @@
     }
     let y = cy - total / 2;
     let widest = 0;
-    g.shadowColor = 'rgba(0,0,0,0.6)';
     rows.forEach((r) => {
+      const rf = r.f || f;
       const size = Math.max(8, r.size * sc);
       const lh = r.lh * sc;
-      g.font = `${f.weight} ${size}px ${f.family}`;
-      g.shadowBlur = size * 0.3;
-      g.fillStyle = r.color;
-      g.globalAlpha = wa;
-      g.fillText(r.text, cx, y + lh / 2);
+      g.font = `${rf.weight} ${size}px ${rf.family}`;
+      paintRow(g, r, cx, y + lh / 2, size, wa);
       widest = Math.max(widest, g.measureText(r.text).width);
       y += lh;
     });
@@ -4436,7 +4494,7 @@
     const baseline = g.textBaseline || 'middle';
     const offX = g.shadowOffsetX || 0, offY = g.shadowOffsetY || 0;
     const baseKey = [cv.width, cv.height, W, H, f.family, f.weight, bakedA, align, baseline, offX, offY,
-      rows.map((r) => [r.text, r.size, r.lh, r.color].join('\u0001')).join('\u0002')].join('|');
+      rows.map((r) => [r.text, r.size, r.lh, r.color, r.gold ? 1 : 0, r.f ? (r.f.family + '/' + r.f.weight) : ''].join('\u0001')).join('\u0002')].join('|');
     /* 자리가 매 프레임 바뀌는 중(롤테이프·슬라이드)이면 굽지 않고 그 자리에서 그린다 */
     if (!lyPosStill(baseKey, cx + '|' + top)) return null;
     const key = baseKey + '|' + cx + '|' + top;
@@ -4445,13 +4503,15 @@
       /* 폭·높이 재기 (붙일 자리 계산용) */
       let widest = 0, maxSize = 0;
       rows.forEach((r) => {
+        const rf = r.f || f;
         const size = Math.max(8, r.size);
-        g.font = `${f.weight} ${size}px ${f.family}`;
+        g.font = `${rf.weight} ${size}px ${rf.family}`;
         widest = Math.max(widest, g.measureText(r.text).width);
         if (size > maxSize) maxSize = size;
       });
       const total = rowsHeight(rows);
-      const pad = maxSize * 0.85;
+      const hasGold = rows.some((r) => r.gold);
+      const pad = maxSize * (hasGold ? 1.35 : 0.85);
       const x0 = align === 'left' ? cx : align === 'right' ? cx - widest : cx - widest / 2;
       const dx0 = Math.max(0, Math.floor((x0 - pad) * sx));
       const dy0 = Math.max(0, Math.floor((top - pad) * sy));
@@ -4467,17 +4527,14 @@
             g2.setTransform(sx, 0, 0, sy, -dx0, -dy0);
             g2.textAlign = align;
             g2.textBaseline = baseline;
-            g2.shadowColor = 'rgba(0,0,0,0.6)';
             g2.shadowOffsetX = offX;
             g2.shadowOffsetY = offY;
             let y = top;
             rows.forEach((r) => {
+              const rf = r.f || f;
               const size = Math.max(8, r.size);
-              g2.font = `${f.weight} ${size}px ${f.family}`;
-              g2.shadowBlur = size * 0.3;
-              g2.fillStyle = r.color;
-              g2.globalAlpha = bakedA;
-              g2.fillText(r.text, cx, y + r.lh / 2);
+              g2.font = `${rf.weight} ${size}px ${rf.family}`;
+              paintRow(g2, r, cx, y + r.lh / 2, size, bakedA);
               y += r.lh;
             });
             e = { cv: c, bmp: null, dx: dx0, dy: dy0, widest };
@@ -4535,7 +4592,7 @@
   }
 
 
-  /* ---------- 5종 그리기 ---------- */
+  /* ---------- 6종 그리기 ---------- */
   /* 가사 한 마디의 인/아웃 시간 — 길이에 비례하되 짧은 가사에서 너무 급하지 않게.
      (2026-12-10 사용자 요청 "다음 자막 속도가 좀 빠른것같아 천천히 변화되도록 / 페이드도 서서히"
       → 0.12~0.32초이던 것을 0.24~0.65초로 늘려 서서히 피어오르고 서서히 사라지게 했다) */
@@ -4573,7 +4630,7 @@
   function lyricRowsCached(g, cue, elScale, maxW) {
     if (!cue) return null;
     const sig = `${st.font}|${lyricPtKo()}|${lyricPtEn()}|${elScale}|${Math.round(maxW)}|`
-      + `${isLyricAuto()}|${lyricColor()}|${lyricColor2()}|${cue.start}|${cue.end}|${L.linesOf(cue).join('\u0001')}`;
+      + `${isLyricAuto()}|${lyricColor()}|${lyricColor2()}|${typingGold()}|${cue.start}|${cue.end}|${L.linesOf(cue).join('\u0001')}`;
     const hit = rowsCache.get(cue);
     if (hit && hit.sig === sig) return hit.rows;
     const rows = lyricRows(g, cue, elScale, maxW);
@@ -4704,6 +4761,121 @@
     return box;
   }
 
+  /* ---------- 타이핑 슬라이드 (2026-12-29) ----------
+     사용자 요청: "자막 나올 때 영어 글자가 사진처럼 보이면 좋겠고, 왼쪽에서 오른쪽으로
+     타이핑 슬라이드 형태로 나오도록 하나 추가해 줘"
+     · 가사가 왼쪽에서 오른쪽으로 타자 치듯 드러나고, 드러나는 오른쪽 끝은 흐릿한 페더로
+       부드럽게 열린다. 글자는 드러나는 동안 아주 살짝 오른쪽으로 밀려 나온다.
+     · 줄이 둘이면 윗줄(보통 영어)이 먼저, 아랫줄(보통 한글)이 살짝 늦게 따라온다.
+     · 줄마다 재사용하는 임시 판 하나에 글자를 그린 뒤 가로 그라데이션(destination-in)으로
+       오른쪽 끝을 지워 본판에 붙인다 — 프레임마다 캔버스를 새로 만들지 않는다.
+     · 다 드러난 뒤에는 다른 애니메이션처럼 구워 둔 한 장(drawRows 캐시)을 붙인다. */
+  let typeCv = null;
+  let typeCtx = null;
+  function typeCanvas(w, h) {
+    if (w < 1 || h < 1) return null;
+    if (!typeCv) {
+      try { typeCv = document.createElement('canvas'); } catch (e) { typeCv = null; }
+      typeCtx = typeCv ? typeCv.getContext('2d') : null;
+    }
+    if (!typeCv || !typeCtx) return null;
+    if (typeCv.width !== w || typeCv.height !== h) { typeCv.width = w; typeCv.height = h; }
+    typeCtx.setTransform(1, 0, 0, 1, 0, 0);
+    typeCtx.globalCompositeOperation = 'source-over';
+    typeCtx.globalAlpha = 1;
+    typeCtx.shadowBlur = 0;
+    typeCtx.shadowColor = 'rgba(0,0,0,0)';
+    typeCtx.clearRect(0, 0, w, h);
+    return typeCtx;
+  }
+
+  /* 드러나는 시간 — 글자 수에 비례하되 0.65~1.1초 안, 짧은 가사는 큐 길이의 60%를 넘지 않게 */
+  function typeDur(cue) {
+    const dur = Math.max(0.12, cue.end - cue.start);
+    const chars = L.linesOf(cue).reduce((a, s) => a + String(s || '').length, 0);
+    const base = Math.min(1.1, Math.max(0.65, chars * 0.022));
+    return Math.min(base, Math.max(0.3, dur * 0.6));
+  }
+
+  /* 한 줄을 페더와 함께 왼쪽에서 오른쪽으로 드러내 본판에 붙인다 (eu: 0→1) */
+  function paintTypeRow(g, r, rf, cx, yMid, size, w, eu, alpha, sx, sy) {
+    const cv = R().getCanvas();
+    if (!cv || !cv.width || !cv.height) return;
+    const pad = size * 1.3;
+    const feather = Math.max(size * 0.85, w * 0.10);
+    const slide = (1 - eu) * Math.min(size * 0.45, Math.max(2, w * 0.03));
+    const xL = cx - w / 2;
+    const dx0 = Math.max(0, Math.floor((xL - pad + slide) * sx));
+    const dx1 = Math.min(cv.width, Math.ceil((cx + w / 2 + pad + slide) * sx));
+    const dy0 = Math.max(0, Math.floor((yMid - size * 0.9 - pad) * sy));
+    const dy1 = Math.min(cv.height, Math.ceil((yMid + size * 0.9 + pad) * sy));
+    if (!(dx1 > dx0) || !(dy1 > dy0)) return;
+    const og = typeCanvas(dx1 - dx0, dy1 - dy0);
+    if (!og) return;
+    /* 1) 줄 글자 — 판 픽셀 좌표 그대로 (구운 캐시·직접 그리기와 1픽셀도 다르지 않게) */
+    og.setTransform(sx, 0, 0, sy, -dx0, -dy0);
+    og.textAlign = 'center';
+    og.textBaseline = 'middle';
+    og.font = `${rf.weight} ${size}px ${rf.family}`;
+    paintRow(og, r, cx + slide, yMid, size, 1);
+    /* 2) 오른쪽 끝 페더 — 경계 왼쪽은 그대로, 경계를 넘으면 투명하게 지운다 */
+    og.setTransform(1, 0, 0, 1, 0, 0);
+    og.globalCompositeOperation = 'destination-in';
+    const eDev = (xL - feather + (w + feather * 2) * eu + slide) * sx - dx0;
+    const fDev = Math.max(1, feather * sx);
+    const grad = og.createLinearGradient(eDev - fDev, 0, eDev + fDev, 0);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    og.fillStyle = grad;
+    og.fillRect(0, 0, dx1 - dx0, dy1 - dy0);
+    og.globalCompositeOperation = 'source-over';
+    /* 3) 본판에 붙이기 */
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = S.clamp(alpha, 0, 1);
+    g.shadowBlur = 0;
+    g.shadowColor = 'rgba(0,0,0,0)';
+    try { g.drawImage(typeCv, dx0, dy0); } catch (e) { /* ignore */ }
+    g.restore();
+  }
+
+  function paintTyping(g, cue, rows, cx, cy, t) {
+    const dur = Math.max(0.12, cue.end - cue.start);
+    const inT = typeDur(cue);
+    const outT = Math.min(0.45, Math.max(0.18, dur * 0.3));
+    const fadeOut = ss((cue.end - t) / outT);
+    const blockH = rowsHeight(rows);
+    /* 다 드러난 뒤 — 다른 애니메이션처럼 구워 둔 한 장을 붙인다 (저장 속도) */
+    if (t >= cue.start + inT + 0.001) return drawRows(g, rows, cx, cy, 1, fadeOut);
+    const cv = R().getCanvas();
+    if (!cv || !cv.width || !cv.height) {
+      return drawRows(g, rows, cx, cy, 1, Math.min(ss((t - cue.start) / inT), fadeOut));
+    }
+    const sz = R().size();
+    const sx = cv.width / sz.W, sy = cv.height / sz.H;
+    const f0 = lyricFont();
+    const n = rows.length;
+    const span = inT * (n === 1 ? 1 : 0.66);   // 줄마다 차지하는 드러남 시간
+    const gap = n === 1 ? 0 : (inT - span) / (n - 1);  // 윗줄과 아랫줄 사이 시차
+    let y = cy - blockH / 2;
+    let widest = 0;
+    rows.forEach((r, i) => {
+      const rf = r.f || f0;
+      const size = Math.max(8, r.size);
+      const lh = r.lh;
+      const yMid = y + lh / 2;
+      y += lh;
+      const p = S.clamp((t - cue.start - gap * i) / span, 0, 1);
+      const eu = p <= 0 ? 0 : 1 - Math.pow(1 - p, 2.2);
+      g.font = `${rf.weight} ${size}px ${rf.family}`;
+      const w = g.measureText(r.text).width;
+      widest = Math.max(widest, w);
+      if (eu <= 0 || fadeOut <= 0.004) return;
+      paintTypeRow(g, r, rf, cx, yMid, size, w, eu, fadeOut, sx, sy);
+    });
+    return { total: blockH, widest, top: cy - blockH / 2, bottom: cy + blockH / 2 };
+  }
+
   function paintLyricsOwn(g, t) {
     const anim = lyricAnim();
     const el = st.els && st.els.lyrics;
@@ -4786,6 +4958,9 @@
       if (baked) box = { total: blockH, widest: baked.widest, top: blockTop, bottom: cy + blockH / 2 };
       else box = drawRows(g, rows, cx, cy, 1, aCur * KARAOKE_BASE_A);
       if (box) karaokeFillRows(g, rows, cx, box.top, prog, aCur);
+    } else if (anim === 'typing') {
+      /* 타이핑 슬라이드 — 왼쪽에서 오른쪽으로 타자 치듯 드러난다 (영어 줄은 골드 세리프) */
+      box = paintTyping(g, cue, rows, cx, cy, t);
     } else if (anim === 'fade') {
       /* 페이드 — S자 곡선으로 나타나고 사라진다. 앞 가사와 사이가 좁으면
          새 가사가 들어오는 동안 앞 가사도 함께 흐려지며 교차한다. */
@@ -5192,6 +5367,9 @@
     const enV = $('#lyEnVal');
     if (koV) koV.textContent = String(lyricPtKo());
     if (enV) enV.textContent = String(lyricPtEn());
+    /* 타이핑 슬라이드일 때만 — 영어 줄이 골드 세리프로 나온다는 안내 */
+    const tn = $('#typingNote');
+    if (tn) tn.hidden = lyricAnim() !== 'typing';
     syncKaraokeColor();
   }
 
